@@ -1,14 +1,14 @@
 {
   "schema": 2,
   "program": "formcad-mesher",
-  "release": "6.2.2608-2",
+  "release": "6.2.2608-3",
   "licence": "LGPL-2.1-only",
   "documents": {
     "LGPL-2.1.txt": "e237fa56668030e928551ddd60f05df5fe957f75eab874bbd017e085ed722e7c",
     "OCCT-EXCEPTION.txt": "04580a884ea6cea294402649ff7b5cbb167d47462d1340a4ed33e550db10a81b",
     "NETGEN-LICENSE.txt": "a190dc9c8043755d90f8b0a75fa66b9e42d4af4c980bf5ddc633f0124db3cee7",
-    "MESHER-LIBRARIES-LICENCES.txt": "f5b63be423b1ae412981d4fc2127a5d4493a8477b627499c68f86f0890c6388b",
-    "THIRD-PARTY-NOTICES.txt": "ce2e6a0b11448472b44bb41583eaa0351408030958cfcea48a3f0b4edf7af832"
+    "MESHER-LIBRARIES-LICENCES.txt": "5fec0566ad4e1ecd32372036a4c3768687f67ca931b247fda82e1bf959d941c0",
+    "THIRD-PARTY-NOTICES.txt": "352d391ef90d8c84d8d049ff051f693d6c62097464667d6e417f83fbe790a4a5"
   },
   "source": {
     "upstream": [
@@ -34,7 +34,7 @@
         "sha256": "c94dbbd2cd6d5d01a5a6822ea18f8ce34942c25a80e17b4682d547d5e652dbd0"
       }
     ],
-    "asset": "mesher-source-6.2.2608-2.tar.gz",
+    "asset": "mesher-source-6.2.2608-3.tar.gz",
     "lock": {
       "path": "requirements.lock",
       "sha256": "b37751dd86326e053fc6448636e67a90e9934e0c92ed778d3356d2897bccb046"
@@ -64,8 +64,8 @@
   "targets": {
     "aarch64-apple-darwin": {
       "protocol": 1,
-      "archive": "mesher-lgpl-6.2.2608-2-aarch64-apple-darwin.tar.gz",
-      "folder": "mesher-lgpl-6.2.2608-2-aarch64-apple-darwin",
+      "archive": "mesher-lgpl-6.2.2608-3-aarch64-apple-darwin.tar.gz",
+      "folder": "mesher-lgpl-6.2.2608-3-aarch64-apple-darwin",
       "programs": [
         "formcad-mesher"
       ],
@@ -93,7 +93,7 @@
       "files": [
         {
           "path": "formcad-mesher",
-          "sha256": "7c774dcb8f1d9b0a4aa94302740450c32289375af9bcda66c8cdd27809274831",
+          "sha256": "4dee58a1aea626ed67230b1a53730e1765eaf45d1f41c288d5ac70563ce05762",
           "bytes": 5527232
         },
         {
@@ -108,8 +108,8 @@
         },
         {
           "path": "MESHER-LIBRARIES-LICENCES.txt",
-          "sha256": "f5b63be423b1ae412981d4fc2127a5d4493a8477b627499c68f86f0890c6388b",
-          "bytes": 185611
+          "sha256": "5fec0566ad4e1ecd32372036a4c3768687f67ca931b247fda82e1bf959d941c0",
+          "bytes": 186921
         },
         {
           "path": "NETGEN-LICENSE.txt",
@@ -123,252 +123,252 @@
         },
         {
           "path": "README.md",
-          "sha256": "d769e6fa5aeb01d387a8ffaa1477c22957d89e6b05a3dbbba121e79488955821",
+          "sha256": "060cafbb312a81079d93548819100dbab4d4653557b0563816217c004cdb1bf0",
           "bytes": 862
         },
         {
           "path": "SHARED-LIBRARIES.txt",
-          "sha256": "b7ba850149c3fa481ab35a4fc8c1074f28ddea391ba878a8cc7ce72f95f10fd5",
+          "sha256": "8456f27a37c9dc44d6e2ae4d2ab02854bf8a1a30a98dcace88333f84540c02e5",
           "bytes": 8643
         },
         {
           "path": "THIRD-PARTY-NOTICES.txt",
-          "sha256": "ce2e6a0b11448472b44bb41583eaa0351408030958cfcea48a3f0b4edf7af832",
-          "bytes": 6115
+          "sha256": "352d391ef90d8c84d8d049ff051f693d6c62097464667d6e417f83fbe790a4a5",
+          "bytes": 6276
         },
         {
           "path": "_internal/Python",
-          "sha256": "2d618164e4c37d54dda50c8f3245aff452784d2b30dac71379e6bda180c5f7f6",
+          "sha256": "246434c340a9418899af9b57b699bbd8a1f615ddfb36f97c5f2e465e483eb87b",
           "bytes": 7997040
         },
         {
           "path": "_internal/base_library.zip",
-          "sha256": "cd8604229c72d4405f5cbcb840cdb79569046eee04b1b3fae61b2cf4a3a8253f",
+          "sha256": "76525e1984aac9370b68ece26de1fdc4d43266c244786bbf67b21840c3df98a0",
           "bytes": 1333717
         },
         {
           "path": "_internal/libTKBO.7.8.1.dylib",
-          "sha256": "04046f51cf61f976187a877aed0577ebb52caa9911b8345dbe36de17c5905b24",
+          "sha256": "cf302dbf1062897cb54bc46ff7df37c8c264682d7499f7117aaac932cb212c11",
           "bytes": 2146944
         },
         {
           "path": "_internal/libTKBRep.7.8.1.dylib",
-          "sha256": "a5fe3951084e8548f7556b6501eea8225eb263d9dea93cff8cdee44797218e33",
+          "sha256": "b6f5a4d972491cf4e644052ec1c6386491c0efe4c19fc4d412fc7eb626ea64f3",
           "bytes": 1075760
         },
         {
           "path": "_internal/libTKBin.7.8.1.dylib",
-          "sha256": "35d8820c2ffacf569b1234e6bdb22457e5dba8dacd1432d88acf27fea85623bd",
+          "sha256": "e13e0d67850d2f1e1255d4fe08306994711ce8ffaad43b63fd617de2c751519c",
           "bytes": 218464
         },
         {
           "path": "_internal/libTKBinL.7.8.1.dylib",
-          "sha256": "ea1e3de78a3c5e524170238fb99dd086928addf91884b330d3096734b89fc5fe",
+          "sha256": "ee016f3e6a6bb7d2098f31a211690312d3e67b8dd03c12f9ed8b5f7e4a89092e",
           "bytes": 374784
         },
         {
           "path": "_internal/libTKBinTObj.7.8.1.dylib",
-          "sha256": "4365efc17ecbdf6406b58cf5e23066bc482b6ad9b5228fb73f95dafcdf8ef342",
+          "sha256": "360a595453e08a2ad3075f2d5d9d9958d97de48664e48a0334347c46f7906718",
           "bytes": 138496
         },
         {
           "path": "_internal/libTKBinXCAF.7.8.1.dylib",
-          "sha256": "0f3fd6080c4afde8fcfdb0db70dc76f2e58f72c2243e61e7dc0c39c14277e396",
+          "sha256": "379de82509737252bab0eb56e978440f7125271c76260ed31df137096d18688b",
           "bytes": 226944
         },
         {
           "path": "_internal/libTKBool.7.8.1.dylib",
-          "sha256": "f59b26e21d7275a683480c1e24dcf2463b65007a81be78ec9deaa5febba7b291",
+          "sha256": "36e0835fb55d3980c8d64105b312c10a2627a03740469a44fc62a88d18d0619c",
           "bytes": 3739360
         },
         {
           "path": "_internal/libTKCAF.7.8.1.dylib",
-          "sha256": "d0285793595cea010be52e4830fb33e28f421f36f459bd0de88b16593bab9fde",
+          "sha256": "35bdc70245f93f3535e5508d24155d5d9f9bc627a07d2e2ce9ef39e45746445e",
           "bytes": 592192
         },
         {
           "path": "_internal/libTKCDF.7.8.1.dylib",
-          "sha256": "63d86a09d803bb20278a0fa4212054d07fbddca4c4e0e9771f0902a5ec33acde",
+          "sha256": "476c7565d95d70d6b489e8be77fb80eb7cca990dff22a73f0bc67290c63bdecb",
           "bytes": 369680
         },
         {
           "path": "_internal/libTKDE.7.8.1.dylib",
-          "sha256": "f0a72d42d87d567ef6e28d537578b84e3a54f0cf283e8cd14fb35b2583a4010b",
+          "sha256": "6ab6e77b273d6d7cdee5fc782c2e7f27cce80b386107fc2f2000dd57020f8637",
           "bytes": 153984
         },
         {
           "path": "_internal/libTKDEIGES.7.8.1.dylib",
-          "sha256": "6d1eeb994d8af695a98b8768bc48a852997c5caa5e04aa809b4af845ceaecb06",
+          "sha256": "a3d3855ccf895cc49abaf07768b47aa4a28c8f2334befb3fdc0f23e75b2d2ebc",
           "bytes": 3766128
         },
         {
           "path": "_internal/libTKDESTEP.7.8.1.dylib",
-          "sha256": "ae0370288ba02d3b11eee5b7d51268f1cbf47a8fc26ff10976b25949a5a8385d",
+          "sha256": "778116d3b914c601132db7069825ebe74bfe56293d7714f04a282f2208c2a7f3",
           "bytes": 8172304
         },
         {
           "path": "_internal/libTKDESTL.7.8.1.dylib",
-          "sha256": "d80fd7509d7f326bcef1990740d3430ab88a87be4bb7a00383aba23bf0cc59ac",
+          "sha256": "5b5c6c1c6a76c77dd4e3875e09c1e0445311677c714090e11d71e1389638a83b",
           "bytes": 186800
         },
         {
           "path": "_internal/libTKFillet.7.8.1.dylib",
-          "sha256": "0bada65e997f509f3dc999ba71e81ca925108b26433a218f4fc2024733815ab9",
+          "sha256": "f36f4a82b251b1fd5b8527ee63056c0f8fbe9a58374b8fa3d541a4f56a019258",
           "bytes": 2122464
         },
         {
           "path": "_internal/libTKG2d.7.8.1.dylib",
-          "sha256": "bcded33e9ade8cba10a3ea63fb7ded5ec3c580da0c0bd1bdc2470237ec6a31a3",
+          "sha256": "5bd055c35c0e24fbdb4ff8c4f5a977cfe49ca75d91597e4099644ce77d8d0377",
           "bytes": 355632
         },
         {
           "path": "_internal/libTKG3d.7.8.1.dylib",
-          "sha256": "e2a6bb44823d8a76ef1530ec7be4fc5871d6afc12223d66ba478e7a0496320a8",
+          "sha256": "aa03786b290d6a4bcace13592b0cb96cb96aa457119f09ceca2c47e0708adc60",
           "bytes": 987552
         },
         {
           "path": "_internal/libTKGeomAlgo.7.8.1.dylib",
-          "sha256": "8d8dbfe2f891dc2e9821e466765ffc6d7b9f219b051d7e31af61f90b39e354e3",
+          "sha256": "57ae3ca0c39f35d373ebe157165646085870e5a6d758f7630ee5673cb3d6ae74",
           "bytes": 4100336
         },
         {
           "path": "_internal/libTKGeomBase.7.8.1.dylib",
-          "sha256": "835246a10e59b80b0c51b93be7b7a07d50d7131cbf28076d06d3f0b32a901e8f",
+          "sha256": "07f8160709262bc35fb1ce674a513783abb0e8c97de5014db5c8af559ab2e11b",
           "bytes": 4481264
         },
         {
           "path": "_internal/libTKHLR.7.8.1.dylib",
-          "sha256": "177aeb4320231f8f1b00cabcd98254930df1077eb6dea9a12b191f5a7ab84ea6",
+          "sha256": "ce76252749ebce57c5c6378eebafa8ebb5090ca5574b8de5faa03b39443f2dba",
           "bytes": 968992
         },
         {
           "path": "_internal/libTKLCAF.7.8.1.dylib",
-          "sha256": "27352f6e5eab7eac99460cbe357b7dee511d1723b907b9e67f695026ebccf5b6",
+          "sha256": "65b6aeae6caf7eeab7cf1ba3f4cad0d08d4858902d38be7af41885d6c6da02ec",
           "bytes": 878624
         },
         {
           "path": "_internal/libTKMath.7.8.1.dylib",
-          "sha256": "88d7ce3490aedb11ac2460b07d2c505a98a688211995220f6e3474c57778e27b",
+          "sha256": "145df8885bffad17c532b57d671512b354814cfc85176b4e91da1c0b5a92fa93",
           "bytes": 2211104
         },
         {
           "path": "_internal/libTKMesh.7.8.1.dylib",
-          "sha256": "8c2c1e9f16b072e071a15f3b76163eeff65505c2bd484bf8a5152dc474a11291",
+          "sha256": "9d5d0966dbcb712c72fadf55e8618f6dbaa112fa1639829d9ead002ef73ca9fe",
           "bytes": 864544
         },
         {
           "path": "_internal/libTKOffset.7.8.1.dylib",
-          "sha256": "994cc2f99587aa38f2f29c2c544d5b04ddd68bf9eb05dd407514083aac50e3b4",
+          "sha256": "e0fe62ae6c2bf5036ee1b9424de1d49457f6556d905fb704fb59fbdb6dbcf073",
           "bytes": 2160128
         },
         {
           "path": "_internal/libTKPrim.7.8.1.dylib",
-          "sha256": "a439da8c71e55f6b6c26086cd73917dc02b41843577ae5c58c8b9d1bc067fb73",
+          "sha256": "01fd73dd83737385858fefe377485379750363dbfbbff4bbd5627ba780446c8c",
           "bytes": 390608
         },
         {
           "path": "_internal/libTKRWMesh.7.8.1.dylib",
-          "sha256": "efbb285c471000a8eac28688fcdeb6d2933830ed3bcef6e7e179f17b48365b6d",
+          "sha256": "bf2297c9f67923e84020f52013ee56d382a4470bf96352da5ba9d01a7c614a67",
           "bytes": 216928
         },
         {
           "path": "_internal/libTKService.7.8.1.dylib",
-          "sha256": "69402e203518bbff9ff0c8f7c172b84634f65a415451ecc11fb3f5b822111ced",
+          "sha256": "3f9b119e51e1b33a9ebb99e0d8c5dc2b478b8e44f3340825968b637a347447ba",
           "bytes": 1110192
         },
         {
           "path": "_internal/libTKShHealing.7.8.1.dylib",
-          "sha256": "70e89f48c29185fa66fc7306ac28076b50f8178a593e8e441888faed4e845ca6",
+          "sha256": "2f67d46a1538518e374ea18cc7c4c81990a5d5fb59aaf102938a3cba4fdff132",
           "bytes": 2603136
         },
         {
           "path": "_internal/libTKStd.7.8.1.dylib",
-          "sha256": "bcc60951d07a6c40445521740720316b20ff9157122564dcaf257c208b2ebb99",
+          "sha256": "d3890449902ec14307c1586a812525d9bf008195be028b2a7443c6bd369b25ed",
           "bytes": 859296
         },
         {
           "path": "_internal/libTKStdL.7.8.1.dylib",
-          "sha256": "47bc428a5392fc344d585e0ef53f90827ff2941d47e13b82734d3b6208db547c",
+          "sha256": "6664c9c46916b2bb1ce7f343dcaa0791fddc12ac77a4c2e8aa97f49677036a28",
           "bytes": 375328
         },
         {
           "path": "_internal/libTKTObj.7.8.1.dylib",
-          "sha256": "3b56a377e1ba7f3cb28edae2d3011b297a82d2e2d3d2a5094977251160e10136",
+          "sha256": "bb26e0cc16a16b04a68805bcdbca898fab07b81087511148e5cee44793019226",
           "bytes": 309632
         },
         {
           "path": "_internal/libTKTopAlgo.7.8.1.dylib",
-          "sha256": "1f5829135aafdb19f842e0b4a3871154b58a2a009e0a6cc87d29ac06d59dccdd",
+          "sha256": "f11f451a5162971fde8fd851074c01bc7c9a252c8ecd69487ccbcbb8520ba819",
           "bytes": 2635952
         },
         {
           "path": "_internal/libTKV3d.7.8.1.dylib",
-          "sha256": "a80c22312fe9baf2f877e722000e30083917813020ba0c4b31e0f65da7be6206",
+          "sha256": "1ce84b3f1f216196d66fd532c70627735e8407f6b3068cf11e39192a490caf99",
           "bytes": 2707984
         },
         {
           "path": "_internal/libTKVCAF.7.8.1.dylib",
-          "sha256": "fd38f12f0c31075d883a27f29907ee560689dd314382374f6198a96c835a15d4",
+          "sha256": "663d864931a1213e01b08b1fea34fdd38dedb76104f6b4939e2c8ac8f812047c",
           "bytes": 297888
         },
         {
           "path": "_internal/libTKXCAF.7.8.1.dylib",
-          "sha256": "21671303f80c98fbe2ca1c27a975d5c38102c52314fd0d5606a5cd0b8b946afc",
+          "sha256": "e5da98fa2ced32dfdef0353f862af2c036c7138a44535dfbd5f1b3fdb9a4e70b",
           "bytes": 908480
         },
         {
           "path": "_internal/libTKXSBase.7.8.1.dylib",
-          "sha256": "c94a057ba8b07cb9c4b1108e2cbdc55f615df2585551e5b4bd07dbc754b7cffe",
+          "sha256": "ed6189fcb3d1c896bd435b3545deaf698234580d9083ee76e79674655f60e65e",
           "bytes": 1955136
         },
         {
           "path": "_internal/libTKXml.7.8.1.dylib",
-          "sha256": "c07d621d34500ddb7c7b41249c805835157ad71120f37a805df3abc4b1e7d8d0",
+          "sha256": "72fa3c0a4afd025709a0cece75219c4a1a4bcf4d35d432bec641789d9f1b84ad",
           "bytes": 254096
         },
         {
           "path": "_internal/libTKXmlL.7.8.1.dylib",
-          "sha256": "3f68fb0ed624dc4c91395e257169a8825c13a3bb4c00e45556ee558cdca46435",
+          "sha256": "5ddb01a765c6b4ed60292f8da68acb30e5c861a171c338a914edf5f1ab0858f1",
           "bytes": 438768
         },
         {
           "path": "_internal/libTKXmlTObj.7.8.1.dylib",
-          "sha256": "4d0939241c410fb5b0afe7637be95ea7481d1ff157d01b49cae42ca0981e23f2",
+          "sha256": "d9eaee8aea8adb2d500f36ab812716aacca075f28edbf582b123c096a08905b8",
           "bytes": 135680
         },
         {
           "path": "_internal/libTKXmlXCAF.7.8.1.dylib",
-          "sha256": "745ec2e3407305966e00017e4bafae4768e5be8cc2b618b5a543c6dee17e7162",
+          "sha256": "027400fb8dfa8493f0b09a380097aceba747f9f42c4332a51302ab1c2cb92255",
           "bytes": 259376
         },
         {
           "path": "_internal/libTKernel.7.8.1.dylib",
-          "sha256": "76ae429a9ef70b5b1908c0f7ea295823a028f238197ac976eabe5eb31fa3eea7",
+          "sha256": "0886f901adfc9ffb7a8a9ecca9c35e2cc81aa65beda8cef1c8bb3364ccb47984",
           "bytes": 1770592
         },
         {
           "path": "_internal/libcrypto.3.dylib",
-          "sha256": "edce144a960135d0dc9fd37e3242b0a1acb723a87cb3c16f1e40e266b956ea5e",
+          "sha256": "67215d0d69176fb6d63e13a6f1daa49953a46d8430ea53a7087028c5c1a32404",
           "bytes": 3600080
         },
         {
           "path": "_internal/libngcore.dylib",
-          "sha256": "1c93fc5b383042f4a351235031571e571c7ae9f33a9362f0db606b41a319175a",
+          "sha256": "608dac00d784455a44ac719e517ec7d3723dd49d9de65bcdad95353875ef457d",
           "bytes": 654352
         },
         {
           "path": "_internal/libnggui.dylib",
-          "sha256": "c60fab3579feb0b838b4c2a5e239d2b9e28917301d122a158b07198cbcbde8ff",
+          "sha256": "2556729459ebcb79be8242c579b6d01b460a4f5b0228c53b7c5bd4288fd6c337",
           "bytes": 1021552
         },
         {
           "path": "_internal/libnglib.dylib",
-          "sha256": "fb14418603fe4374554d59627f4ae381ec1488c8fe676ce456a40c198ef208be",
+          "sha256": "4a8e0920c0e09d24f936828338b123382b326689e7406c3443c464b7e71acb0b",
           "bytes": 11004288
         },
         {
           "path": "_internal/libssl.3.dylib",
-          "sha256": "8f4410ee53cc5e3c0e699709507f2ba67ecd0231eef73f33a0f0eea9c86492f3",
+          "sha256": "96064a62e005417933ffcdf6c5c5fcb62d6a9743843b1d9ec3d16cdc24017ffe",
           "bytes": 633392
         },
         {
@@ -1643,27 +1643,27 @@
         },
         {
           "path": "_internal/netgen/libngcore.dylib",
-          "sha256": "1746ed5646129e234960e07caa2e3cd4ccbc7cd95ab874687c3b0e216b2d658b",
+          "sha256": "5f2de8b01de82994f5b33197fd98645b642ac9ac6fae8db51d3e0acc532c169e",
           "bytes": 654352
         },
         {
           "path": "_internal/netgen/libnggui.dylib",
-          "sha256": "939e69cef49a03f3a282367261494a2079b59358cfee1fc030e49577268209fe",
+          "sha256": "b433ad1befe4874bd6466491933efe8ba1b1a32b04822be584359670a78d4103",
           "bytes": 1021552
         },
         {
           "path": "_internal/netgen/libngguipy.so",
-          "sha256": "78a1a1b59fc0865db4ab508cf9cd0360b69234f065ed1a0817cf3ea15e2e3ceb",
+          "sha256": "ad39319f7acd2018e45b0cb9b0d9e6e448b1054d207ba20077e7a4dcbd78ed67",
           "bytes": 221072
         },
         {
           "path": "_internal/netgen/libnglib.dylib",
-          "sha256": "26386762a6c1ca27d1ed03eadbeb9a50c4710f2feaa7c01de61e8841496462f5",
+          "sha256": "c331e69ec947665074288f33e7d2b09a7b90652de9938c83bac92e0cbf56ee68",
           "bytes": 11004288
         },
         {
           "path": "_internal/netgen/libngpy.so",
-          "sha256": "9d596ac600ec37955bcc9a4422a4f387258a038098cc39756970cff2595718be",
+          "sha256": "814e274772b92bddf6dcbe4a60a3a3009d12eda8384938131dbd1204b7634715",
           "bytes": 251552
         },
         {
@@ -1893,302 +1893,302 @@
         },
         {
           "path": "_internal/numpy/_core/_multiarray_tests.cpython-312-darwin.so",
-          "sha256": "0f919260d1d19ea70401aae9c62932e845c40a8f281c3f6d8de4813234cf261e",
+          "sha256": "f5245fbf66f978b0947485b562af868ce08dc8b33aebc72badd20b3437610472",
           "bytes": 139488
         },
         {
           "path": "_internal/numpy/_core/_multiarray_umath.cpython-312-darwin.so",
-          "sha256": "35bc0bae3564f864fda6ca8b1ba19db3340bbb12af674547d0560f69e970337a",
+          "sha256": "e6abb90dce7ca55cc4c12b153bc8c455fad631223de0ea8ae8abea089b47bcfb",
           "bytes": 4014480
         },
         {
           "path": "_internal/numpy/fft/_pocketfft_umath.cpython-312-darwin.so",
-          "sha256": "7a8aaef773fd4fcc6e9fa937eac198519b2b1ebd244d8097f510cfd70d19251d",
+          "sha256": "2214058126511699848dc587716acef20da5515b3641cb10b13047cc47eca38a",
           "bytes": 348208
         },
         {
           "path": "_internal/numpy/linalg/_umath_linalg.cpython-312-darwin.so",
-          "sha256": "0b894df8f136ac4a5ae41859852d7554209e4c6b011dcd396537a40c2f083160",
+          "sha256": "ec3c1897438d9eb64b2e5630483cdb90247f53f4f421db129752715d06a20e1c",
           "bytes": 173168
         },
         {
           "path": "_internal/numpy/random/_bounded_integers.cpython-312-darwin.so",
-          "sha256": "5d0da5fbca356534ff9702aa11a016537add0c5f9cfda135e19e3e48e7137217",
+          "sha256": "e0de4d3f7df8bd11f177ff1b2c85d7a0e779e004b3693aba65c3cd7162d21652",
           "bytes": 316320
         },
         {
           "path": "_internal/numpy/random/_common.cpython-312-darwin.so",
-          "sha256": "06d26edea5e4e30bf238a5b70dffbdc7b4e44aaeac50ea1782f8f31d6d9c2747",
+          "sha256": "15b493acad7b7bfee44a87f806dd615082831eac7140f0d4cd710f4060926cd9",
           "bytes": 268944
         },
         {
           "path": "_internal/numpy/random/_generator.cpython-312-darwin.so",
-          "sha256": "c8cde21a7b2a2a59a6b7e5e14fe884b70e0ef07e97aecf25bf8917b60350e366",
+          "sha256": "51f01e36d3d9d6f0d92973e363d6d6196d7587b894a29feba55f9f1ba357275c",
           "bytes": 709248
         },
         {
           "path": "_internal/numpy/random/_mt19937.cpython-312-darwin.so",
-          "sha256": "49ecb39e1f46a0ca1071aeca0952404444b5f1858d7b4b6e08d50cc3a4536f6a",
+          "sha256": "d227e63037d28171711ddd49670d728fd495706086072025db2fb32e650e3691",
           "bytes": 151808
         },
         {
           "path": "_internal/numpy/random/_pcg64.cpython-312-darwin.so",
-          "sha256": "d7ce54858944c8ffcadaf630686d7d0d4a6170c9ba7d2e4a4087527288dc06f8",
+          "sha256": "4654dda64a4b0dd843c5637660fe9bd442541fae03b83b1321b650f4cbfa8e78",
           "bytes": 170832
         },
         {
           "path": "_internal/numpy/random/_philox.cpython-312-darwin.so",
-          "sha256": "3a0f3deaa4922efc88a7dfbf0b6007177d6a7db8ac5b2c2cd669683970bf33f8",
+          "sha256": "018d5411f7e01e3ad6fe1fb2df651a5b57be6bbbd1db7a9031a0b988b0bcb889",
           "bytes": 152080
         },
         {
           "path": "_internal/numpy/random/_sfc64.cpython-312-darwin.so",
-          "sha256": "d855f8cc251242d344060e8c3243bf4cb0f1e5fbd4e205861197d590efc6fe26",
+          "sha256": "0d0f901750bea71571616365b8878372afa40ae63fa3819076ed09fcb74d3b92",
           "bytes": 116544
         },
         {
           "path": "_internal/numpy/random/bit_generator.cpython-312-darwin.so",
-          "sha256": "7afd609e8a5e3374fa2e0364530ac9f779157e451a0b8d777327bd16954208ee",
+          "sha256": "a06dd67f011b155baa065ebe03c35fb5f9cf1a7577b28828e6f0a6e6efa2c596",
           "bytes": 244928
         },
         {
           "path": "_internal/numpy/random/mtrand.cpython-312-darwin.so",
-          "sha256": "668fb5a33fa51d5474f50925bd43608c93f0420cb8d0dcfb658fbb8984bc65b8",
+          "sha256": "c9c48b4078e73a75c539b773e993133fb3774ca2ee27a7aa4e6d8c1d8d5597db",
           "bytes": 599200
         },
         {
           "path": "_internal/occt/libTKBO.7.8.1.dylib",
-          "sha256": "b905104aae8fbb978fed7e7cf0f87a7825d5adecba0628712778fb87ab3e7ab0",
+          "sha256": "8ae64333b068599a1f4c3db6e15a087ae7695a02193b30fe3140189a5cf83d40",
           "bytes": 2146944
         },
         {
           "path": "_internal/occt/libTKBRep.7.8.1.dylib",
-          "sha256": "36efc3dc138d3bc45e41e83b165609ddd2d861f87ae3ee798d0ab215fdf1b0f3",
+          "sha256": "9818f88b6e94dd2e2e28f2fe7664255d99da1d739d2453bbe24b8f870f1c6fe2",
           "bytes": 1075760
         },
         {
           "path": "_internal/occt/libTKBin.7.8.1.dylib",
-          "sha256": "1c629944a33e4d6f7585dc94c3f42ced5ec4923ffa09d36a7f39a5cc1d591757",
+          "sha256": "89fa735534f56c6f25e8164245c5ce79ace6944d6111e38a5dee5bdb16ed7498",
           "bytes": 218464
         },
         {
           "path": "_internal/occt/libTKBinL.7.8.1.dylib",
-          "sha256": "26d5529d815269f421d0584f5855aa034dd6982f5f3432f758860e12e669b399",
+          "sha256": "506112e9d26b1ffe295664a2b56141350d4e22907023d9a1bf85f1d5cab68e2f",
           "bytes": 374784
         },
         {
           "path": "_internal/occt/libTKBinTObj.7.8.1.dylib",
-          "sha256": "84d19b4b91a3cfe7353649a3963c9822e2961a11782483ba31e828eb1119890a",
+          "sha256": "82565c66ce5a8510824458d9453f4dc09ec91251b5bc44bafc9a01cf7594c201",
           "bytes": 138496
         },
         {
           "path": "_internal/occt/libTKBinXCAF.7.8.1.dylib",
-          "sha256": "bc36566098b0bde0d7bd44a7171cc38be357e6dbd9a241a05d4a275af4adaf01",
+          "sha256": "e54d0b69c5ccc47c3ca30b6bba18c64b32d3c40a90e50be61facf3e8dd6a529c",
           "bytes": 226944
         },
         {
           "path": "_internal/occt/libTKBool.7.8.1.dylib",
-          "sha256": "bd8277c61d501272fef118949d020a8d6cb02696718c92b702a870174d47cc3e",
+          "sha256": "3e3714c46ec61c0c94d3b5368608eb5fcf846f9c0e942ba2c9ebcaa69be31a90",
           "bytes": 3739360
         },
         {
           "path": "_internal/occt/libTKCAF.7.8.1.dylib",
-          "sha256": "dd69e6f7e93b6dd1a24a91163286475bd1d576f40f5cefdaea6eaf1f5ff24829",
+          "sha256": "9a35d6607dc6bcaad77fe351d1998303b31b862185290ed25f313eaabd3d0d53",
           "bytes": 592192
         },
         {
           "path": "_internal/occt/libTKCDF.7.8.1.dylib",
-          "sha256": "a3aa6f4dd08a9e44ee8dbf63b5c4096206be6bc9731128ca8ebb6e99b9bda85c",
+          "sha256": "bd9a5d7c33fc553c965be58cc3a761454301ea4b4f1e9212e9108446bac599c5",
           "bytes": 369680
         },
         {
           "path": "_internal/occt/libTKDE.7.8.1.dylib",
-          "sha256": "d7b891b668166ad03c253b27268b6006711a16505835c3f9cbd81939b2c5670b",
+          "sha256": "7b824d809eb8d17c67a496128acf2279f08cbcf48ec7c210475385b8145079f1",
           "bytes": 153984
         },
         {
           "path": "_internal/occt/libTKDECascade.7.8.1.dylib",
-          "sha256": "deda1ba655d1d97672f6f5ec4bf0f95fb3d0e2cf2dcb6c3fc99f918969b50d40",
+          "sha256": "217c8ab6c830a53528638d58cc5690d508274f55e83fdb096b0ed33a1d52d227",
           "bytes": 187232
         },
         {
           "path": "_internal/occt/libTKDEGLTF.7.8.1.dylib",
-          "sha256": "30909d341a3a5121d305624912fed4f30ca7f0f44d5f4dfaf99a85b77c557485",
+          "sha256": "1d43236991debc8cc045fdc216fcfd418398f901b67b1bb4e553804fffa5e909",
           "bytes": 290480
         },
         {
           "path": "_internal/occt/libTKDEIGES.7.8.1.dylib",
-          "sha256": "45e3bff3eaaeb1f960d95a0562e6335d32f4a2e6d1a8506cd78d26110147a9e1",
+          "sha256": "38281fe95aacb22904cb176c2a003a20ee653ed902b9a2f67fc112e9b45c33e3",
           "bytes": 3766128
         },
         {
           "path": "_internal/occt/libTKDEOBJ.7.8.1.dylib",
-          "sha256": "24a6e2d50a4828a936ba7a7ec7e9ddcfddefd8eb6f82fd42c045b6f4b5fe2e73",
+          "sha256": "eeae45b3e36a49768fee22477ed80c53572fe1b7b728616cbb72465af0263c97",
           "bytes": 280032
         },
         {
           "path": "_internal/occt/libTKDEPLY.7.8.1.dylib",
-          "sha256": "7fb6e9a9a28a9f471655cb4348b7d5383861912245a635a8b4a429ceb780761f",
+          "sha256": "6d4efa1196c84d25c5ba362879f199e68e66488e8ae86c4fadf6c6cd7d036158",
           "bytes": 171552
         },
         {
           "path": "_internal/occt/libTKDESTEP.7.8.1.dylib",
-          "sha256": "b4e186044e0142d7e53e863d1a635156a721ab21e2278290b5d446b71cd544bd",
+          "sha256": "89a5a687f53e7679c53746213af988ffe97c44dc4911b8ce1ed96c5eba6c5e20",
           "bytes": 8172304
         },
         {
           "path": "_internal/occt/libTKDESTL.7.8.1.dylib",
-          "sha256": "dfd2843e5434732c43ab67cbb539bdedeea7c4ab4f6d868498d0836fc65499d3",
+          "sha256": "cb1322b0d711ec83b9046f4be99666e0370544612308decd7aa8717fee034a16",
           "bytes": 186800
         },
         {
           "path": "_internal/occt/libTKDEVRML.7.8.1.dylib",
-          "sha256": "c9723e8522521b1a83ecae8c4384ba86a390ed17cec68fc8f2486919b9d2a8b2",
+          "sha256": "f61f62ebdace447a8ffcc7b2b8c733f675ca15e43b0f162a52eea9cd3bb29f53",
           "bytes": 624336
         },
         {
           "path": "_internal/occt/libTKFeat.7.8.1.dylib",
-          "sha256": "8c5e43bdffc161205cf642ed4a307c8fdbb3ed295a739a53b5fdab7c1f72a60c",
+          "sha256": "cc538f398ddac40404671634d7a4cc2c06b9180f2210e2746b2277eec5a6d009",
           "bytes": 1174160
         },
         {
           "path": "_internal/occt/libTKFillet.7.8.1.dylib",
-          "sha256": "b5d5b48f075a0907bdfab710d2776fe464ea27e1f5776e88aca1b5ff3a572506",
+          "sha256": "4e2aa44978b964a961a6cb83c3dd2aff75bf0dea4f6067a4d6219ae23f26384f",
           "bytes": 2122464
         },
         {
           "path": "_internal/occt/libTKG2d.7.8.1.dylib",
-          "sha256": "879d7efa33fef4f80f2af3bd632d10b1f7727f0a7ebbea4e36f35c4ea836d82a",
+          "sha256": "3611d26ac174e4817d76c6eb63d2c4b2abf3fb7c3e8cab6ca5e734eb0eca75c9",
           "bytes": 355632
         },
         {
           "path": "_internal/occt/libTKG3d.7.8.1.dylib",
-          "sha256": "a83b668e6c53252b14d3f48981955eba270c222b3b7c2257aa8de8a14a3e5de2",
+          "sha256": "aab6491b54e13fa0c18412c8d31341b5a57112b0a1087395fda23bc642efc21e",
           "bytes": 987552
         },
         {
           "path": "_internal/occt/libTKGeomAlgo.7.8.1.dylib",
-          "sha256": "122eac61440a0e9b954f4c2321079f395bddc94cb5f7b79f1d6e933617c8254f",
+          "sha256": "853031a0d49af67ea4adddb2949652b2d5a67674ca6d3b6000c367d95c881d28",
           "bytes": 4100336
         },
         {
           "path": "_internal/occt/libTKGeomBase.7.8.1.dylib",
-          "sha256": "9b6ee993760c5ee2f4bb2463b3c11c542460c26dbbd64aa93a35b068da150a72",
+          "sha256": "1781800bdd9fb13e9d1f3fb3f5cfa51456891a59251301ff14c31d2ca798f3d5",
           "bytes": 4481264
         },
         {
           "path": "_internal/occt/libTKHLR.7.8.1.dylib",
-          "sha256": "59ad31d0c7656b958420f96dbe8bafd4c542593bfd81e186465d072d9de9791c",
+          "sha256": "50191cce4dbbeae359a9087c9132665ea1dd5d1f128e6142335aa7c22deb77e2",
           "bytes": 968992
         },
         {
           "path": "_internal/occt/libTKLCAF.7.8.1.dylib",
-          "sha256": "77a29df69de75c44dc03533bc33af6ba95f6df0dc6a095d98312989eba1362fb",
+          "sha256": "2de0da91a5b0f42c691341bb99c175da61bf442ad60f935f589161c6a9f21e5e",
           "bytes": 878624
         },
         {
           "path": "_internal/occt/libTKMath.7.8.1.dylib",
-          "sha256": "87953219a4752c0d9daa182312df247f059712a33faf2a8fc61a94cc21dbef3b",
+          "sha256": "cd7d9cade363f8412d6225325069d4f5f6e01ded03a54f4479ebeace1bd05c28",
           "bytes": 2211104
         },
         {
           "path": "_internal/occt/libTKMesh.7.8.1.dylib",
-          "sha256": "626cc377278055ed498815b014a6b69fbf7c88d6adb4b71ea7c3937c3b6accdc",
+          "sha256": "d0dff31ccdd827bf437d10033f8e02c4de4008c7ae9a8927c7568de0c8d1a3c1",
           "bytes": 864544
         },
         {
           "path": "_internal/occt/libTKOffset.7.8.1.dylib",
-          "sha256": "f5ebd6289d75106883bb7d1413f61f16a322e70c012682c5b2c1ec61b9d2427e",
+          "sha256": "a1f6daa7a2be62505e376d19c3c8b957f1102019b4259322082cc0d07a9d506d",
           "bytes": 2160128
         },
         {
           "path": "_internal/occt/libTKPrim.7.8.1.dylib",
-          "sha256": "f7cb2276eb9c1ee995ccbac02af83a22f6c2f4f149ba883c479c2861c48184e8",
+          "sha256": "b25d7f631bbab3ea8cb870f40a4dcc91de1f1a4696631bd265e0d1ca51a74f82",
           "bytes": 390608
         },
         {
           "path": "_internal/occt/libTKRWMesh.7.8.1.dylib",
-          "sha256": "748f7ee38aba302da5ebae651edfe0efef93aedb9e3bcfba5fbfca167db367ac",
+          "sha256": "dd49e3d19a98689df7d0bb469aad1d9f23a6685a6f2a8f3829359e41a7b2a2a6",
           "bytes": 216928
         },
         {
           "path": "_internal/occt/libTKService.7.8.1.dylib",
-          "sha256": "eacf99eadab09460f6a5cefcfc90ceaf7981c7af0b017710f6d875547bc4186a",
+          "sha256": "cc5d86cbc25db0f4811175956491fab9d76f1b6471e6aaebb4cb1d807478d911",
           "bytes": 1110192
         },
         {
           "path": "_internal/occt/libTKShHealing.7.8.1.dylib",
-          "sha256": "07d46e2638615362fa2241b52b870d2cf71b3d31bc0a87a1168c88e87521212a",
+          "sha256": "cdc8bc2b617f0e2834ade982b1d02ea310989de823a083ef2a435040b02d65d6",
           "bytes": 2603136
         },
         {
           "path": "_internal/occt/libTKStd.7.8.1.dylib",
-          "sha256": "35917b84b4d876794bdd5ec8c42e87350d6d38d93e7c1879302cd96c48f98dfe",
+          "sha256": "af58ab6aef0b9180b31046e13baeae8c9ee35386390abc81ecf7114da2b3a7dd",
           "bytes": 859296
         },
         {
           "path": "_internal/occt/libTKStdL.7.8.1.dylib",
-          "sha256": "069d60599ff13baff3c2c3f83b3fa5c420f46735c088f37a32719d09220402c8",
+          "sha256": "d6772ea8d31895fc2c82bc773cc1c67a108e495aeae585ab7753a61b05fd0bfa",
           "bytes": 375328
         },
         {
           "path": "_internal/occt/libTKTObj.7.8.1.dylib",
-          "sha256": "08eab150e6641413eda1edaf22dadff78b86c4d809f79988d43f9813a9210e60",
+          "sha256": "725961fa6dda917297045193cbe30a25a366b4bf8ea5642bd44fc0e0a2157e61",
           "bytes": 309632
         },
         {
           "path": "_internal/occt/libTKTopAlgo.7.8.1.dylib",
-          "sha256": "b8ebba24e70dabc6a8c37645ec8a124c851cb6f1982c62cd01a3ec4a41c4a2e1",
+          "sha256": "faba531dafe6513da56559aeb1e0216852915cc2488d5635ed1f686f1a4d70dd",
           "bytes": 2635952
         },
         {
           "path": "_internal/occt/libTKV3d.7.8.1.dylib",
-          "sha256": "903b79683eae3f80f7585ca1e1f83cbc7025fc0366ac1b69530b7c810572ddea",
+          "sha256": "87810e8cbe03eabbb723afe0fbdc4a326e60eb7b6a0cf8648479357e617f0448",
           "bytes": 2707984
         },
         {
           "path": "_internal/occt/libTKVCAF.7.8.1.dylib",
-          "sha256": "dd7199d07321d287835ae78b3d035895100e18feea77270bb1c2557e5bb7be69",
+          "sha256": "8de65c22d45d71398fe8e445c2659ca65f382a6ab187920c1223285110bac886",
           "bytes": 297888
         },
         {
           "path": "_internal/occt/libTKXCAF.7.8.1.dylib",
-          "sha256": "437202e1fbfa30767c125572e13eb8ef1a18adc29b6efa1c4266572bab6666f5",
+          "sha256": "6165b9ef035ccc580ce26aa9ae19a36365fe299dab9c0439f217ac17f47dc190",
           "bytes": 908480
         },
         {
           "path": "_internal/occt/libTKXMesh.7.8.1.dylib",
-          "sha256": "a6e1aa4c065168bbc10cdd1a442e5a7a1838d2fae472a5bd47722ed58da7afd3",
+          "sha256": "9b81d442fb1765293a3f1d06f62e449affade186fe6b8a42114dff7a96c165cf",
           "bytes": 68960
         },
         {
           "path": "_internal/occt/libTKXSBase.7.8.1.dylib",
-          "sha256": "2206479b7023631ce567e34d6699d081d25c0ab1d4fd21d7814e991d1f3515f4",
+          "sha256": "1c8bd5be841eb0a259b701368708207205e47d022877a362be8d0bc5fa0d48a5",
           "bytes": 1955136
         },
         {
           "path": "_internal/occt/libTKXml.7.8.1.dylib",
-          "sha256": "7b6f2b67272de3169644c0e8a4417b50b89da53217b835c975faf1a7e78af1c5",
+          "sha256": "a6f8a56452b4ea422ddf643e4de689859d40cb9ddef58791012d26686b8522b0",
           "bytes": 254096
         },
         {
           "path": "_internal/occt/libTKXmlL.7.8.1.dylib",
-          "sha256": "f0520fe758ff8ed21751144e6aafa1f13f067e588345a01f6ccd0ab8be4207ee",
+          "sha256": "aa736c9bcc0f37fbcb4983fe68e435f348cc70be8ab9c3de85dd3222bb73a798",
           "bytes": 438768
         },
         {
           "path": "_internal/occt/libTKXmlTObj.7.8.1.dylib",
-          "sha256": "78bcfc99a895706296f189efc97dc3ac0cb44b7fa44c787d57a8add2dd1f2d0b",
+          "sha256": "04db3db0cd8f8fa86a2da02633f9c05e0aefc1797378947d0a173b361fad6fa5",
           "bytes": 135680
         },
         {
           "path": "_internal/occt/libTKXmlXCAF.7.8.1.dylib",
-          "sha256": "8e1906bd9dffd3440d4fbce016b15767905abb90ce03a3f0eedcd40bfa2c18ac",
+          "sha256": "5ab009afe66616f4ec030808cafd5ed51474900ec2083053cbd39f0d8b5f593d",
           "bytes": 259376
         },
         {
           "path": "_internal/occt/libTKernel.7.8.1.dylib",
-          "sha256": "c8b640c953df566c9aecfaa259c2915adc52721a89f82218b7d92a888130ffbb",
+          "sha256": "5db89d3f9fb5a2dcb82a49b0ca9c5b09dd188df4f4b527b4fa8a0091f792221c",
           "bytes": 1770592
         },
         {
@@ -2203,7 +2203,7 @@
         },
         {
           "path": "_internal/pyngcore/pyngcore.cpython-312-darwin.so",
-          "sha256": "de7e6d3f6d1264e3596413067cf652e2747beeb42b226ddeef18defacd0e50a4",
+          "sha256": "70b58cb21d8d7fadef823ac5925f124e44020026e14696a72b770014f317e23e",
           "bytes": 706144
         },
         {
@@ -2213,247 +2213,247 @@
         },
         {
           "path": "_internal/python3.12/lib-dynload/_asyncio.cpython-312-darwin.so",
-          "sha256": "6cbe6c56b9b1a2975a3cb822e84b59e49a58c2ce246942f1208f1223b338f193",
+          "sha256": "41f69ce100bc3cbef54a5738c941b85178224f4dad5a5148f92bbf3479526a19",
           "bytes": 134496
         },
         {
           "path": "_internal/python3.12/lib-dynload/_bisect.cpython-312-darwin.so",
-          "sha256": "f89b699fb430199cd4ae1ca36090e4e31b7f63eb27fae96e8b312b2d78e83146",
+          "sha256": "f5afe3e2be536780b94e8af308aa168aef70f30419df9dd1a37ac3aa7ded1a7a",
           "bytes": 72992
         },
         {
           "path": "_internal/python3.12/lib-dynload/_blake2.cpython-312-darwin.so",
-          "sha256": "42e9647d5c2394851668c1ae8d07ae9a127b2f50a7e23e2627c9274ae067d329",
+          "sha256": "5bec99fe4aa29a92ff7fc5d7c306eed13c837ea9fa706433f97f9e9ebacc1358",
           "bytes": 94320
         },
         {
           "path": "_internal/python3.12/lib-dynload/_bz2.cpython-312-darwin.so",
-          "sha256": "c17fd8b9645896cf72249fa48652926836bf3c9993d8f17864b936a6911395c7",
+          "sha256": "4423367a740f194c22c460f47226d5fa94e5599806468689d8ae24b691cbe96d",
           "bytes": 76144
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_cn.cpython-312-darwin.so",
-          "sha256": "f9a90f51ba8f53a75ec8595d814e7f2fdd26f0be35f384bd2f1eece7d806e3ed",
+          "sha256": "376dc548031fd885cda3693b1de4a390177c0647f4b5bd55a3e7647f244b3c22",
           "bytes": 188832
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_hk.cpython-312-darwin.so",
-          "sha256": "0fbfa2846a7e3d39c2db23f1103509e547dc654685c8fe9cc7d72bc56cc73a2c",
+          "sha256": "85bc62385208b4e68158f17a70eedfd6dd889b70940ad3f24525049ffc6e536a",
           "bytes": 188336
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_iso2022.cpython-312-darwin.so",
-          "sha256": "8afc5408c2e45183adf9f76f6285e138ad9c40a0ee30966cad52ddbb29b84273",
+          "sha256": "e5a7092d3ed60c55c3c15e8880515d1a8a570883ceaf1153f4ad9417ab614df2",
           "bytes": 77600
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_jp.cpython-312-darwin.so",
-          "sha256": "f1e5f7f00f1666c77cf74f44d99d7cb480faaf8c7728d7d414c2f993c98c8543",
+          "sha256": "4795282adafd85985eb37339c0aeed8879f56ef3880a395e3a439eb6948b3a56",
           "bytes": 305872
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_kr.cpython-312-darwin.so",
-          "sha256": "8d528095adca87742fd67d9c3a5e29697a44b4b0c1859ca8d7a4d36fe6792cd6",
+          "sha256": "7fe49b591d82f106278f606798ea3552e35257d4d14b07bf4324344b6c87fb42",
           "bytes": 172272
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_tw.cpython-312-darwin.so",
-          "sha256": "a5824e0a1c82bc9aa5a04707c33a69498134e3de1d09dceee6400e5e1aa4f1a4",
+          "sha256": "b8c8059a707675adbc99b0d155a9663be2d37307d48444d491b0b35b24273db8",
           "bytes": 171120
         },
         {
           "path": "_internal/python3.12/lib-dynload/_contextvars.cpython-312-darwin.so",
-          "sha256": "2595b861d5c8b76b42ae9249a9b71d2884ba1db093846f17cf34ec328e2aeb14",
+          "sha256": "35e45cf3fa32d8874ccadb3062ab447b4f3fc43a4952891c1e484e1560cee035",
           "bytes": 69520
         },
         {
           "path": "_internal/python3.12/lib-dynload/_csv.cpython-312-darwin.so",
-          "sha256": "cdfbe8e43831f7fbaeca80c3f369a194968fb141ec7381d8bb2cc4fac22b36b5",
+          "sha256": "3b4cea9621edd19c7c30c41d4cbd828fc90bb6fb1238d0312cd85393e2764780",
           "bytes": 95904
         },
         {
           "path": "_internal/python3.12/lib-dynload/_ctypes.cpython-312-darwin.so",
-          "sha256": "69db44baa58c742738e3d677227861055bf497d587a2dce0773700a556508260",
+          "sha256": "9947ae55c3414105405d483fafb009392d9f36dc69a3a20edc39ae6850703530",
           "bytes": 184016
         },
         {
           "path": "_internal/python3.12/lib-dynload/_datetime.cpython-312-darwin.so",
-          "sha256": "da2571b61362c5c3fbbf63584361b00b2992dfca57c08969ec9e63f5e65db086",
+          "sha256": "77c534bddd10366d69bcb4c96c1055b092a95ecf4b85c7a73cf470828c3f4e10",
           "bytes": 165248
         },
         {
           "path": "_internal/python3.12/lib-dynload/_decimal.cpython-312-darwin.so",
-          "sha256": "4e9343049fdb20b02fe8a94176356e2cfb9d7a2a5daf8deb2b28999cd384cd0b",
+          "sha256": "9f143748a8c25e26a1c35870006f0932354d4c468f76529f8707ef1b6967925a",
           "bytes": 404800
         },
         {
           "path": "_internal/python3.12/lib-dynload/_hashlib.cpython-312-darwin.so",
-          "sha256": "3c2ee257f27d0e5c2b8b0816abdc7e4f60c02f08c0ee986ba6923f8333fa5731",
+          "sha256": "c82ed8e979115671a80b04af753fe35205919cd982fa61c46b5ca53915f7c4c5",
           "bytes": 109072
         },
         {
           "path": "_internal/python3.12/lib-dynload/_heapq.cpython-312-darwin.so",
-          "sha256": "bd7709f574bcda4f37c10b514f565eb2a84a46463424fe81ddb81f71a3cfe941",
+          "sha256": "e06cb39e502e95d78ed0097acec56982749458efc7d15cca57af8bd63ad5bbc5",
           "bytes": 71936
         },
         {
           "path": "_internal/python3.12/lib-dynload/_json.cpython-312-darwin.so",
-          "sha256": "e09a92812359cf41142080bbecfe0f3429c0365182d74086eed1cfada3d79947",
+          "sha256": "7d726bb980f7181183cde9fd02ff9518dff604997c8bdb216b3ecc86f951f879",
           "bytes": 93232
         },
         {
           "path": "_internal/python3.12/lib-dynload/_lzma.cpython-312-darwin.so",
-          "sha256": "6b61d61dc4d4f13446b6475b7598cc348095286a6c49f2d32b3f82c0291e4927",
+          "sha256": "7a9ee10d46f76811f6f18eb94e360ef24a6ca2921714d8205ce07eef9cfc6594",
           "bytes": 277120
         },
         {
           "path": "_internal/python3.12/lib-dynload/_md5.cpython-312-darwin.so",
-          "sha256": "7d52c8ed557897bf32a650838b2b3465463db6784023466e478e3d2422d5e4b5",
+          "sha256": "3d67043728074642e2d492c3414b1cee48606eec74619b598fb78b06e4055d4f",
           "bytes": 74912
         },
         {
           "path": "_internal/python3.12/lib-dynload/_multibytecodec.cpython-312-darwin.so",
-          "sha256": "7595448996c9ba720062810b7fa43b1d077c713f70da67be5c387b29ed490906",
+          "sha256": "fd91dfdb6744e1f46e609295152c55f9af30c9e2b660e4c2f78d88ccbb011864",
           "bytes": 105216
         },
         {
           "path": "_internal/python3.12/lib-dynload/_multiprocessing.cpython-312-darwin.so",
-          "sha256": "07ebaef65138a2353c7427ef6dec8e16ae4c1e1ab29549e33f12a5247046e67c",
+          "sha256": "fb00819ac84d48017bdb6155f7935b91546d38c3a8262315f4cc67c5b07b7765",
           "bytes": 78032
         },
         {
           "path": "_internal/python3.12/lib-dynload/_opcode.cpython-312-darwin.so",
-          "sha256": "bccee063ac7f8d713f0c44dc54790022ef0971900b54c2f2c15ba6e076cd97c7",
+          "sha256": "34e228dde9c39be77ca4cdcceac4b55122f69ce099d69b79f649cb4697f474ed",
           "bytes": 70368
         },
         {
           "path": "_internal/python3.12/lib-dynload/_pickle.cpython-312-darwin.so",
-          "sha256": "ecc097ae6ab897bf7d872120a3b7db366902e0a17f1959a5b7dafec788477d88",
+          "sha256": "c2708aaabd2ef990b41f5dbef391af67275f4429b698fd6a68313a6b0f83d46a",
           "bytes": 178272
         },
         {
           "path": "_internal/python3.12/lib-dynload/_posixshmem.cpython-312-darwin.so",
-          "sha256": "1e64ae6bdba3d31d62e5a360decec5d5a7bca3e730130d1135d10f8d4440221e",
+          "sha256": "bae07a2ae7f32f945d84d3228eb1e997a8afbdbaf95a96467bb91669b6d17a23",
           "bytes": 71168
         },
         {
           "path": "_internal/python3.12/lib-dynload/_posixsubprocess.cpython-312-darwin.so",
-          "sha256": "3cc58b93241a2eb8ffa8549b19a9e6662313439abeffd1aa7fcb53117aec312b",
+          "sha256": "25a83a659dbb2a068c7bb7efed335d854f6dc9fd6279d58a27f47c9814ee0ce2",
           "bytes": 73680
         },
         {
           "path": "_internal/python3.12/lib-dynload/_queue.cpython-312-darwin.so",
-          "sha256": "ad388387abeeca0c889f046508067b8c4efe364230f7cf11e82f51bed2864fe6",
+          "sha256": "794bd4b8cec27c170ebce09ec1eef340989dcf670b2f9cf70590fed0af61d057",
           "bytes": 75488
         },
         {
           "path": "_internal/python3.12/lib-dynload/_random.cpython-312-darwin.so",
-          "sha256": "40cdf11c7901926e28a05308ba9535ed7e2cb9dd1e8eeab138f424eadc493c38",
+          "sha256": "4ef535a672862546f1ddde9d5cee99dcb4a43404ac2bfd9b7c573abffc3483ee",
           "bytes": 74144
         },
         {
           "path": "_internal/python3.12/lib-dynload/_scproxy.cpython-312-darwin.so",
-          "sha256": "8d0875c876b6f36c241e67e7a363d90010fbaac65b566e7a8c00d31a2d247aae",
+          "sha256": "71510d07ca838cebe0e7d3b37dfd8042ce4709be7f28abe3641bf7fd2b82990c",
           "bytes": 72288
         },
         {
           "path": "_internal/python3.12/lib-dynload/_sha1.cpython-312-darwin.so",
-          "sha256": "63fb00505840672344aa0539de52678f3ffd3d6ffdb8568cece8b855d873b2e9",
+          "sha256": "d3512c686fd05157360ebe9d5bee6d83dc18e2c6b31f4d6a08bf75acc6332e4e",
           "bytes": 74880
         },
         {
           "path": "_internal/python3.12/lib-dynload/_sha2.cpython-312-darwin.so",
-          "sha256": "e378aedeb611014f286375f7a3f5a859a5508cc64f9887714a779680531498f9",
+          "sha256": "b043d20e9745f7fa910b528cf4f3e702a1138c2fe393e4c2ab49628af78a1152",
           "bytes": 95664
         },
         {
           "path": "_internal/python3.12/lib-dynload/_sha3.cpython-312-darwin.so",
-          "sha256": "c3e16c597e982c104c77a40162a244e80b14347e250a9adeb1b60ed6c47f41d1",
+          "sha256": "5d6417f4cbb0e0980e926571f6959203922748539c4d617599061cd244ad97e4",
           "bytes": 94976
         },
         {
           "path": "_internal/python3.12/lib-dynload/_socket.cpython-312-darwin.so",
-          "sha256": "c556e36495b250cff9e8fbcf4757b5d765f440c520fd0b78a5aeb0bf22f3a5c6",
+          "sha256": "77d3af43e9dfa445f7102a48b013fd43151042f4901c7bf390dcce7119829da3",
           "bytes": 143824
         },
         {
           "path": "_internal/python3.12/lib-dynload/_ssl.cpython-312-darwin.so",
-          "sha256": "2cc5ab37e4bf590bd8cf2f0d992724e81d2d28b071409b4d6ce7ef6c9b624e3e",
+          "sha256": "b1194c5541287d190264a3684d20427f12eda06c09ee22e430b5d3e3f388c27b",
           "bytes": 242496
         },
         {
           "path": "_internal/python3.12/lib-dynload/_statistics.cpython-312-darwin.so",
-          "sha256": "e13417b13cb74f4115eb1ad676e787cfdba0e93ca68f7c45dd1edf53305f2c9b",
+          "sha256": "3f0aee7101429cf8a12826c7a0b58b4752dba9380830f9a4174e92944e29e19f",
           "bytes": 69760
         },
         {
           "path": "_internal/python3.12/lib-dynload/_struct.cpython-312-darwin.so",
-          "sha256": "687e2033718a48d3cadc7772d1a41aabf3ea8013ac71800f0db03e825ad95063",
+          "sha256": "26e28d677ddebd542ae5c56ef485aa011581066026373058116db1dd9cefaed2",
           "bytes": 103904
         },
         {
           "path": "_internal/python3.12/lib-dynload/array.cpython-312-darwin.so",
-          "sha256": "37ba2b5dc7017ac60fe49e077e02005dedc63a477822fa5a2c733febc2999cc5",
+          "sha256": "6b3619f4996711d9ddce03a96aec92837bad2214f5af847257cd1f54d7a979d1",
           "bytes": 124352
         },
         {
           "path": "_internal/python3.12/lib-dynload/binascii.cpython-312-darwin.so",
-          "sha256": "8046ad5606f55886a8eb6123870f14e713af9519c04383158361a15e1c656937",
+          "sha256": "f51c37f180ef973989ba0234e6c35e1cd36ffcfa72e8688c1ae43b5bcfc7a110",
           "bytes": 92272
         },
         {
           "path": "_internal/python3.12/lib-dynload/fcntl.cpython-312-darwin.so",
-          "sha256": "7191d64abdd44eac1a1070ccd64cd2cefc12cb11f14c05658a1a56822d58fe50",
+          "sha256": "8a7ddba62144a9def25c0168e0f1caa7e9288737b0e681539267c08156a868a8",
           "bytes": 72064
         },
         {
           "path": "_internal/python3.12/lib-dynload/grp.cpython-312-darwin.so",
-          "sha256": "59bd6294d5a3cd0b583864183d5374045db4dd25220c9d6858a3c414a8fbfa77",
+          "sha256": "417bdd3745f034949b490086c8fc7bf32ede9ac4a42489744e0c2396aef0403a",
           "bytes": 72448
         },
         {
           "path": "_internal/python3.12/lib-dynload/math.cpython-312-darwin.so",
-          "sha256": "1b5e069a06e90cef65d126a5991fa049450a157931485b7032dc42235f820b97",
+          "sha256": "fc04f68b69672f5fc807326cf0b7ad013c8fdbbebb84f21ede8513e049e20e7d",
           "bytes": 120176
         },
         {
           "path": "_internal/python3.12/lib-dynload/mmap.cpython-312-darwin.so",
-          "sha256": "958a6212f24476b79cd9baeca82229fe1bb00fcb800794d4ece48c56bd4062f5",
+          "sha256": "0728b223474dcec9b5203509e5051a069dda20fb69a3c38ab7ceef11d65b7852",
           "bytes": 76848
         },
         {
           "path": "_internal/python3.12/lib-dynload/pyexpat.cpython-312-darwin.so",
-          "sha256": "91a59fda9186846e6f622598a32f286a41059870fa1796521db2f0131d5bb2bd",
+          "sha256": "c2a92c84c35e0c97950846496429d523802f9d8bd4193cfb7aaefc64987bbc73",
           "bytes": 278016
         },
         {
           "path": "_internal/python3.12/lib-dynload/resource.cpython-312-darwin.so",
-          "sha256": "b644bed4da90fb8799ee5c6af1a63509784e1093f850d4f414a0490b286be91b",
+          "sha256": "4d3d8681c22e822f75057e2cf59d1e98d6065c975133ccca795d8c9604490877",
           "bytes": 72464
         },
         {
           "path": "_internal/python3.12/lib-dynload/select.cpython-312-darwin.so",
-          "sha256": "84fad0c249b38973060617606127821b17e1844e8f313cfe94d8613f0629da83",
+          "sha256": "0065da46fef352837bd2aea587580bec6e370c4a88ea91c6599b057b79f31ec0",
           "bytes": 97536
         },
         {
           "path": "_internal/python3.12/lib-dynload/syslog.cpython-312-darwin.so",
-          "sha256": "045cf44951dce521a37fc5c439b1361f2a5c71abd8574a57ba5d7abc1ef795a9",
+          "sha256": "b1e048ded563a401b7817d8d0a32129808ae99c08123d7007c4fa12b0b06cf41",
           "bytes": 72208
         },
         {
           "path": "_internal/python3.12/lib-dynload/termios.cpython-312-darwin.so",
-          "sha256": "880bd63d54343eec0e117765f5f776e5e2f19944c08dd40bed705e3d37f993ba",
+          "sha256": "a6de5c5b69f2fa86a2c633defd044c2f9dca30a04c4c4e471749785136c43766",
           "bytes": 73936
         },
         {
           "path": "_internal/python3.12/lib-dynload/unicodedata.cpython-312-darwin.so",
-          "sha256": "103e8ae4e872b49e4bceb78d900cc03f4164b9c926020613350e5f911680dbd2",
+          "sha256": "c72936c68eba4603452eb52f91210a5588795d2147ea96f6fc2d7bde86f25189",
           "bytes": 1186816
         },
         {
           "path": "_internal/python3.12/lib-dynload/zlib.cpython-312-darwin.so",
-          "sha256": "e31064d27a2e87170ef3060889f7cbedab8155a53d44cc0cd2fd92b666d99752",
+          "sha256": "7724578ba65eac9dc49268d1d34f7143858633c09b394d6c097cb5f7e7f27313",
           "bytes": 101984
         },
         {
@@ -2500,8 +2500,8 @@
     },
     "x86_64-apple-darwin": {
       "protocol": 1,
-      "archive": "mesher-lgpl-6.2.2608-2-x86_64-apple-darwin.tar.gz",
-      "folder": "mesher-lgpl-6.2.2608-2-x86_64-apple-darwin",
+      "archive": "mesher-lgpl-6.2.2608-3-x86_64-apple-darwin.tar.gz",
+      "folder": "mesher-lgpl-6.2.2608-3-x86_64-apple-darwin",
       "programs": [
         "formcad-mesher"
       ],
@@ -2529,7 +2529,7 @@
       "files": [
         {
           "path": "formcad-mesher",
-          "sha256": "a7b679f4257b40ca8b97afe8afa795c5cdee7ea47b60dc86dc15dd5ff63e06c2",
+          "sha256": "1d024bc04f312467f02d466db51b17cdc043506a0a0221d381233f2e3aa8144a",
           "bytes": 5498352
         },
         {
@@ -2544,8 +2544,8 @@
         },
         {
           "path": "MESHER-LIBRARIES-LICENCES.txt",
-          "sha256": "f5b63be423b1ae412981d4fc2127a5d4493a8477b627499c68f86f0890c6388b",
-          "bytes": 185611
+          "sha256": "5fec0566ad4e1ecd32372036a4c3768687f67ca931b247fda82e1bf959d941c0",
+          "bytes": 186921
         },
         {
           "path": "NETGEN-LICENSE.txt",
@@ -2559,252 +2559,252 @@
         },
         {
           "path": "README.md",
-          "sha256": "b5253ced165b7597d75c55ad35a6acaecfdff8c24e2852e5e903ca6ba0474635",
+          "sha256": "13c2d41ef79ada18082f7a7db7fd901b045c4987f77505b026b34baa95e835f4",
           "bytes": 861
         },
         {
           "path": "SHARED-LIBRARIES.txt",
-          "sha256": "9779c25000d362c936208ae21c574b4d43a38b8aa8bcf4e053d653e6c0dfd3c0",
+          "sha256": "ef20008acd16c627bcd289db43ed674b642d055fbb35f7d7c664a8f75f21aed9",
           "bytes": 8642
         },
         {
           "path": "THIRD-PARTY-NOTICES.txt",
-          "sha256": "ce2e6a0b11448472b44bb41583eaa0351408030958cfcea48a3f0b4edf7af832",
-          "bytes": 6115
+          "sha256": "352d391ef90d8c84d8d049ff051f693d6c62097464667d6e417f83fbe790a4a5",
+          "bytes": 6276
         },
         {
           "path": "_internal/Python",
-          "sha256": "bb9cb316283ce06e4d8b2c64ae145c087db7e0eb04d0d36212a07df527b54ba4",
+          "sha256": "a2f634b6a2499531414382c7ce64e1f4f32dd07bfea86da2c1d4663c210d8406",
           "bytes": 8208576
         },
         {
           "path": "_internal/base_library.zip",
-          "sha256": "5e234609f73eafb835c551ebe52bf0253b4d81017ae3c0445bb7ed5959a8cae5",
+          "sha256": "c09dc029145cb1edb191704a8cde847aa0f5247f53f8bb3f539f90b3764caa7e",
           "bytes": 1333717
         },
         {
           "path": "_internal/libTKBO.7.8.1.dylib",
-          "sha256": "1d00e1cc40936a0f43922c812939f456381d1781d4ce6582610d31a29009b764",
+          "sha256": "b6a6c12dd173eb8f4a29156c8cff724319a962354de3bd61fd574f6f05914013",
           "bytes": 2408064
         },
         {
           "path": "_internal/libTKBRep.7.8.1.dylib",
-          "sha256": "adaa26d0d6b69b0bd946a36135ebfa8d6bab105405fc5c2ead028079f78ed46a",
+          "sha256": "51b7134efa6c626929b159300faf710b96ca63cd979b752df4e95c2ca73c55aa",
           "bytes": 1122784
         },
         {
           "path": "_internal/libTKBin.7.8.1.dylib",
-          "sha256": "8b30015928572bc172a318a61a29fb1d54c4773226e0f5f592fad8008a6066b3",
+          "sha256": "d9bb0da7c7e89b6d43e693feda4f0e346cae4a16610d603b01bb91a9b73b42e5",
           "bytes": 207584
         },
         {
           "path": "_internal/libTKBinL.7.8.1.dylib",
-          "sha256": "031c162d336e9eb7e771b7bc9397ee4697a3ff0ed5ba2b4467829e0a188a6c11",
+          "sha256": "d0f7b2bee1ba3268ba773a7239a997ab71e35849987df07d421761fc3f6e9d14",
           "bytes": 388384
         },
         {
           "path": "_internal/libTKBinTObj.7.8.1.dylib",
-          "sha256": "54ac7f1df2ede74763abfe21c64ef47d2340959eafa7e283b1be3c14773a2c02",
+          "sha256": "a95bd7a46a269f4887594e3cd76918b0d669ea27e30e3087bd116e177af83c71",
           "bytes": 142848
         },
         {
           "path": "_internal/libTKBinXCAF.7.8.1.dylib",
-          "sha256": "5ae73dacc10f0747dc71e1d03de3932d43f61d579844656f9db485532a4d3f26",
+          "sha256": "b1ce9fc2ae4c7418807a52612a75b63d41464500fa238f96374e7cb1f9f5832e",
           "bytes": 232544
         },
         {
           "path": "_internal/libTKBool.7.8.1.dylib",
-          "sha256": "e7f1d8b2c5e5d326d04569af415a9850794622fd684da997e0e84ebe7e815bc8",
+          "sha256": "c99af659a0596233124ea0f3fb0d620a96cd5d1fa8f5061276da80c21aded946",
           "bytes": 3910800
         },
         {
           "path": "_internal/libTKCAF.7.8.1.dylib",
-          "sha256": "838631406ba98d3db235b7ffacc2d6bed787a0a805cfd1dedba338958ae9f44f",
+          "sha256": "2ef1e63397dd3d2c9fee081c95aa08b6c98edc8df4bd54db208498c737f482a4",
           "bytes": 592896
         },
         {
           "path": "_internal/libTKCDF.7.8.1.dylib",
-          "sha256": "5c3b5a0653f7b103ff29a91fc845763cbf886f620b89bfe14bd804f38fb29172",
+          "sha256": "4fc254d61c3987484f6f78bd65b29434a30cfbef3d6ed45d6629e6422ca67964",
           "bytes": 380336
         },
         {
           "path": "_internal/libTKDE.7.8.1.dylib",
-          "sha256": "7ba1fcf785714ee7c4a10842974e2a19f669ac3287648e7b2b699b5f15609ddd",
+          "sha256": "a5bb3f6b62acc08229fa79c3b1b893099fbe7fd3be20b754418cc28e53cb1013",
           "bytes": 158848
         },
         {
           "path": "_internal/libTKDEIGES.7.8.1.dylib",
-          "sha256": "01da221b5cac14fa385f13f0fe36212356fb14fe2b83d530afb1d1a5b47b36a8",
+          "sha256": "7ec6e98668ed3d132ffa6865844dc585e2fcb878fa3b5362d0478bd01def96a4",
           "bytes": 3777856
         },
         {
           "path": "_internal/libTKDESTEP.7.8.1.dylib",
-          "sha256": "d51db76f5987dc03028e1e8c65be95f8888d6c23c9245d2a71d37a7cc3bb2d91",
+          "sha256": "674a87ff00fd8e95232f20a7f92916dc744f37c9dab89d28a2a7fbb029d4c113",
           "bytes": 8097568
         },
         {
           "path": "_internal/libTKDESTL.7.8.1.dylib",
-          "sha256": "ff3849e6e59f00351ed36085268e736bfe094b410a33068c5b54258e13397050",
+          "sha256": "a9565b5adc8b1bebf5b5d2c8bc592fb71cfbb710bb209bfd2d0b4fcdbc6ca0d4",
           "bytes": 191392
         },
         {
           "path": "_internal/libTKFillet.7.8.1.dylib",
-          "sha256": "f409033ce110068f7ee627de998d6efc282c093ac0b9ecae98bcfd74639ebf2c",
+          "sha256": "e0a0a58b10a868e1cbb292be7c7240cda74ed9ecde78bd22cd44555d487efbe4",
           "bytes": 2415280
         },
         {
           "path": "_internal/libTKG2d.7.8.1.dylib",
-          "sha256": "92120be577c4e8140af41749896e6c82cd8729cb3b3d86f285ac76be12d99901",
+          "sha256": "a4c6aad53ce7dcff77bc049cbb4306aee3085b246953641f4c41541773c01626",
           "bytes": 378112
         },
         {
           "path": "_internal/libTKG3d.7.8.1.dylib",
-          "sha256": "ae8d07f0bb8c4dcd0bacd30651c18a5a2a9e20b47ab702dc7e711b7ea94cb92e",
+          "sha256": "dae50fb5a23d4603c73b6684d69949ab1d124de2fefb1059ac09a42a4e6760eb",
           "bytes": 1080816
         },
         {
           "path": "_internal/libTKGeomAlgo.7.8.1.dylib",
-          "sha256": "b23a40c87fb24db3305b1decb5bf4857366867cc196cf94a5680970cf49d08b9",
+          "sha256": "511d24a8ec4f739a1a1a4db2f162e2d40920e6810751472c4b2c9c217cef65e4",
           "bytes": 4833264
         },
         {
           "path": "_internal/libTKGeomBase.7.8.1.dylib",
-          "sha256": "dd9010e9b16a1c5cf83f3d26d988039841c03e25086f383bbaf1e8f67a01ed1d",
+          "sha256": "7d692f0b5323d361dd4d0732831c5e1a264eb0c8e8765f78d10f2e655f2830c7",
           "bytes": 5114944
         },
         {
           "path": "_internal/libTKHLR.7.8.1.dylib",
-          "sha256": "e14e3759eef278ee9062f7bb0f6b279ac3f11838ef17a5ac2f0058f4fe68c7f4",
+          "sha256": "cf9d59b84a1e7187353ac7460965ce1fd7ed8e6f1993ae52abd40c5a8cb56e6c",
           "bytes": 1082928
         },
         {
           "path": "_internal/libTKLCAF.7.8.1.dylib",
-          "sha256": "53fd2096d66d2201403cdfd338bba1c399338f05613dded486037fe88aa0d0e8",
+          "sha256": "32542ea2483ec11ab5aa33f2c3dd3f857631ff961ff23622da42286681370a13",
           "bytes": 889520
         },
         {
           "path": "_internal/libTKMath.7.8.1.dylib",
-          "sha256": "d438b8b68ec0d342a19012072607ab04a05d42c87e72776bfe49eb0d9e3107a9",
+          "sha256": "d345d810d1f6f486383f112955a7df0f6433dea6798a3b7fd124913c79888709",
           "bytes": 2573680
         },
         {
           "path": "_internal/libTKMesh.7.8.1.dylib",
-          "sha256": "11c304f3ae93aa6a2cd64d14cd3f20dc3d73459daa2874e9f3f352e2d3a620f0",
+          "sha256": "5478aba010c3a1cb8856d164787abd5f0c849ed6fd17583ccd05cb926e86354c",
           "bytes": 970720
         },
         {
           "path": "_internal/libTKOffset.7.8.1.dylib",
-          "sha256": "c8f90175c4667e1813410313b3ef3896f34c3ba9ecd55aa86400252e85dcf3a8",
+          "sha256": "83e74b015a5d0ab7ae18fe923caa5ad3a09e620d048356b4be91ff0a093f7664",
           "bytes": 2349808
         },
         {
           "path": "_internal/libTKPrim.7.8.1.dylib",
-          "sha256": "81c95fba82466884b3557faabf236287528f8d000f5bc27a49b3f9d2b0aac800",
+          "sha256": "811f797c0d8784501f89857d239978328b017814f81ae33bd974e8e5e7223ce6",
           "bytes": 399696
         },
         {
           "path": "_internal/libTKRWMesh.7.8.1.dylib",
-          "sha256": "837a7d2acd825110a6fcaae2b61070d4e7d3f21b87583e94fb4cc3e556d6061a",
+          "sha256": "38b5c51bfb4735182a1180cf0281445f1b061c55a49d1c742589f2c0128ef349",
           "bytes": 225456
         },
         {
           "path": "_internal/libTKService.7.8.1.dylib",
-          "sha256": "8c79f94bcb939cdcb70dac4e8717c0b1afc8c9a410aed602e2fc25090b135565",
+          "sha256": "2b487879b0d7e61b788ab72a41fca37cf88a0389b12ad2e1f4b8c90e74abf821",
           "bytes": 1206928
         },
         {
           "path": "_internal/libTKShHealing.7.8.1.dylib",
-          "sha256": "fdb410a7a3bbdd28281388c0064735e3fdcbb640cd4f259eae000c3ba029f2db",
+          "sha256": "5583d882743a576585aa0b375c8c27c25b3f209dabaf6e750e597d224892da79",
           "bytes": 2727760
         },
         {
           "path": "_internal/libTKStd.7.8.1.dylib",
-          "sha256": "87345db9337ba686875b47d36d9a7844e296039b7aec291a1d4b145c8b5580ac",
+          "sha256": "f7a4bce0059733493a634737b1ccdce71330a3d7504c0ee2fa8fd2ff48579b4c",
           "bytes": 1002272
         },
         {
           "path": "_internal/libTKStdL.7.8.1.dylib",
-          "sha256": "af01159eeb2816ab98a15aae9d7688a41b6e7bac2fc9c8f657ffd86ab55bad42",
+          "sha256": "55d8fda297188257389a98d1ccbcb42b04ce44f7888969a375150499ec4b3ff3",
           "bytes": 437200
         },
         {
           "path": "_internal/libTKTObj.7.8.1.dylib",
-          "sha256": "47fa9bb5f9efc1a1e3f4a6e613775fc39a7e02575515febbd7389661d55ed737",
+          "sha256": "558a7b00adba6fb5a9a7512926c196a95c21f1cade6ab350c610bd6b46da61c5",
           "bytes": 302976
         },
         {
           "path": "_internal/libTKTopAlgo.7.8.1.dylib",
-          "sha256": "ecdbd95ac9e51fb1edb2c8f4f1cffdafef45cadff5af52159c6c7d4017a0b165",
+          "sha256": "2135c69441ab4b81aa77d4105f764377e5a13ffbf091869ac3d0d893e550f64a",
           "bytes": 2901328
         },
         {
           "path": "_internal/libTKV3d.7.8.1.dylib",
-          "sha256": "6c37d5df8b717047403a3555c4146d9f6b39ec14a7db523f1f2f6ede11896683",
+          "sha256": "d035e452ca73cfd59878aa0e9518e487e34fb23cd4ab70cfde5c55d2ffd8b80c",
           "bytes": 2938176
         },
         {
           "path": "_internal/libTKVCAF.7.8.1.dylib",
-          "sha256": "8a2b61ef5734b708b8983e26707a8815bc47d936f9fa383945ba8bf309bf4449",
+          "sha256": "478b0c704d13ce2a69b6abc7fdecf96e6676ba78bedaf8c145a9865b45d6ee61",
           "bytes": 302208
         },
         {
           "path": "_internal/libTKXCAF.7.8.1.dylib",
-          "sha256": "dd4a4c036a69fe6cb790d48c74d7e7e25f17d73313b1847fd37a1c7ed5a4def2",
+          "sha256": "7e49755739cb0cd9b0076094dfddad87b5e917f3e0cb3784381241d717fefa71",
           "bytes": 915152
         },
         {
           "path": "_internal/libTKXSBase.7.8.1.dylib",
-          "sha256": "c26f73629954fc8f57b7dcda23be887b7fc1f0e19635fdc84ebbdca458fcee13",
+          "sha256": "137a74563b4bab9c6d746cb60e6213c5f0477c3715a4bccf0c10051d23073773",
           "bytes": 1972272
         },
         {
           "path": "_internal/libTKXml.7.8.1.dylib",
-          "sha256": "5297ffe79e78dc141df5c8b69b7f5fa9dc18a8a74f1527bc44abd3881baeb6a7",
+          "sha256": "8bfbc63838ed4b3ecfa1bbc37005d70164e6bc8eceb89d35b106116aeaf3cc57",
           "bytes": 259264
         },
         {
           "path": "_internal/libTKXmlL.7.8.1.dylib",
-          "sha256": "faa113d86b992883ff509b4a3bf67ec052b081eb797814fd666d2719fa901c0e",
+          "sha256": "70fcd2e8c73e44b3fafc4b055d8389f5624cfb19be6324e7c2a637ee1ddc0b00",
           "bytes": 468016
         },
         {
           "path": "_internal/libTKXmlTObj.7.8.1.dylib",
-          "sha256": "4d44fc5a84cc6a703424dd8795e0b4b49458aff36ea82323d54d97cc32728965",
+          "sha256": "790e9192734983265769ad774929b508659e41b913056b4db6e3613fec1d16a7",
           "bytes": 138432
         },
         {
           "path": "_internal/libTKXmlXCAF.7.8.1.dylib",
-          "sha256": "6e37344033d970a7bafdd57e276d05539ac2bbe6a06450ed5239ad2fd8333a47",
+          "sha256": "1e350f462a82126014c000b2dd64b34eefd84a6830f992ddfbdd44ea8212de89",
           "bytes": 264512
         },
         {
           "path": "_internal/libTKernel.7.8.1.dylib",
-          "sha256": "4af72840f4b3979eba895a2aa1ea7c303c0a4b9a8ff2dcfa8dc4b55b218f6837",
+          "sha256": "0bf0c5e4a2cbd65adfdf1d0429acc76ec4ad4bc04f7abf94ac73db4ce3d1a53b",
           "bytes": 1805920
         },
         {
           "path": "_internal/libcrypto.3.dylib",
-          "sha256": "00cf23df091d46e9cd6e45bc2aa9080b953b13a3e2687bf402c36b03babcca5e",
+          "sha256": "047259e5d84300e51c721b7e410d37c7cb941c12f9b6c928077c110e3bcb5287",
           "bytes": 4249040
         },
         {
           "path": "_internal/libngcore.dylib",
-          "sha256": "46d12f44899a3cbf07a89f27e1db7c4741eb979c357cbc2013aeb1d9887475e6",
+          "sha256": "e7041f9fdff70b368b034ca408bdca6a0ad419ef184098fa143cb30094dbf921",
           "bytes": 681136
         },
         {
           "path": "_internal/libnggui.dylib",
-          "sha256": "275fffddd14fd0efe41d87ad4e8e9dbb80f1917aaa93ac41ec4d2d50fd937eb2",
+          "sha256": "0899f7466dc09a5fc7b379475352a2bcf8e2f3c5f79921c98fe217517eb7d584",
           "bytes": 1036960
         },
         {
           "path": "_internal/libnglib.dylib",
-          "sha256": "a4e123046aaa763353a4e181f183a204ae06b3c99614b373db8838b9032c4f45",
+          "sha256": "0c60f3564b42916b9b30bb82404788f333a08840f18c20d52afe195a2db69413",
           "bytes": 11913344
         },
         {
           "path": "_internal/libssl.3.dylib",
-          "sha256": "e4c3398aa319e5aeb3146f66b88212b79e890364ff44b28cc2e06389563027ab",
+          "sha256": "653e60f9a4895493a6d70369509cd49941ea8628874dfda98fa1b6e568c10dcc",
           "bytes": 667216
         },
         {
@@ -4079,27 +4079,27 @@
         },
         {
           "path": "_internal/netgen/libngcore.dylib",
-          "sha256": "b134d86d0981056fd45fb9971c4a4038d2bdcc849767659e6153bc1524b53517",
+          "sha256": "4d31612f4298b5ecad84d51448889425d8694e6b897aa3924cbd9323c721e8e6",
           "bytes": 681136
         },
         {
           "path": "_internal/netgen/libnggui.dylib",
-          "sha256": "5c495894478018ee791afcd41ffe2f234ed928565fe503a60d0a6ff1fafbb0e5",
+          "sha256": "1f08f42fb362648b29606f82e1d8bbcbec43960012295703549ebfecc33be521",
           "bytes": 1036960
         },
         {
           "path": "_internal/netgen/libngguipy.so",
-          "sha256": "2134a41217641e9514f911d56f6c3318466723457e000df989915936cf0fbd97",
+          "sha256": "8374d2a7f19a20b7831d65413b5b4813996ce7eff3b3dab0264718fef4667a81",
           "bytes": 197232
         },
         {
           "path": "_internal/netgen/libnglib.dylib",
-          "sha256": "fc200fd541668a3642b798908707ab233f1776eb538128e48f15d9b090d3d470",
+          "sha256": "4544a8c4eb6950144de4fc2bb9cf0f2ef0032c54d8dffb585983fa90c78990ef",
           "bytes": 11913344
         },
         {
           "path": "_internal/netgen/libngpy.so",
-          "sha256": "bc83bc983809d2039b2e86dfdd9c7eb7ff81e3d51ef9d826419158850c298579",
+          "sha256": "a2198838287eb78eb1d03db8dd144f3b00ae3593a6c8a309f0b63f4675270d1b",
           "bytes": 190400
         },
         {
@@ -4329,302 +4329,302 @@
         },
         {
           "path": "_internal/numpy/_core/_multiarray_tests.cpython-312-darwin.so",
-          "sha256": "cb13366580415b5affae75974722be9d677a940cb64b1adf39aa6f398ee0dc57",
+          "sha256": "2c65a996289c8ef815f4d1c83d6f257a7e659ef9877a511e4ac73ffb58ec0cb7",
           "bytes": 123680
         },
         {
           "path": "_internal/numpy/_core/_multiarray_umath.cpython-312-darwin.so",
-          "sha256": "cf4b3e8dc08a9c2118a7dffda062ec890000300e88f1e0ed6081a6a5e117f7ac",
+          "sha256": "4e499f2959a89edfe113647d200aad071985ace81fdd72cc13d65b4a6a41d276",
           "bytes": 6903824
         },
         {
           "path": "_internal/numpy/fft/_pocketfft_umath.cpython-312-darwin.so",
-          "sha256": "75dd9975f3e9d4cfbcbbbcec128a7edf1367e4e5e969e9e94f5cbcb4007eeb91",
+          "sha256": "6e6415566346f8ccf75fc7ddc358f07fa59be3daf731541ba6af2031bc58a75d",
           "bytes": 550256
         },
         {
           "path": "_internal/numpy/linalg/_umath_linalg.cpython-312-darwin.so",
-          "sha256": "194a455296f02d4c57bfcf35a4ab2723df6c327f1a29509301e7472e378856ac",
+          "sha256": "6b0b8044b18195097b50d145e50e3adf73e1936c4067cd7bf27c027030911b2a",
           "bytes": 198528
         },
         {
           "path": "_internal/numpy/random/_bounded_integers.cpython-312-darwin.so",
-          "sha256": "71021d9d6b4f5028f4e4704023fa4f8ebc0a070aa9eaa97a5dd867b006661314",
+          "sha256": "d97185694d78bf9a05583b931a9afc64d6766e85e577252c5edfedfd926ba84d",
           "bytes": 335280
         },
         {
           "path": "_internal/numpy/random/_common.cpython-312-darwin.so",
-          "sha256": "d8df8fb4284278b0819e8ef5d2d9db7571772c0cedee938e0bf73a9138b840b7",
+          "sha256": "a18b9f189e944bcbfd4e8e3ddfc5a90649cf566dec72d634605f722fe02a3629",
           "bytes": 253376
         },
         {
           "path": "_internal/numpy/random/_generator.cpython-312-darwin.so",
-          "sha256": "ec3ffc1e02a42c203045920bf344baecbd954e75cd45e707358bdc7440f9124e",
+          "sha256": "d60615e25ce4fbaf294bb279c099c1910da0c80f04bd9aff47680b011061db3d",
           "bytes": 773600
         },
         {
           "path": "_internal/numpy/random/_mt19937.cpython-312-darwin.so",
-          "sha256": "64c720c3486f2812f6df1bf791bfb61adbcb720dc948a5955c05735c43392688",
+          "sha256": "037b95ef922811094fd1de27ce7d62ce91a5048eff4f98a4dcb9fc3f16525d5f",
           "bytes": 136176
         },
         {
           "path": "_internal/numpy/random/_pcg64.cpython-312-darwin.so",
-          "sha256": "5a0b58619b2fb501ff3029a2888a334dfea4886b3f66acf11393f75819f57b5e",
+          "sha256": "9e4836f21a4076e7be965765c953bd2067a7aed69520a31066a0c5802e0afc25",
           "bytes": 152480
         },
         {
           "path": "_internal/numpy/random/_philox.cpython-312-darwin.so",
-          "sha256": "c010385483d5f33856ec67203e0190106363b6173d04583e6fc6a9bd8e538719",
+          "sha256": "84792b768f1b184a0351c295edf74f6eac0998cdde348a27ce4019fb85a23b4e",
           "bytes": 128336
         },
         {
           "path": "_internal/numpy/random/_sfc64.cpython-312-darwin.so",
-          "sha256": "d4224badd453d3c875ab01f76bd684bd6738e5f6f72b1670536a2ba1e4d0f32d",
+          "sha256": "b45ce4730c37389c0f41e0fc2f7e42b8cfe8718a4eead86b25e4b89e89ebd891",
           "bytes": 95280
         },
         {
           "path": "_internal/numpy/random/bit_generator.cpython-312-darwin.so",
-          "sha256": "2ed4c910a254188337789e0621ffc4a0c48a913ce86244fa44d3daed501e7178",
+          "sha256": "6f96464df19b1652565a5d84883dc2efb064e6c7b8f2df17d002c260fa5a4e47",
           "bytes": 234752
         },
         {
           "path": "_internal/numpy/random/mtrand.cpython-312-darwin.so",
-          "sha256": "5e2221ef5962bde62ed4e559071077b252051699d00d02bac242c374bf4ced09",
+          "sha256": "764d14ff68ce23bada093fe587baee831c2d6a75f6288c1dcc0827bc8f1b3b83",
           "bytes": 632240
         },
         {
           "path": "_internal/occt/libTKBO.7.8.1.dylib",
-          "sha256": "4412a6a31aa3c949ef90d5881a0323890be18d7fc4638b23dac9d469eeae1f97",
+          "sha256": "493b6d2bead66e127cada0664d33f3d30b9b3c953c06b67b0d489002669df699",
           "bytes": 2408064
         },
         {
           "path": "_internal/occt/libTKBRep.7.8.1.dylib",
-          "sha256": "edfaf8ae9119989c883967caf4b2339c9dddfa811dda119922f61fa9d8308020",
+          "sha256": "93d4e0a5ae71b9a0dabc909887a5416db5efb1ac2f2ce44e86964c972d5c4d2d",
           "bytes": 1122784
         },
         {
           "path": "_internal/occt/libTKBin.7.8.1.dylib",
-          "sha256": "cebf1f98917c31d42bffaa60b79bc2fd181eb9cbc6972eef82345ddd60e9139a",
+          "sha256": "08e0ecc50aba6b9aa098f2764216f6d06808125b104706b4bb3ba1f4ec8b9258",
           "bytes": 207584
         },
         {
           "path": "_internal/occt/libTKBinL.7.8.1.dylib",
-          "sha256": "86df1176cfe3165d9516ca9af9ccf5f1b87d6298001d116dc07b543136680bf0",
+          "sha256": "27691d9c80e1792712af6018d85bed42e52744e89f760e13a61e7d4cd5c612b0",
           "bytes": 388384
         },
         {
           "path": "_internal/occt/libTKBinTObj.7.8.1.dylib",
-          "sha256": "2df1f72b69c662785e7b099c93fd1d0d8027ed5a9cdde5ea93e3bb38466312b7",
+          "sha256": "bf2843dec2d2099959be1cb7b59a6569682fc30802122d58b1e8620d0ee01d62",
           "bytes": 142848
         },
         {
           "path": "_internal/occt/libTKBinXCAF.7.8.1.dylib",
-          "sha256": "663599ac2941f8d1d907401dd12c43dcc8f3ac964bcf983ec34d654a686c7fd2",
+          "sha256": "fee2f84474f8fcb47fce847e3da71d46cc9b3452e2e2fce30bb86c900d825dc2",
           "bytes": 232544
         },
         {
           "path": "_internal/occt/libTKBool.7.8.1.dylib",
-          "sha256": "33a16b367538ead56422b285388840966e450495f7032acfa16c3922eb5d886a",
+          "sha256": "dbdf39a1a8c0f12effd11355b23a547e4c9a9bd44f67517c92e99d0f3308bcf4",
           "bytes": 3910800
         },
         {
           "path": "_internal/occt/libTKCAF.7.8.1.dylib",
-          "sha256": "b46704f2bf0e23408fa6748684b59bea93c3d181d5be91257a180724f53ac26f",
+          "sha256": "b12985aa084b234bcd0558c3067aebf80bd152e26e7174ca1353ac39fae91d99",
           "bytes": 592896
         },
         {
           "path": "_internal/occt/libTKCDF.7.8.1.dylib",
-          "sha256": "e17d7d8faf9f05b9c89497842352a008bdfb1658979849e318330b0fa3e7a8cf",
+          "sha256": "2793e71f439b812ccc3cfead263c1edfd9e4be5ff8f4027e26e2ebceef6e48e7",
           "bytes": 380336
         },
         {
           "path": "_internal/occt/libTKDE.7.8.1.dylib",
-          "sha256": "b5c2458d4212c83e54073bcc7b19dd56e0f8d0b6337025cb20990b2610a2d5e1",
+          "sha256": "c43f7a6a2fd883f8d93ef2709a199438f86cb08547e1c238f3e8d085a12e3a61",
           "bytes": 158848
         },
         {
           "path": "_internal/occt/libTKDECascade.7.8.1.dylib",
-          "sha256": "df55e9d356512747a061a919d63973f1418d2381128ad71db528192ecfe41b78",
+          "sha256": "f70bb8f7b2d4e158354572118bfc5338687f94f5868cee62f9289f62561a1fe0",
           "bytes": 189072
         },
         {
           "path": "_internal/occt/libTKDEGLTF.7.8.1.dylib",
-          "sha256": "68405789cacc14c4d97318d932feb887cac3346cb104d26b95190d98f2b29064",
+          "sha256": "fc02e3a79e562163a5171424299a82c63a3a2dd36c9ba07da4bd64ebbfabd89e",
           "bytes": 326048
         },
         {
           "path": "_internal/occt/libTKDEIGES.7.8.1.dylib",
-          "sha256": "a03939e57b6584a8f02965c7d02995f0bfab34d239a3380a87cfe3e1492d3776",
+          "sha256": "57c94d7e09975e1b0134b43d8e505a5e9cd17028e1f1ac0eeb10c21dca9bc934",
           "bytes": 3777856
         },
         {
           "path": "_internal/occt/libTKDEOBJ.7.8.1.dylib",
-          "sha256": "07029f7bc19ba19bd189d861a4deb09055fcf8b3db6593db66f6ab6fa7e90f9f",
+          "sha256": "d7ab71fddd6de5c701197c063a1f2b06deec1a2181ebe07320f4d60b874275ca",
           "bytes": 292272
         },
         {
           "path": "_internal/occt/libTKDEPLY.7.8.1.dylib",
-          "sha256": "ab2dd800a006d74736203c482d63552b646a92789f33551723bd6692915b26b7",
+          "sha256": "39f45d98f1c3242e9661c91b1f8a34a4f7b05f3bf7c245d1726c080285aa93f4",
           "bytes": 176048
         },
         {
           "path": "_internal/occt/libTKDESTEP.7.8.1.dylib",
-          "sha256": "e6f424fb30a7744796a1f51c7222e91472d3b3e39ffd7f1eeca91a2ff713cfef",
+          "sha256": "26512cd96baf01c2e1552f27108dfc93590f48c0ae3cf9153d88eae4c21eabd4",
           "bytes": 8097568
         },
         {
           "path": "_internal/occt/libTKDESTL.7.8.1.dylib",
-          "sha256": "82c62370d7b620f6c8e80e2fc74fff51593aa7369c910b6aa057ca426725f6f2",
+          "sha256": "e2f44b06fa11213e16cd4ed6071692945ab011da3b59a9ab8237532ca3168383",
           "bytes": 191392
         },
         {
           "path": "_internal/occt/libTKDEVRML.7.8.1.dylib",
-          "sha256": "274521f01c3d26b1c59bdcddf988690188d4fffdc146d0244fd88f2550e5754d",
+          "sha256": "a04b630e1b90a946c533c0d68d222c5e3937acfca3f31dd772e0e63592227ead",
           "bytes": 641584
         },
         {
           "path": "_internal/occt/libTKFeat.7.8.1.dylib",
-          "sha256": "9998a69698b3eaca2bdc9078bf424a026feac326bfea58bff9df135c9fa0c809",
+          "sha256": "4de2813d4a7a4c7a6c7b011909e70c0564def7606b5cb12449d5c6b02c7cfad2",
           "bytes": 1242576
         },
         {
           "path": "_internal/occt/libTKFillet.7.8.1.dylib",
-          "sha256": "7913c0570b3b3d603557df34f4543a63262ecfac98bb6f9af7aff319d9981330",
+          "sha256": "6b7efe9541e11637fc40e81aefe06f6c4f3134fbdad60673e9a7a2e5b1277146",
           "bytes": 2415280
         },
         {
           "path": "_internal/occt/libTKG2d.7.8.1.dylib",
-          "sha256": "d07cf451ca62b3205fd04db1a490b98f756d6788efa6f72c5a0743326c5b4cdb",
+          "sha256": "e6b42471a26818ccbe2d7917ec72a95897566567f52d08453566948bc78f4800",
           "bytes": 378112
         },
         {
           "path": "_internal/occt/libTKG3d.7.8.1.dylib",
-          "sha256": "150b2008a6dcb367e297959a68ba18b4b8f2ece3fc546c139beca3f17ae03850",
+          "sha256": "185230affadfe1d1fa4926b6c126f8f2589af451cdee12e8e6b43c150ebf6cd1",
           "bytes": 1080816
         },
         {
           "path": "_internal/occt/libTKGeomAlgo.7.8.1.dylib",
-          "sha256": "d5675ac5e574df5060aa7c996eb80ad463e3c4ef3951dcdd928925ed85cd9453",
+          "sha256": "e57c3111e6ab88cea9ec24cb4f5f9d6d6255d34900c6820fe0934049de08261a",
           "bytes": 4833264
         },
         {
           "path": "_internal/occt/libTKGeomBase.7.8.1.dylib",
-          "sha256": "41090a3ac54a04c814a5f7f88801687f62c67adf13ee81c87c1fefe2374afb0b",
+          "sha256": "d5363ceade45f2caec87f3d21e0e35b4852113b25fc49a4aa44e668bd20f3c80",
           "bytes": 5114944
         },
         {
           "path": "_internal/occt/libTKHLR.7.8.1.dylib",
-          "sha256": "06124cc1d572e3787cecd3fbed64379981c41d740a42a99c10f4f46eb4447abb",
+          "sha256": "ecdeb1968fc77d9246d640b4585e408f665e524469e5a463275945f6f9f79946",
           "bytes": 1082928
         },
         {
           "path": "_internal/occt/libTKLCAF.7.8.1.dylib",
-          "sha256": "6307ba602e83cb189fc979798f5835e255a5d9eda17ce6902067328392b422c1",
+          "sha256": "9bb0569a0953e577856788dcab4a79e02aed42720b9849412b1063d8bfd36682",
           "bytes": 889520
         },
         {
           "path": "_internal/occt/libTKMath.7.8.1.dylib",
-          "sha256": "fa57ebb2d58653493efb4a556657ff136e9f607171e0c719eaec4968cf6e4283",
+          "sha256": "c9893673afed13dba0bdede91ac13d3980ce49fdebee4a7c8bc69280e1de75d4",
           "bytes": 2573680
         },
         {
           "path": "_internal/occt/libTKMesh.7.8.1.dylib",
-          "sha256": "221f1bcbe30afd76a0f359f75a7e46383c77991a7ea965c218376822010dc4ec",
+          "sha256": "ecbd87fdaeea733c1b2b22a4eb74b2772fb56cd90427e6e8408d74b9d9a7c359",
           "bytes": 970720
         },
         {
           "path": "_internal/occt/libTKOffset.7.8.1.dylib",
-          "sha256": "1d103fb12db8406bbc775ec7b09462fc6845e8b44a94ae148f194f4b0b29c5db",
+          "sha256": "326a3e73f209195886f4ca3809bfd932282068dd2cc2ca3e00b02e0d385ff690",
           "bytes": 2349808
         },
         {
           "path": "_internal/occt/libTKPrim.7.8.1.dylib",
-          "sha256": "354dd949e3691e1e84f1182bc5da64318c88ed8f8cebf8fdb65f0c941cc5adc2",
+          "sha256": "c9119785eccf51da03c3ae3b0d9f3b36e47cf5082c195b6962d171c1ef14c09f",
           "bytes": 399696
         },
         {
           "path": "_internal/occt/libTKRWMesh.7.8.1.dylib",
-          "sha256": "939468a19bba6c9d134698adb389285681989ff5902215748778e245df5e5fb1",
+          "sha256": "83aaf2b823d314840aca32b4ac01b4415a850f8d45e1dc8779afd4abc1c24230",
           "bytes": 225456
         },
         {
           "path": "_internal/occt/libTKService.7.8.1.dylib",
-          "sha256": "2495f31e7574c470d8aeac7744e85a5d1a9c021ffa967d5f9ffd3a5b8a2fe5b2",
+          "sha256": "ec91d8072ff3909e2906e8c348f1e68858063c0f20e8eb108cd77ada6a04da61",
           "bytes": 1206928
         },
         {
           "path": "_internal/occt/libTKShHealing.7.8.1.dylib",
-          "sha256": "0dc11b097df811aae42d43e7f251b228155dd82924b50cccfc0dbf7935ea2df8",
+          "sha256": "26c490dc47cf5f9c47b01189011160f457becda5352c5a6420a27a2055e9ae49",
           "bytes": 2727760
         },
         {
           "path": "_internal/occt/libTKStd.7.8.1.dylib",
-          "sha256": "204718ca30672670101ef6ae7cf3073d5d71e7ee3cadf6399d0478b182116452",
+          "sha256": "60810970091c0044c6e5d3bbb40e3121fbcce8a4155835f4c581bd6048f66529",
           "bytes": 1002272
         },
         {
           "path": "_internal/occt/libTKStdL.7.8.1.dylib",
-          "sha256": "2873c61840809edc67fdb733801b0c4639948e8fc10fd73ba6c95866db8c1fae",
+          "sha256": "a706684d64e73eba9bfd8dbc7e9e3808e13d7ba336f3e271a61ed62c6c6e7c3b",
           "bytes": 437200
         },
         {
           "path": "_internal/occt/libTKTObj.7.8.1.dylib",
-          "sha256": "0ffae76de4b76182b06c51c30e238304e068ce28519eeccf6d9204a4a133b916",
+          "sha256": "4019cc82c9eff13ec1474b26505eb802758351440bef362bbe4a7cb9ff19d30a",
           "bytes": 302976
         },
         {
           "path": "_internal/occt/libTKTopAlgo.7.8.1.dylib",
-          "sha256": "1dd56888f9e9a86a79e1540103ff601651d406179df7b7c0df39e109f6d4f94f",
+          "sha256": "7b29808f08daaafea0d673f9fc0c14b94769fe74423d8c5df85cdc1f74aa29bd",
           "bytes": 2901328
         },
         {
           "path": "_internal/occt/libTKV3d.7.8.1.dylib",
-          "sha256": "1a19522bfd6dd7e2a099f382a95b20a79ca82132b076d3aa8bbc74118b793b0b",
+          "sha256": "b8ce36ad8ca25a246c5166e2e3a17bca867664cfd1c797d0ad205dae0d5fd028",
           "bytes": 2938176
         },
         {
           "path": "_internal/occt/libTKVCAF.7.8.1.dylib",
-          "sha256": "b206a09dc247beadabc6694f480ad61c0c01b9822f4875a587ebcef209ac4843",
+          "sha256": "60cef1a30b679b2a298cd8a29d36e6155722211814e9a3b10b2f211d641393da",
           "bytes": 302208
         },
         {
           "path": "_internal/occt/libTKXCAF.7.8.1.dylib",
-          "sha256": "706caacf7785f9bd030b9c7af0038db228378a5b8a40abceb320d543115c07e6",
+          "sha256": "7ac374ddb3488083f4eac9c5944bc62adfee57932c9f45d0988ca0cc3f8b0388",
           "bytes": 915152
         },
         {
           "path": "_internal/occt/libTKXMesh.7.8.1.dylib",
-          "sha256": "0254a1f2e8876bd17b30b339c241351e8a5a2b0275982808c0a82559e68f7060",
+          "sha256": "cb72baa0cbe3fe2df6d1c67f29b7e45147c88ce1132a372f743b1fb1bff4e330",
           "bytes": 68960
         },
         {
           "path": "_internal/occt/libTKXSBase.7.8.1.dylib",
-          "sha256": "c647301b329dd89af0611848281b65809b1f9ea2cc605e1b7eb3744483fa1726",
+          "sha256": "6ed5b3e2ec45a7fd1147ca0e24183f1575561985784743b3b1e50c19765c6ecd",
           "bytes": 1972272
         },
         {
           "path": "_internal/occt/libTKXml.7.8.1.dylib",
-          "sha256": "1ade1c6d18a6c1e802adaa7813234b36e68d21abe52a61658997786590f31471",
+          "sha256": "907e9bb338187e1b5950f3cf72a74374b8d6cc311b36b33fe0bc82a2dbafe973",
           "bytes": 259264
         },
         {
           "path": "_internal/occt/libTKXmlL.7.8.1.dylib",
-          "sha256": "a356ed5dcb9df71c6eb2fbb2df4325fe4ce5190b53f79ff06b05ad5789509192",
+          "sha256": "8c8ecc1251d0a57fe82f2313040f372443ed911725a96722b2923e0362d96053",
           "bytes": 468016
         },
         {
           "path": "_internal/occt/libTKXmlTObj.7.8.1.dylib",
-          "sha256": "e35a9394501261637e5aace85d8386505bed98299cf372e2cb66419ca4bd9d02",
+          "sha256": "912c7c798321209af354ba10f868c454a8e653b2233ac6d5d6d6b7686f47b317",
           "bytes": 138432
         },
         {
           "path": "_internal/occt/libTKXmlXCAF.7.8.1.dylib",
-          "sha256": "b8d78fcac287a69f8758994a4b31087f6ca8598863a24d7504753a46287c49c3",
+          "sha256": "37bcf6e4d8430ec2b2bb7c060aff8b38b330c2122f687798fbb6f8b4014b44c3",
           "bytes": 264512
         },
         {
           "path": "_internal/occt/libTKernel.7.8.1.dylib",
-          "sha256": "f02aa47c46d6b0c37ff6eb0013296fb10a1116211ab609f46b95d4c4dc0da86b",
+          "sha256": "53531d1ff7b80fc7a69aa279a7b0a820153615ad7b44cb8df4e3b59f0bc6216f",
           "bytes": 1805920
         },
         {
@@ -4639,7 +4639,7 @@
         },
         {
           "path": "_internal/pyngcore/pyngcore.cpython-312-darwin.so",
-          "sha256": "e685d827c54dbfeaafec89cc41c86e4e420a292427eab5c5448751aaf7b1d20b",
+          "sha256": "b4696c7f75df64e5546708418ae402b0247c93a30fcabe5cef28e2f726f92e38",
           "bytes": 721952
         },
         {
@@ -4649,247 +4649,247 @@
         },
         {
           "path": "_internal/python3.12/lib-dynload/_asyncio.cpython-312-darwin.so",
-          "sha256": "a9f738e34f3b923ead45cb09b84cac4f503818f134bf74d54655809ea62bc824",
+          "sha256": "41e448086638d13b7ab6ac16c5c34385ce7b1f5949664ee9c05bcc87ce8ce4d7",
           "bytes": 118192
         },
         {
           "path": "_internal/python3.12/lib-dynload/_bisect.cpython-312-darwin.so",
-          "sha256": "193c89a6d50157f61c4f23028370fefe25cd415949558cfa03fe1a86dc94fdcd",
+          "sha256": "758285232aadc32436ccc9be787245e7676e06d4e735b8ff9460117bc9198a21",
           "bytes": 56464
         },
         {
           "path": "_internal/python3.12/lib-dynload/_blake2.cpython-312-darwin.so",
-          "sha256": "20c39b952f2cfd93653c81a958d09326bfed088dd33ee66975671f8e6ba85ea1",
+          "sha256": "e86461d96a033251d57b1af38e558815a35121a3ae2c5984ae3c7495e4c732b5",
           "bytes": 77664
         },
         {
           "path": "_internal/python3.12/lib-dynload/_bz2.cpython-312-darwin.so",
-          "sha256": "e98ef421382331758a95561144a82703c399d6fa2b6552eb87cb29ee431595a4",
+          "sha256": "dd5f5072497c6576f76581a4a0caf2413c5885f2e9b34e548392a4f47145c201",
           "bytes": 59760
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_cn.cpython-312-darwin.so",
-          "sha256": "7fdd57676aec7ffbbe3021f1f7c314da0f9237b6881b2f8adbfc82f370b3b5a9",
+          "sha256": "16f4fbd9a95e16e8f8e79241185793dd4b0c26a8b7b615e19e0b57c032b2500f",
           "bytes": 172320
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_hk.cpython-312-darwin.so",
-          "sha256": "eb96b879a76634c576ebb5f46538b6ad821e5debee146dcba5a639ae44c6d6b9",
+          "sha256": "2d2e638f79432f507b63fe8a0dac6978816341ef7eb4d35dc72176b8e2327f74",
           "bytes": 188304
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_iso2022.cpython-312-darwin.so",
-          "sha256": "b946627b507ddb0676a0820a22a7f76ec1dfed9689c159ea622b9415ff3dce24",
+          "sha256": "3ed034bfe3f4d8860136644a6483852bf883e59802c96726bca958220c04090c",
           "bytes": 61168
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_jp.cpython-312-darwin.so",
-          "sha256": "093b8e8c83582bb27c230f7a2a391ed093d1956ac7582af40fe9a557d0d5c268",
+          "sha256": "ae8d3316591e77e430425366c1a239df70ab59392cc82bf9907da5904731ccde",
           "bytes": 289344
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_kr.cpython-312-darwin.so",
-          "sha256": "806030a285c489f5a4390d5af8daa21d26f28fc695283e41b6bba39a8d424f97",
+          "sha256": "85175fa8949ef524c621bd5ca59a9afd83b2d2f54321570a0f0bf69bb2ff3b4e",
           "bytes": 155744
         },
         {
           "path": "_internal/python3.12/lib-dynload/_codecs_tw.cpython-312-darwin.so",
-          "sha256": "d5746d965c0a980ae24fa309c999351379295cbaf694c39c5b63a87d7c7583d3",
+          "sha256": "d7a45343fa882c08810cd6312d09e68388311f3f167b68ec0df320d62c816c77",
           "bytes": 154592
         },
         {
           "path": "_internal/python3.12/lib-dynload/_contextvars.cpython-312-darwin.so",
-          "sha256": "6d9d75ddba3efa9fec26e423e0b5235c54c4fe086ffcc458cfd0f917b986f570",
+          "sha256": "b5f57391824236b60fedbc2b95f45867d66c3a141115fe4c2ce275371639b591",
           "bytes": 52976
         },
         {
           "path": "_internal/python3.12/lib-dynload/_csv.cpython-312-darwin.so",
-          "sha256": "e77898b1d5e1bd1071500174be8c5b9bd2194960e592b73cc9a88e5db89c4c76",
+          "sha256": "7e2524854e81d7c4cf04357414334c0aa0ea7a39a034e6280dc22f91c6a93041",
           "bytes": 79728
         },
         {
           "path": "_internal/python3.12/lib-dynload/_ctypes.cpython-312-darwin.so",
-          "sha256": "4a4d8883a5d884f7db69e421b504d8cf674cc02eaa11e753aecbf2bec76615b2",
+          "sha256": "8b46b4c62c83298bb708c6466663a8328815ed75182a20588fb452db0d658bef",
           "bytes": 168704
         },
         {
           "path": "_internal/python3.12/lib-dynload/_datetime.cpython-312-darwin.so",
-          "sha256": "2d9642a9c7a45cb4712a845925adbb20d9152dc30b73b57d311b24965fa7b51f",
+          "sha256": "8595a6870942e954d3b1dcb297f259e1f6ebbebbdfb49eccbe44d01f665a1f1d",
           "bytes": 150464
         },
         {
           "path": "_internal/python3.12/lib-dynload/_decimal.cpython-312-darwin.so",
-          "sha256": "3df6d178ab7d422ae758ccca07b5989fe87775b75d49dbeb9954f1e453cf628b",
+          "sha256": "66fc4566d26906d37f1fe2cb77d38d3c8eadc393d10b4395592f7a98c53219be",
           "bytes": 392752
         },
         {
           "path": "_internal/python3.12/lib-dynload/_hashlib.cpython-312-darwin.so",
-          "sha256": "528b2b1835432b4070c5a556556055afc290c2f4a19637525604c47e880e9978",
+          "sha256": "98cc29c62f785447ab1351aa566f5c7e1e7c368486315b1ae5b370fff6facd05",
           "bytes": 92544
         },
         {
           "path": "_internal/python3.12/lib-dynload/_heapq.cpython-312-darwin.so",
-          "sha256": "20cf07cc280e3f9bff60a67f53d942b8835e3f1dd46ba25db278315ae94fb728",
+          "sha256": "143d209f3eaba2b5c077637af67c8beeb80ce769049305e965859357e26f84f8",
           "bytes": 55408
         },
         {
           "path": "_internal/python3.12/lib-dynload/_json.cpython-312-darwin.so",
-          "sha256": "4e7800891305c7b52301ce5518c683c2595a1dc95a316865a0344ed5b98858b8",
+          "sha256": "0efd5f9f294a15144a1ef1eb09a6003806c3b0b3273d8f6f0e5cdc8c6dcca14d",
           "bytes": 76832
         },
         {
           "path": "_internal/python3.12/lib-dynload/_lzma.cpython-312-darwin.so",
-          "sha256": "584765e1c18e7a616058d2857ef8efe6f7f9e04cc6f127568bb265579b4d86ca",
+          "sha256": "d96a6c6cb53a40a7503e625db8ba5fe4d5f8a3e6814b37657adc26c7e4ab457d",
           "bytes": 261072
         },
         {
           "path": "_internal/python3.12/lib-dynload/_md5.cpython-312-darwin.so",
-          "sha256": "b4743dd4f2081a421392351b8f019a12d5475f30c81eb51ac39d19409f77a36d",
+          "sha256": "69c92870163cddf139f61fc047f5286dd025f64577f921249a134de21c1bcaad",
           "bytes": 58384
         },
         {
           "path": "_internal/python3.12/lib-dynload/_multibytecodec.cpython-312-darwin.so",
-          "sha256": "d9d173b9b58c00fac3dacde25cff1a2c37642a15800c7bd93d28ca19aacd60b6",
+          "sha256": "0fc17e84e197fd930fc2b55d542c3726900445bcf72992f30791f51c3fcc8949",
           "bytes": 89152
         },
         {
           "path": "_internal/python3.12/lib-dynload/_multiprocessing.cpython-312-darwin.so",
-          "sha256": "9e59864d846747cb008aabe237c0bcba2f8d892cdb3e81c779a6dfcf78fd52d3",
+          "sha256": "bc62b98dcb9889ab852355ad5b52ec3d12884f609720dc8d134355a43a5e406e",
           "bytes": 61520
         },
         {
           "path": "_internal/python3.12/lib-dynload/_opcode.cpython-312-darwin.so",
-          "sha256": "3dba87ebfe0d41b16a04a3bf847bf02cff44385b5790b886580591d9c579e5ab",
+          "sha256": "abd7e186c6f8ad939d39db9291b00a0d05e777c81de6f27b77e7cb42a1ddd57b",
           "bytes": 53824
         },
         {
           "path": "_internal/python3.12/lib-dynload/_pickle.cpython-312-darwin.so",
-          "sha256": "a401b574fa2821acf14416abd8178a3b083d93d8fba8e1f9c9410da400f0f76f",
+          "sha256": "41664301808c7ca5effb5f719acaef7659bf57a5353002be0f6bf0c8af537ac5",
           "bytes": 178736
         },
         {
           "path": "_internal/python3.12/lib-dynload/_posixshmem.cpython-312-darwin.so",
-          "sha256": "51efe74cda8364c1122adb53378e68ea80e75779fe865f87582d7f06d1db74d5",
+          "sha256": "5dfc8784a9a9dbd4873fc5bf92ee6b202b7279764cbce3f1a61217b53e286c81",
           "bytes": 54624
         },
         {
           "path": "_internal/python3.12/lib-dynload/_posixsubprocess.cpython-312-darwin.so",
-          "sha256": "de79c24596efaaf1d040dcdbf23a129dc1dc9b84c755038db656dd270f295210",
+          "sha256": "696390d1e45eef5ef04e4685c3ae63cdec17d957b163bf30cd5bb91841735bf5",
           "bytes": 57184
         },
         {
           "path": "_internal/python3.12/lib-dynload/_queue.cpython-312-darwin.so",
-          "sha256": "b150039243122b10c136078445166469e3c959b4a61bb041e0ef5620bc9411dd",
+          "sha256": "f7bec0e88dfa64dabeafe843568d747c21b05002ad85cad47ad3937bf218e1ac",
           "bytes": 58944
         },
         {
           "path": "_internal/python3.12/lib-dynload/_random.cpython-312-darwin.so",
-          "sha256": "184eb41070a899445aed5437a95102b8726c1783192052e2cd55d95ded1499d5",
+          "sha256": "7c5acf0307b6b55c4180c32b43ae2c954528ef9a253ed70b31930a5268091bd5",
           "bytes": 57504
         },
         {
           "path": "_internal/python3.12/lib-dynload/_scproxy.cpython-312-darwin.so",
-          "sha256": "318eecbf190b0ca39e3b850d28a6de133e17e7081a2286be6d19b8f11c063353",
+          "sha256": "43ba27a08b385f6d10c9ebf146ee463d163438073c4de22441d0a3fb552f4ec6",
           "bytes": 55760
         },
         {
           "path": "_internal/python3.12/lib-dynload/_sha1.cpython-312-darwin.so",
-          "sha256": "1bc5d53e04d3ead1e6687f4b9d04d1b7a78a2e96e851b18218dee705f0ec5fa6",
+          "sha256": "ce620a872bf3312f1d4f901855f28ea0cd3f5c9d1bbe53a9c682cf96030dbd12",
           "bytes": 58352
         },
         {
           "path": "_internal/python3.12/lib-dynload/_sha2.cpython-312-darwin.so",
-          "sha256": "b6ed1da12267d6a1e179d5092e3ce8f3846ad8ae334d64f3ceeab565b635c154",
+          "sha256": "7b8128e589f59665a433867975a2a93bf67b257543950ce95499a028d01c4bd1",
           "bytes": 95856
         },
         {
           "path": "_internal/python3.12/lib-dynload/_sha3.cpython-312-darwin.so",
-          "sha256": "121eba7a1e8e0bb1cbca32c3cd425a644e024822c076acd06951d3a0060738b4",
+          "sha256": "f4bf92159f4bc914b6387ccf207adde8d855814dda495137ed1955b186a8959b",
           "bytes": 78784
         },
         {
           "path": "_internal/python3.12/lib-dynload/_socket.cpython-312-darwin.so",
-          "sha256": "7e3efaaa8afeab4a1c7c74e15f9395842ede4563c8b84bfdab55bab482b5e4a0",
+          "sha256": "a9420cdb727824c78cdb158372c6c7be59de581d32ebe36fb15ff957a1df093e",
           "bytes": 127296
         },
         {
           "path": "_internal/python3.12/lib-dynload/_ssl.cpython-312-darwin.so",
-          "sha256": "b163a8e855b763e9b87d3959f3d225c144021a7526dc4104bc1d5e061b114648",
+          "sha256": "034fb8fc5c9c153e9ac36bd3f38deffb4acf74c9b24e8f3d06541a26b9b79e3f",
           "bytes": 226352
         },
         {
           "path": "_internal/python3.12/lib-dynload/_statistics.cpython-312-darwin.so",
-          "sha256": "b6b75ea5eda21eb1b712bf33af0428af18c47f9c769f2ef8ad9b0da61fa5a6fa",
+          "sha256": "74f6ae8053f820fd67a438812b85ec283646f0ad7dbb56fc44ee3ff75a509075",
           "bytes": 53216
         },
         {
           "path": "_internal/python3.12/lib-dynload/_struct.cpython-312-darwin.so",
-          "sha256": "e7e4dd6b218b218efe47ef5a4e708a8700b853f7a03a4c4a3c57eaf37e7f37a4",
+          "sha256": "f73a271e7f3c46d685e8aa0af65d9b8c8b5b8feff38b9e86cff7be04c00def16",
           "bytes": 87760
         },
         {
           "path": "_internal/python3.12/lib-dynload/array.cpython-312-darwin.so",
-          "sha256": "31d74f5c677b0c6d4baec007df8fb44d27bbc3ae47ee5982d4ddd886db01b4b6",
+          "sha256": "d4523c3c10439946d6578653b20dd762f372570bc80e706fc1167cdb606f685e",
           "bytes": 107968
         },
         {
           "path": "_internal/python3.12/lib-dynload/binascii.cpython-312-darwin.so",
-          "sha256": "00d7153c925e4c5d14a8a3d845fcd4f3fff412ea9ceff2fa9b4af55d6db37958",
+          "sha256": "4fa922cf55b05675643c14caddd1184967deb4efc23625853da291e51604f280",
           "bytes": 75760
         },
         {
           "path": "_internal/python3.12/lib-dynload/fcntl.cpython-312-darwin.so",
-          "sha256": "11d05ae58f8f81f59ec81415ffbae9100b85e9b764b3976801687842baec9be2",
+          "sha256": "15f8e845b030c102f9538c4371908140ba8d5cc056519f60e613298e10f44bd6",
           "bytes": 55536
         },
         {
           "path": "_internal/python3.12/lib-dynload/grp.cpython-312-darwin.so",
-          "sha256": "5a201c0a550b16f3c07bfb3ca4322608023ec40aa35bfd57feacae1288d45ca1",
+          "sha256": "a3a84605139e6ba39ab32af3a84efece853b70b9adfba2e588285f3cbf1d3369",
           "bytes": 55920
         },
         {
           "path": "_internal/python3.12/lib-dynload/math.cpython-312-darwin.so",
-          "sha256": "8badbcffbfa2e87a0d70d9de490310e81eac1e8345cf86879e74e5b69c249326",
+          "sha256": "1e081fc389e3910e88e59f5b93c87963ceb7cab5e836aa2498511af49ef9d2f6",
           "bytes": 103712
         },
         {
           "path": "_internal/python3.12/lib-dynload/mmap.cpython-312-darwin.so",
-          "sha256": "16bd3e978bd9349f8e1aa46f87ea74d95507b95a20039e450f48cfda4824b5e1",
+          "sha256": "247fa1ba6f179e5d60557a525cf1341ff30e8d016bdba5dbc4ca071031d1136b",
           "bytes": 60320
         },
         {
           "path": "_internal/python3.12/lib-dynload/pyexpat.cpython-312-darwin.so",
-          "sha256": "7bb9e81f4fc0dbea47b18530e4c79927d01c4a0bf538d1f1e33172b5e050e9df",
+          "sha256": "15484f8f0e221e2ee741ef15099ca2a3fa497789ecabf9529dc469a33f0182a4",
           "bytes": 278736
         },
         {
           "path": "_internal/python3.12/lib-dynload/resource.cpython-312-darwin.so",
-          "sha256": "9ea268891e24b175b6b228b4dd38cd498e34a3129f973b38ef4e92093752e9cf",
+          "sha256": "2baec587e103436b10e1f43d6d703d6272e71191e6a3db00d404981a8e56c1b7",
           "bytes": 55952
         },
         {
           "path": "_internal/python3.12/lib-dynload/select.cpython-312-darwin.so",
-          "sha256": "eb11f1d12613a907c111c1685dd6c1e6f6acbe03e5c8563035e689b1387ce15b",
+          "sha256": "cb2f14d3a31350cec84d647d6c189e0f4c835b032f754e68271cd1d7e4ed5638",
           "bytes": 81136
         },
         {
           "path": "_internal/python3.12/lib-dynload/syslog.cpython-312-darwin.so",
-          "sha256": "ce9b915f73b4b509ab57948ffa74e5d2faa9e71a5b7eec51ded5435c2debda12",
+          "sha256": "afb056dbb2591c793bb64ed94c783bd3898b04ced4870dca85f51941e71ab088",
           "bytes": 55728
         },
         {
           "path": "_internal/python3.12/lib-dynload/termios.cpython-312-darwin.so",
-          "sha256": "c4df0f6db551bfed4b9852f317c26737867b07db169321118ff8c1ad04470afb",
+          "sha256": "6ba7f7d7151afede0d48c5353d060040c008bf88631bee6d4fe0a386b0944e5d",
           "bytes": 57392
         },
         {
           "path": "_internal/python3.12/lib-dynload/unicodedata.cpython-312-darwin.so",
-          "sha256": "31f6caabb4518ed3d59bf56b66cf07f4b3d49baf81568228f4de379322db9396",
+          "sha256": "aed330fc318da7b8cfff55ef743cc4e4b4126a1715bc0f12d5bfc7ae2bbdc9e0",
           "bytes": 1170288
         },
         {
           "path": "_internal/python3.12/lib-dynload/zlib.cpython-312-darwin.so",
-          "sha256": "de6946a6cad636a2a8c4b0d76a62d2c6258b2a9b447d3b186db7c000256ce39c",
+          "sha256": "9daaef370527b1551fe23a9323a25a3cdefb67934757901c54f4a5bb88ec7da5",
           "bytes": 85616
         },
         {
@@ -4936,8 +4936,8 @@
     },
     "x86_64-pc-windows-msvc": {
       "protocol": 1,
-      "archive": "mesher-lgpl-6.2.2608-2-x86_64-pc-windows-msvc.tar.gz",
-      "folder": "mesher-lgpl-6.2.2608-2-x86_64-pc-windows-msvc",
+      "archive": "mesher-lgpl-6.2.2608-3-x86_64-pc-windows-msvc.tar.gz",
+      "folder": "mesher-lgpl-6.2.2608-3-x86_64-pc-windows-msvc",
       "programs": [
         "formcad-mesher.exe"
       ],
@@ -4950,7 +4950,7 @@
       "files": [
         {
           "path": "formcad-mesher.exe",
-          "sha256": "b25b25bf111f67f414ccd9e8d586ec3d6a485aeb40a7fa48da6a2573cdc46fab",
+          "sha256": "afdae3508d51cf1b1117618130b50127f7528a9c6c8dcb89672faa631eb0070b",
           "bytes": 5731248
         },
         {
@@ -4965,8 +4965,8 @@
         },
         {
           "path": "MESHER-LIBRARIES-LICENCES.txt",
-          "sha256": "f5b63be423b1ae412981d4fc2127a5d4493a8477b627499c68f86f0890c6388b",
-          "bytes": 185611
+          "sha256": "5fec0566ad4e1ecd32372036a4c3768687f67ca931b247fda82e1bf959d941c0",
+          "bytes": 186921
         },
         {
           "path": "NETGEN-LICENSE.txt",
@@ -4980,18 +4980,18 @@
         },
         {
           "path": "README.md",
-          "sha256": "a6e03ef8a03070e1682e16b918ea5984c8acc13cfca8ce3998405da2379bdbb5",
+          "sha256": "c397327a9cc9f585081c38d6cfb672480d9a5e2d99d667a624f959dfd151e7d7",
           "bytes": 864
         },
         {
           "path": "SHARED-LIBRARIES.txt",
-          "sha256": "8d45cc01cd87eb852081847c4e6f831b24ac665611c5107d12cfcd18e2c55c91",
+          "sha256": "6a217c54ee216d46147ea445282af370ac4359fa0d9cbcfe39c27eb21bb2eb06",
           "bytes": 7681
         },
         {
           "path": "THIRD-PARTY-NOTICES.txt",
-          "sha256": "ce2e6a0b11448472b44bb41583eaa0351408030958cfcea48a3f0b4edf7af832",
-          "bytes": 6115
+          "sha256": "352d391ef90d8c84d8d049ff051f693d6c62097464667d6e417f83fbe790a4a5",
+          "bytes": 6276
         },
         {
           "path": "_internal/TKBO.dll",
@@ -5460,7 +5460,7 @@
         },
         {
           "path": "_internal/base_library.zip",
-          "sha256": "6a133c8dbb69fcdc6de6ceea6c2704d3cf529c40b071a8ad37f201eae5cbb58b",
+          "sha256": "720df6321d7689a30100d1f764cf892e4164ad78d6da521b23dea94a88173de3",
           "bytes": 1333717
         },
         {
@@ -7482,8 +7482,8 @@
     },
     "x86_64-unknown-linux-gnu": {
       "protocol": 1,
-      "archive": "mesher-lgpl-6.2.2608-2-x86_64-unknown-linux-gnu.tar.gz",
-      "folder": "mesher-lgpl-6.2.2608-2-x86_64-unknown-linux-gnu",
+      "archive": "mesher-lgpl-6.2.2608-3-x86_64-unknown-linux-gnu.tar.gz",
+      "folder": "mesher-lgpl-6.2.2608-3-x86_64-unknown-linux-gnu",
       "programs": [
         "formcad-mesher"
       ],
@@ -7494,7 +7494,6 @@
       "verification": "hello handshake of the frozen program in setup/freeze_mesher, and of the signed program in formcompiler's binaries workflow",
       "system_libraries_needed": [
         "ld-linux-x86-64.so.2",
-        "libGL.so.1",
         "libc.so.6",
         "libdl.so.2",
         "libm.so.6",
@@ -7520,8 +7519,8 @@
         },
         {
           "path": "MESHER-LIBRARIES-LICENCES.txt",
-          "sha256": "f5b63be423b1ae412981d4fc2127a5d4493a8477b627499c68f86f0890c6388b",
-          "bytes": 185611
+          "sha256": "5fec0566ad4e1ecd32372036a4c3768687f67ca931b247fda82e1bf959d941c0",
+          "bytes": 186921
         },
         {
           "path": "NETGEN-LICENSE.txt",
@@ -7535,29 +7534,23 @@
         },
         {
           "path": "README.md",
-          "sha256": "ec0fc17f9e70e29997e6a6209680e7b9b9594cb321e693720d30820607f0f5a1",
+          "sha256": "97143414fcb1812c760511224e6f5026d6f58683cba79e3bedc4e51a9ed2b028",
           "bytes": 866
         },
         {
           "path": "SHARED-LIBRARIES.txt",
-          "sha256": "f03a03afdcefb7904db1e505022191ca458ee494732975b360050a469c34e3ec",
-          "bytes": 11366
+          "sha256": "080e01e279119ff7fcdab508937cd1ec8bc7768a146bce72f42e758c62cff13b",
+          "bytes": 10858
         },
         {
           "path": "THIRD-PARTY-NOTICES.txt",
-          "sha256": "ce2e6a0b11448472b44bb41583eaa0351408030958cfcea48a3f0b4edf7af832",
-          "bytes": 6115
+          "sha256": "352d391ef90d8c84d8d049ff051f693d6c62097464667d6e417f83fbe790a4a5",
+          "bytes": 6276
         },
         {
           "path": "_internal/base_library.zip",
-          "sha256": "d2d7ca019584b16fa67395d75f20aa989582cf45d00456f0b108061b64549227",
+          "sha256": "3e5134cdc189efd509125fc3e0d3c9ace913cd799c06748c097f4bb67afc22a7",
           "bytes": 1333525
-        },
-        {
-          "path": "_internal/libGLU-ff1477cc.so.1.3.1",
-          "sha256": "5dbd4fc8cdd1dbb1d7c11df0777d453ac1058d8972a57bb216a885a00494affa",
-          "bytes": 2101793,
-          "link": "netgen_mesher.libs/libGLU-ff1477cc.so.1.3.1"
         },
         {
           "path": "_internal/libICE.so.6",
@@ -7830,18 +7823,6 @@
           "bytes": 81640
         },
         {
-          "path": "_internal/libXmu-2efeaddd.so.6.2.0",
-          "sha256": "e21989285c5fc6dc48423189b90ae3a5df2dfda2b325bfb9b82c0940bce3416e",
-          "bytes": 6298249,
-          "link": "netgen_mesher.libs/libXmu-2efeaddd.so.6.2.0"
-        },
-        {
-          "path": "_internal/libXt-e6e23a02.so.6.0.0",
-          "sha256": "3a85133bcd5754bfbc238a996ef566a212a10992dc9f0e3bfff60405da7e5c80",
-          "bytes": 2114305,
-          "link": "netgen_mesher.libs/libXt-e6e23a02.so.6.0.0"
-        },
-        {
           "path": "_internal/libbsd.so.0",
           "sha256": "e4ad21c203d8e8b9b7f49071311339af6b438026e1ad236403e3b379b022f23d",
           "bytes": 89096
@@ -7887,12 +7868,6 @@
           "sha256": "bf4790e7672449912bc07bb45ccb087e4a9d63980c8e61d390c10d0ec677d122",
           "bytes": 1163104,
           "link": "netgen_mesher.libs/libngcore.so"
-        },
-        {
-          "path": "_internal/libnggui.so",
-          "sha256": "826bfa93f0322d1e387d5e87a4188f0ad3c73028408058e2324c65dd499c73be",
-          "bytes": 1210489,
-          "link": "netgen_mesher.libs/libnggui.so"
         },
         {
           "path": "_internal/libnglib.so",
@@ -7983,11 +7958,6 @@
           "bytes": 2565
         },
         {
-          "path": "_internal/netgen/libngguipy.so",
-          "sha256": "1cd2b2b15ab9254d465b4327321bd83adfc5840e9321ac3b9b356037d9fa86bf",
-          "bytes": 205905
-        },
-        {
           "path": "_internal/netgen/libngpy.so",
           "sha256": "5e5e942cbbe3120d14810eab3bb58a4bf9008cfad2bf5f46e446f2366de5e410",
           "bytes": 190152
@@ -8073,29 +8043,9 @@
           "bytes": 2392
         },
         {
-          "path": "_internal/netgen_mesher.libs/libGLU-ff1477cc.so.1.3.1",
-          "sha256": "5dbd4fc8cdd1dbb1d7c11df0777d453ac1058d8972a57bb216a885a00494affa",
-          "bytes": 2101793
-        },
-        {
-          "path": "_internal/netgen_mesher.libs/libXmu-2efeaddd.so.6.2.0",
-          "sha256": "e21989285c5fc6dc48423189b90ae3a5df2dfda2b325bfb9b82c0940bce3416e",
-          "bytes": 6298249
-        },
-        {
-          "path": "_internal/netgen_mesher.libs/libXt-e6e23a02.so.6.0.0",
-          "sha256": "3a85133bcd5754bfbc238a996ef566a212a10992dc9f0e3bfff60405da7e5c80",
-          "bytes": 2114305
-        },
-        {
           "path": "_internal/netgen_mesher.libs/libngcore.so",
           "sha256": "bf4790e7672449912bc07bb45ccb087e4a9d63980c8e61d390c10d0ec677d122",
           "bytes": 1163104
-        },
-        {
-          "path": "_internal/netgen_mesher.libs/libnggui.so",
-          "sha256": "826bfa93f0322d1e387d5e87a4188f0ad3c73028408058e2324c65dd499c73be",
-          "bytes": 1210489
         },
         {
           "path": "_internal/netgen_mesher.libs/libnglib.so",
