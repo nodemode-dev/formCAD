@@ -16,7 +16,7 @@ Modes: headless (default, in-process drawings, no window); `--connect auto` or `
 
 ## First call
 
-Call `formcad_status` before planning. It returns the app version, `kernel` and `mesher` (each with `state` installed, installing or not installed, a `version`, a `message`, and `how` a person installs a missing one), `granted_folders`, the `settings_file` where a person grants more, and the open documents. Plan from it: without the kernel only 2D drafting, meshes and non-solid graph nodes work; without the mesher no study runs. `bim` says the same for the BIM worker. FormCAD offers the person a newer worker when there is one; the releases that go with 0.94.0 are kernel 8.0.1-4, mesher 6.2.2608-3 and BIM worker 0.9.0-3. An agent cannot install any of them: tell the person which button to press and stop that branch of the plan.
+Call `formcad_status` before planning. It returns the app version, `kernel` and `mesher` (each with `state` installed, installing or not installed, a `version`, a `message`, and `how` a person installs a missing one), `granted_folders`, the `settings_file` where a person grants more, and the open documents. Plan from it: without the kernel only 2D drafting, meshes and non-solid graph nodes work; without the mesher no study runs. `bim` says the same for the BIM worker. FormCAD offers the person a newer worker when there is one; the releases that go with 0.96.1 are kernel 8.0.1-4, mesher 6.2.2608-3 and BIM worker 0.9.0-4. An agent cannot install any of them: tell the person which button to press and stop that branch of the plan.
 
 ## Tools
 

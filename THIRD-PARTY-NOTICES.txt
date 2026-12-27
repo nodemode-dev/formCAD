@@ -26106,10 +26106,10 @@ Source: https://polyhaven.com/license
 Note: Bundled: kloofendal_48d_partly_cloudy_1k.hdr, kloofendal_overcast_1k.hdr, studio_small_08_1k.hdr in backend/app/data/render/env. Poly Haven publishes every HDRI under CC0-1.0 (public domain dedication, no attribution required); larger sizes are downloaded on request from dl.polyhaven.org with the catalogue size and SHA-256 checked. NOTICE.md names the authors.
 
 ==============================================================================
-binary: formcad-bim 0.9.0-3
+binary: formcad-bim 0.9.0-4
 Licence: GPL-3.0-or-later
-Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0-3
-Note: Not bundled. formcad-bim is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0-3, checked file by file against the record shipped with the app, and run as its own process. Its archive carries BIM-LIBRARIES-LICENCES.txt, GPL-3.0.txt, GPL-OFFER.txt, LGPL-2.1.txt, LGPL-3.0.txt, OCCT-EXCEPTION.txt, SHARED-LIBRARIES.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/gpl-3.0.txt.
+Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0-4
+Note: Not bundled. formcad-bim is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0-4, checked file by file against the record shipped with the app, and run as its own process. Its archive carries BIM-LIBRARIES-LICENCES.txt, GPL-3.0.txt, GPL-OFFER.txt, LGPL-2.1.txt, LGPL-3.0.txt, OCCT-EXCEPTION.txt, SHARED-LIBRARIES.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/gpl-3.0.txt.
 
 ==============================================================================
 binary: formcad-dwg-tools 0.14
