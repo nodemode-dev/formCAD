@@ -2,7 +2,7 @@
 from app.building import model as M
 from app.building import params
 
-CONNECTION = ("type", "members", "end", "bolts", "plate", "weld", "forces", "edge", "gap", "slot", "grout", "angle", "stiffeners", "field", "material")
+CONNECTION = ("type", "members", "end", "bolts", "plate", "weld", "forces", "edge", "gap", "slot", "grout", "rise", "angle", "stiffeners", "field", "material")
 INSIDE = {"bolts": ("rows", "cols", "d", "pitch", "gauge", "grade"), "plate": ("t", "w", "h", "grade"), "forces": ("V", "N", "M"), "angle": ("a", "b", "t")}
 CUT = {"cope": ("length", "depth", "radius"), "notch": ("length",), "angle": ("web", "flange_angle"), "bevel": ("angle", "root"), "drill": ("holes",)}
 RULES = ("beam_column", "beam_beam", "braces", "bases", "caps", "splices", "moment_columns")

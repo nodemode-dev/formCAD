@@ -78,6 +78,8 @@ def norm(h: dict, raw: dict, e: dict) -> dict:
     e["edge"] = M.num(raw.get("edge", 40), "edge distance", 10, 300)
     e["gap"] = M.num(raw.get("gap", 10), "gap", 0, 300)
     e["slot"] = M.num(raw.get("slot", 0), "slot length", 0, 200)
+    if t == "splice" and raw.get("rise"):
+        e["rise"] = M.num(raw["rise"], "height of the splice above the joint", 0, 3000)
     e["grout"] = M.num(raw.get("grout", 0), "grout hole", 0, 300)
     a = raw.get("angle") or {}
     e["angle"] = {"a": M.num(a.get("a", 90), "angle leg", 40, 250), "b": M.num(a.get("b", 90), "angle leg", 40, 250), "t": M.num(a.get("t", 10), "angle thickness", 5, 30)}
@@ -542,8 +544,9 @@ def _splice(h: dict, cn: dict, P: dict) -> None:
         raise DetailError("A splice joins two I-section members.")
     bo, t, e, gap = cn["bolts"], cn["plate"]["t"], cn["edge"], cn["gap"]
     a, ax, side, up = S.frame(h, m0)
+    rise = cn.get("rise", 0.0) if m0["kind"] == "column" else 0.0
     if m0["kind"] == "column":
-        J = S.axis(h, m0)[1]
+        J = S.axis(h, m0)[1] + ax * rise
         ends = {m0["id"]: "end", m1["id"]: "start"}
     else:
         a0, b0 = S.axis(h, m0)
@@ -580,7 +583,7 @@ def _splice(h: dict, cn: dict, P: dict) -> None:
         for y in wy:
             _hole(P, owner(x), cn, _world(web, x, y, -t / 2.0), -side, bp["tw"])
     for mid, end in ends.items():
-        P["trims"][mid] = {end: gap / 2.0}
+        P["trims"][mid] = {end: gap / 2.0 + (rise if mid == m1["id"] else -rise)}
 
 
 GUSSETED = ("i", "channel", "angle")
@@ -945,11 +948,17 @@ def autopilot(h: dict, rules: dict | None = None) -> dict:
     if r["bases"]:
         for c in [c for c in els.values() if c["kind"] == "column" and S.framing(h, c) and c["id"] not in uppers and c["profile"].get("name")]:
             place({"type": "baseplate", "members": [c["id"]], "bolts": {"rows": 2, "cols": 2, "d": 24}}, ("baseplate", (c["id"],), ""))
+    meets: dict = {}
+    for j in S.joints(h):
+        meets.setdefault(j["column"], []).append(j["at"][2])
     if r["splices"]:
         for s in stacks:
             lo, up = els[s["lower"]], els[s["upper"]]
+            foot = float(S.axis(h, lo)[1][2])
+            busy = [z - foot for c in (lo, up) for z in meets.get(c["id"], []) if abs(z - foot) < 2500.0]
+            rise = next((q for q in (0.0, 500.0, 750.0, 1000.0, 1250.0) if all(abs(z - q) >= 350.0 for z in busy)), 1000.0)
             if lo["profile"]["kind"] == "i" and up["profile"]["kind"] == "i":
-                place({"type": "splice", "members": [lo["id"], up["id"]], "bolts": {"rows": 2, "cols": 2, "d": 20, "pitch": 70, "gauge": max(60.0, min(140.0, lo["profile"]["w"] - 80.0))}}, None)
+                place({"type": "splice", "members": [lo["id"], up["id"]], "bolts": {"rows": 2, "cols": 2, "d": 20, "pitch": 70, "gauge": max(60.0, min(140.0, lo["profile"]["w"] - 80.0))}, "rise": rise}, None)
     for j in S.joints(h):
         bm, col = els[j["beam"]], els[j["column"]]
         if _is_brace(h, bm):
@@ -1128,9 +1137,26 @@ def clashes(h: dict, cn: dict, P: dict) -> list:
     return out
 
 
+def _in_each_other(h: dict) -> list:
+    """Two joints on one member whose plates stand in the same place."""
+    out, at, told = [], {}, set()
+    for cid, P in sorted(all_parts(h).items()):
+        body = solid(h, h["elements"][cid], bolts=False) if P["plates"] or P["angles"] else None
+        if body is None:
+            continue
+        for m in h["elements"][cid]["members"]:
+            for other, there in at.setdefault(m, []):
+                over = 0.0 if (cid, other) in told else float((there ^ body).volume())
+                if over >= 50.0:
+                    told.add((cid, other))
+                    out.append({**_row(cid, other, "plates clear of another joint", -round(over ** (1.0 / 3.0), 1), 0.0), "ok": False, "overlap_mm3": round(over)})
+            at[m].append((cid, body))
+    return out
+
+
 @steelhold.steady
 def checks(h: dict) -> list:
-    out = []
+    out = _in_each_other(h)
     for cid, P in sorted(all_parts(h).items()):
         cn = h["elements"][cid]
         d = d0(cn["bolts"]["d"])
