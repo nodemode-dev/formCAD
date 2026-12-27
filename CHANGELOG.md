@@ -2,6 +2,20 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.92.0 · 2026-12-26
+
+Damaged IFC files are safe, and large ones open faster.
+
+Changed
+
+- FormCAD installs and offers the newest workers: 3D kernel 8.0.1-4, mesher 6.2.2608-3 and BIM worker 0.9.0-3. Install them from the message in the window or from the panels.
+- Large IFC models with many openings, sections and arcs open many times faster and show their first part early.
+- Solids with thousands of edges on one face are made in seconds, and STEP files with such faces open.
+
+Fixed
+
+- An IFC file with lines that cannot be read is no longer written over. FormCAD says so and saves under a new name. With an older BIM worker, which cannot see such lines, it keeps the original as a `.bak` file.
+
 ## 0.91.3 · 2026-12-26
 
 You choose what typed coordinates mean.
