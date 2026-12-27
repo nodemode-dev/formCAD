@@ -26106,10 +26106,10 @@ Source: https://polyhaven.com/license
 Note: Bundled: kloofendal_48d_partly_cloudy_1k.hdr, kloofendal_overcast_1k.hdr, studio_small_08_1k.hdr in backend/app/data/render/env. Poly Haven publishes every HDRI under CC0-1.0 (public domain dedication, no attribution required); larger sizes are downloaded on request from dl.polyhaven.org with the catalogue size and SHA-256 checked. NOTICE.md names the authors.
 
 ==============================================================================
-binary: formcad-bim 0.9.0-2
+binary: formcad-bim 0.9.0-3
 Licence: GPL-3.0-or-later
-Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0-2
-Note: Not bundled. formcad-bim is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0-2, checked file by file against the record shipped with the app, and run as its own process. Its archive carries BIM-LIBRARIES-LICENCES.txt, GPL-3.0.txt, GPL-OFFER.txt, LGPL-2.1.txt, LGPL-3.0.txt, OCCT-EXCEPTION.txt, SHARED-LIBRARIES.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/gpl-3.0.txt.
+Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0-3
+Note: Not bundled. formcad-bim is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0-3, checked file by file against the record shipped with the app, and run as its own process. Its archive carries BIM-LIBRARIES-LICENCES.txt, GPL-3.0.txt, GPL-OFFER.txt, LGPL-2.1.txt, LGPL-3.0.txt, OCCT-EXCEPTION.txt, SHARED-LIBRARIES.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/gpl-3.0.txt.
 
 ==============================================================================
 binary: formcad-dwg-tools 0.14
@@ -26118,16 +26118,16 @@ Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/dwg-0.14
 Note: Not bundled and not published yet. When published, formcad-dwg-tools is an optional separate program downloaded from https://github.com/nodemode-dev/formai-binaries/releases/tag/dwg-0.14; its archive carries the licence text, a written offer for the source and the notices of what it contains. Source: https://ftp.gnu.org/gnu/libredwg/libredwg-0.14.tar.xz. The licence text is also at https://www.gnu.org/licenses/gpl-3.0.txt.
 
 ==============================================================================
-binary: formcad-kernel 8.0.1-3
+binary: formcad-kernel 8.0.1-4
 Licence: LGPL-2.1-only WITH OCCT-exception-1.0
-Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/occt-8.0.1-3
-Note: Not bundled. formcad-kernel is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/occt-8.0.1-3, checked file by file against the record shipped with the app, and run as its own process. Its archive carries KERNEL-LIBRARIES-LICENCES.txt, LGPL-2.1.txt, LGPL-OFFER.txt, OCCT-EXCEPTION.txt, SHARED-LIBRARIES.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt.
+Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/occt-8.0.1-4
+Note: Not bundled. formcad-kernel is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/occt-8.0.1-4, checked file by file against the record shipped with the app, and run as its own process. Its archive carries KERNEL-LIBRARIES-LICENCES.txt, LGPL-2.1.txt, LGPL-OFFER.txt, OCCT-EXCEPTION.txt, SHARED-LIBRARIES.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt.
 
 ==============================================================================
-binary: formcad-mesher 6.2.2608-2
+binary: formcad-mesher 6.2.2608-3
 Licence: LGPL-2.1-only
-Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/mesher-6.2.2608-2
-Note: Not bundled. formcad-mesher is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/mesher-6.2.2608-2, checked file by file against the record shipped with the app, and run as its own process. Its archive carries LGPL-2.1.txt, LGPL-OFFER.txt, MESHER-LIBRARIES-LICENCES.txt, NETGEN-LICENSE.txt, OCCT-EXCEPTION.txt, SHARED-LIBRARIES.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt.
+Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/mesher-6.2.2608-3
+Note: Not bundled. formcad-mesher is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/mesher-6.2.2608-3, checked file by file against the record shipped with the app, and run as its own process. Its archive carries LGPL-2.1.txt, LGPL-OFFER.txt, MESHER-LIBRARIES-LICENCES.txt, NETGEN-LICENSE.txt, OCCT-EXCEPTION.txt, SHARED-LIBRARIES.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt.
 
 ==============================================================================
 Shared licence texts

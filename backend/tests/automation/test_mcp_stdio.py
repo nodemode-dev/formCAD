@@ -30,7 +30,7 @@ def test_the_stdio_server_answers_initialize_and_tools_list_and_exits_cleanly_wh
     assert replies[0]["result"]["protocolVersion"] == VERSION
     names = {t["name"] for t in replies[1]["result"]["tools"]}
     assert {"formcad_execute", "formcad_status", "formcad_search", "formcad_steps"} <= names
-    assert len(names) <= 15 and not [n for n in names if n.startswith("cmd_")]
+    assert len(names) <= 16 and not [n for n in names if n.startswith("cmd_")]
 
 
 def test_the_stdio_server_draws_in_its_own_document_and_reports_it_back(repo, tmp_path):

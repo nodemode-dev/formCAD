@@ -2,6 +2,50 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.94.0 · 2026-12-26
+
+Agents can show you the way, and every picture is new.
+
+Added
+
+- `formcad_guide`, a tool for agents: it finds the button for what you want to do, puts a ring round it, opens its panel and writes the next step beside it. You do the work, and the agent leads. A new skill tells agents how to guide a person.
+- Pictures of 15 parts of the app in light and dark, in the README, the wiki and `docs/images`. `setup/make_pictures.py` takes them all again with one command.
+
+Changed
+
+- The agent skills, the MCP server's own description, the manual, the README and the wiki match this version.
+
+Fixed
+
+- A roof made from walls by an agent, by the API or by a lesson lies on top of the walls. It started at floor level, inside the house, unless a height was given.
+- Schematics and boards have colours of their own in light mode. Labels, wires and symbols were too pale to read.
+
+## 0.93.0 · 2026-12-26
+
+Guided: a small card that helps you find your way while you work.
+
+Added
+
+- Preferences, Guided, with three choices: Off, New to CAD, and I know CAD. It is also in the Help menu and on the start page, and it is off until you turn it on.
+- New to CAD explains the tool under the pointer in plain words and says what the running command wants next.
+- I know CAD is a smaller card with the name to type, the place in the menus and the keys, for people who come from another program.
+- What do you want to do? finds tools by plain words, such as round corner, and puts a frame round the button.
+- Show me around leads through the parts of the window.
+
+## 0.92.0 · 2026-12-26
+
+Damaged IFC files are safe, and large ones open faster.
+
+Changed
+
+- FormCAD installs and offers the newest workers: 3D kernel 8.0.1-4, mesher 6.2.2608-3 and BIM worker 0.9.0-3. Install them from the message in the window or from the panels.
+- Large IFC models with many openings, sections and arcs open many times faster and show their first part early.
+- Solids with thousands of edges on one face are made in seconds, and STEP files with such faces open.
+
+Fixed
+
+- An IFC file with lines that cannot be read is no longer written over. FormCAD says so and saves under a new name. With an older BIM worker, which cannot see such lines, it keeps the original as a `.bak` file.
+
 ## 0.91.3 · 2026-12-26
 
 You choose what typed coordinates mean.

@@ -13,7 +13,7 @@ The interface is the vanilla TypeScript and Vite program in `frontend/`. It owns
 | `frontend/src/ui/dock.ts`, `frontend/src/ui/dock-sets.ts` | `registerDockPanel`, the panel dock; which panels each workspace shows, and the groups of More Panels |
 | `frontend/src/ui/tool-bar.ts`, `frontend/src/ui/tool-sets.ts` | the row of named tools and its groups per workspace |
 | `frontend/src/ui/workspace-follow.ts` | the workspace that follows the document, and the lock |
-| `frontend/src/ui/guide/` | the courses' card and pointer; the lessons themselves are in `backend/app/demos/courses/` |
+| `frontend/src/ui/guide/` | the courses' card and pointer; the lessons themselves are in `backend/app/demos/courses/`; in `guided/` the card of Guided, which agents reach through `frontend/src/agent-window.ts` |
 | `frontend/src/touch/` | gestures, the button bar and the layout for phones and tablets |
 | `frontend/src/ui/typed/` | windows that typed commands ask for, and dialogs of LISP routines |
 | `frontend/src/p16/plan-view.ts` | the flat plan of a storey beside the 3D view |

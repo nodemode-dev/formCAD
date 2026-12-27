@@ -21,6 +21,7 @@ The agent dock is a panel of the FormCAD window (Window, Agent Dock; Ctrl+J, Cmd
 2. Leave the selection and the view as you found them unless the task is about them: `formcad_get_selection` first, `formcad_select` to put it back.
 3. One command per step when the person is following along, so each undo step in their Edit menu is one of yours. `formcad_undo` takes back yours and theirs alike: undo only what you made.
 4. If the person is in the middle of a command, `formcad_command_line` answers their prompt. Ask before you send `formcad_cancel`.
+5. When they ask where something is or how it is done, show them: `formcad_guide` frames the button in their window and explains it (`sub-skills/guide-a-person/SUB-SKILL.md`).
 
 ## When something is missing
 

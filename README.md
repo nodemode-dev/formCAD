@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.86.0" src="https://img.shields.io/badge/version-0.86.0-eef0f4?style=flat-square">
+  <img alt="version 0.94.0" src="https://img.shields.io/badge/version-0.94.0-eef0f4?style=flat-square">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3776AB?style=flat-square">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-2f7bf5?style=flat-square">
@@ -91,6 +91,48 @@
       <br><sub>A house drawn with walls, doors, windows and a gable roof.</sub><h3>Buildings</h3>Draw walls, openings, floors and roofs of real types; plans, sections, sheets, schedules and quantities come from the same model.
       <h3>NURBS and analysis</h3>Loft, sweep, blend and match surfaces, then read continuity at the seams with zebra, curvature, draft and deviation.</td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-guided-dark.webp">
+        <img src="docs/images/formCAD-guided-light.webp" alt="The Guided card beside a floor plan while Move runs: what to click next, what to type, which menu it is in, and a Show me where button" width="100%">
+      </picture>
+      <br><sub>Guided during the Move command.</sub><h3>Guided, for newcomers and for experts</h3>Say what you want to do, or type the name you know from another program. FormCAD names the tool, points at it on the screen and says what each step wants. Off until you turn it on.</td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-assembly-dark.webp">
+        <img src="docs/images/formCAD-assembly-light.webp" alt="A crank, rod and slider on a base plate in the 3D view, with ten parts in the assembly tree and the mates below" width="100%">
+      </picture>
+      <br><sub>A crank and slider, fully held by its mates.</sub><h3>Assemblies that move</h3>Mate parts face to face, drag them, run a motion study, find clashes and make the bill of materials and the exploded view.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-sheets-dark.webp">
+        <img src="docs/images/formCAD-sheets-light.webp" alt="An A1 sheet with four elevations, two sections and a 3D view of a house, and the list of sheets on the right" width="100%">
+      </picture>
+      <br><sub>Elevations, sections and a 3D view on sheet A-102.</sub><h3>Sheet sets from the building</h3>Plans, sections, elevations, schedules and a drawing list, drawn from the model each time they are shown or published.</td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-takeoff-dark.webp">
+        <img src="docs/images/formCAD-takeoff-light.webp" alt="A PDF floor plan with three coloured floor areas, the outer wall, windows and doors measured, and their totals in a list" width="100%">
+      </picture>
+      <br><sub>Floors, walls, windows and doors measured on a PDF plan.</sub><h3>Review and takeoff on PDF</h3>Mark up drawings with clouds, callouts and measurements, then measure, count and price a plan down to the bid.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-steel-dark.webp">
+        <img src="docs/images/formCAD-steel-light.webp" alt="A two-storey steel frame of columns, main beams and secondary beams with its base plates in the 3D view" width="100%">
+      </picture>
+      <br><sub>A two-storey steel frame with its connections.</sub><h3>Steel and rebar</h3>Members from the section tables, connections made and checked, bars and bending lists, shop drawings and machine files.</td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-civil-dark.webp">
+        <img src="docs/images/formCAD-civil-light.webp" alt="Ground with contours, an access road on a low bank with its stations, and a level pad for a house" width="100%">
+      </picture>
+      <br><sub>Ground, an access road and a pad for a house.</sub><h3>Civil</h3>Ground from survey points, roads with curves and side slopes, pads, parcels, drainage and the volumes of earth.</td>
+  </tr>
 </table>
 
 ## Everything in the box
@@ -120,11 +162,11 @@ Open formats such as STEP, IGES and IFC stand under Formats above. Manual chapte
 
 **Work together.** Several people edit one drawing, part or project at the same time over a server of your own, with presence, holds, undo of your own changes, offline work and history. Manual chapter 27 says how; it has been tested on one computer so far, not between computers.
 
-**New to CAD?** Home has ten courses with 27 short lessons, one course for each trade. FormCAD checks each step, shows the move or does it for you.
+**New to CAD?** Home has ten courses with 27 short lessons, one course for each trade. FormCAD checks each step, shows the move or does it for you. **Guided**, at the foot of Home and in the Help menu, helps with your own work: with *I am new to CAD* it explains in plain words, with *I know another CAD program* it answers to the names you already use.
 
 ## Built for agents
 
-994 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 15 tools by default and 1011 with `--tools all`, once Preferences, Agents, Tools offered to agents is set to Full: the short list keeps an agent's context small, `formcad_search` finds every other command and tool by plain words, and `formcad_execute` runs it. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use. An agent from outside asks you in the window before it changes a drawing (once, until FormCAD closes, or always) and asks apart before it writes a file.
+994 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 16 tools by default and 1012 with `--tools all`, once Preferences, Agents, Tools offered to agents is set to Full: the short list keeps an agent's context small, `formcad_search` finds every other command and tool by plain words, and `formcad_execute` runs it. With `formcad_guide` an agent shows a person the way: it finds the tool, puts a ring around it on the screen and writes the next step beside it, while the person does the work. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use. An agent from outside asks you in the window before it changes a drawing (once, until FormCAD closes, or always) and asks apart before it writes a file.
 
 ```sh
 ./formCAD run mcp                              # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
@@ -239,6 +281,6 @@ Code owners are set in [`.github/CODEOWNERS`](.github/CODEOWNERS).
 
 FormCAD is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), SPDX `Apache-2.0`). Copyright 2026 NodeAgentc, Inc. Third-party notices: [`NOTICE.md`](NOTICE.md) (the ledger) and [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) (the full licence texts, shipped with the app).
 
-<sub>The pictures are taken from the running app by `setup/make_pictures.py`: the three demo documents, the start page and a house drawn by the script.</sub>
+<sub>The pictures are taken from the running app by `setup/make_pictures.py`: the demo documents, two lessons, sample files from `fixtures/`, and a house, a steel frame, a road and a marked plan made by the script. More of them are in [`docs/images`](docs/images).</sub>
 
 <sub>AutoCAD, DWG, DXF, Revit, SOLIDWORKS, ACIS, SAT, SketchUp, Rhinoceros, Grasshopper, Parasolid and JT are trademarks or registered trademarks of their owners in the United States and/or other countries: Autodesk (AutoCAD, DWG, DXF, Revit), Dassault Systemes SolidWorks (SOLIDWORKS), Spatial (ACIS, SAT), Trimble (SketchUp), Robert McNeel & Associates (Rhinoceros, Grasshopper), Siemens (Parasolid, JT). FormCAD is not affiliated with or endorsed by any of them; the names describe file formats and compatibility only.</sub>

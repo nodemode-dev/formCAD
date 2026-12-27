@@ -2,6 +2,22 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Schematics on a light ground · v0.94.0 (styles/tokens.css)
+
+The `--ec-*` colours were one set, chosen for a dark ground; the pale blue of the labels could not be read in light mode. Light mode now overrides the lines and texts. Copper keeps its red and blue in both.
+
+## Guided · v0.93.0 (ui/guide/guided/, styles/guided.css, agent-window.ts)
+
+**Two readers, one card.** A newcomer needs words and the next step; a person who knows CAD needs the name to type and where it is. The same card shows both, with other parts left out, so nothing has to be written twice.
+
+**No second list of tools.** Names, descriptions, short forms, menu places and keys come from the command table, the engine's catalogue and the menus. The tools to start with are the first of each group in the row that is on the screen. A new command is explained without an entry here.
+
+**Off by default.** It covers a corner of the drawing, and people who know FormCAD did not ask for it. The start page and Help offer it.
+
+**The card keeps its size** while its text changes, and gives way to the card of a lesson. While a command runs the card follows it; pointing at another tool explains that one and moving away goes back.
+
+**Agents** may find, point, say and lead round. They start nothing and do not switch the setting: the card shows for them and goes when it is closed, and says that an agent is speaking.
+
 ## Typed coordinates: a point or a size · v0.91.3 (canvas/interact/controller.ts, `plainCoords`)
 
 Two settings, one for each reading that existed, both with the old behaviour as default: a rectangle with the pointer on the drawing (TYPEDRECT, a size) and everything else (TYPEDCOORDS, a point). Not one per workspace: the same numbers would draw different shapes depending on the area that is open. The window writes `@` before the text it sends, so the engine, scripts, routines and agents know nothing of it and always read a point.

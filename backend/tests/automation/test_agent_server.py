@@ -43,8 +43,8 @@ def size_of(data: bytes) -> tuple:
 
 def test_the_first_tool_list_is_short_and_describes_every_parameter(engine):
     listed = tools(engine)
-    assert len(listed) <= 15
-    assert len(json.dumps(listed, separators=(",", ":"))) < 15000
+    assert len(listed) <= 16
+    assert len(json.dumps(listed, separators=(",", ":"))) < 16500
 
     def bare(props, where):
         for key, part in props.items():

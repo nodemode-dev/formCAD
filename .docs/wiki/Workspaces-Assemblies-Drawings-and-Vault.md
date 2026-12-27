@@ -1,5 +1,7 @@
 # Assemblies, drawings and the vault
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-assembly-dark.webp"><img src="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-assembly-light.webp" alt="A crank and slider with its mates in the assembly workspace"></picture>
+
 **Assemblies.** Components by safe file reference (`asminsert`), 18 mate kinds with degree-of-freedom counts (`mate`, `matestatus`), explode (`explodeview`), interference (`interfere`), bill of materials (`asmbom`). Contract: `docs/ASSEMBLY_SCHEMA.md`.
 
 Model, Assembly also makes a mate by dragging a face or edge onto another component, explodes the assembly by dragging parts away, mirrors components, and brings linked parts up to date. A part edited in its assembly can follow a face or the holes of a neighbour. Sub-assemblies can be flexible at every level, in mixed units.

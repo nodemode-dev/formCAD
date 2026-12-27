@@ -280,6 +280,18 @@ body.theme-light {
   --v3d-grid: #3a4350;
   --sm-bend-up: #0f9d6e;
   --sm-bend-down: #b45309;
+  --ec-wire: #12683a;
+  --ec-bus: #1f4fa8;
+  --ec-sym: #7a4f00;
+  --ec-pin: #9b2c2c;
+  --ec-label: #0b5964;
+  --ec-fsilk: #625a28;
+  --ec-bsilk: #3d5490;
+  --ec-edge: #6b5d00;
+  --ec-keepout: #8a4b0c;
+  --ec-rat: #56565c;
+  --ec-hole: #606066;
+  --ec-court: #5c5c62;
   --text-muted: color-mix(in srgb, var(--text-secondary) 90%, var(--bg-primary));
   --ok: #166534;
   --ok-soft: #166534;

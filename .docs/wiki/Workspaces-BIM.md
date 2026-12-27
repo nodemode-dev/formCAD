@@ -1,5 +1,7 @@
 # BIM
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-sheets-dark.webp"><img src="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-sheets-light.webp" alt="A sheet with the elevations, sections and a 3D view of a house"></picture>
+
 The BIM studio is one workspace with an area per kind of building task, chosen from the tabs at the top of the stage. `docs/MANUAL.md` chapter 25 has the commands and limits.
 
 | Area | What it does | Since |

@@ -77,6 +77,22 @@ def test_the_worker_counts_as_ready_and_starts_with_the_first_model(engine, docs
     assert bim._worker is not None and engine.get("/api/bim/worker")["version"]
 
 
+def test_an_older_worker_leaves_a_copy_of_the_file_it_writes_over(docs, bim, tmp_path, monkeypatch):
+    from app.bim import opening
+
+    monkeypatch.setattr(opening, "can_step", lambda: False)
+    f = Ifc()
+    wall = f.wall("W", [f.push(f.rectangle(5000, 200, 2500), 3000)])
+    path = tmp_path / "old.ifc"
+    f.write(path)
+    before = path.read_bytes()
+    doc = docs()
+    url = "/bim/models/%s" % doc.post("/bim/models", {"path": str(path)})["result"]["model"]["id"]
+    doc.post(url + "/edit", {"op": "attr", "id": wall, "name": "Name", "value": "New"})
+    doc.post(url + "/save", {})
+    assert path.read_bytes() != before and (tmp_path / "old.ifc.bak").read_bytes() == before
+
+
 @pytest.mark.parametrize("wrong", [(".MILLI.", ".MILI."), (",.METRE.);", ",.METRE."), ("*,.LENGTHUNIT.", ".LENGTHUNIT.")])
 def test_a_file_with_unreadable_lines_is_not_written_over(docs, steps, tmp_path, wrong):
     f = Ifc()

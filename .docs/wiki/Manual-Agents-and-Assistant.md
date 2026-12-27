@@ -26,6 +26,10 @@ A program that is not installed shows its install line and an **Install** button
 
 From a FormCAD checkout, `./formCAD agents install` connects Claude Code, Codex, Cursor, Antigravity and Grok Build for your user account (`formCAD.bat agents install` on Windows); `--dry-run` shows what it would change. An agent should call `formcad_status` first: it says whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use.
 
+## Let an agent show you
+
+You do not have to let an agent draw for you. Ask it "show me how to round this corner" or "where is the sheet list", and it can point at the button with a ring, open the panel it is in and write the next step in the Guided card. You click; it watches the drawing and goes on. See Guided in [[Manual-Interface]].
+
 ## What agents and macros may do
 
 - They can read and change drawings through commands.

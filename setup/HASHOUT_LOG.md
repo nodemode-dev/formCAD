@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Pictures of every area · v0.94.0 (make_pictures.py)
+
+Fifteen scenes, each with an engine and an empty data folder of its own, so a picture never depends on the one before. Preferences are written only for the Guided scene: any key of `formCAD.` in the browser store makes the app look like an old install, and the named tools above the drawing are missing. On light, the floor plan gets darker layer colours, because its yellow and cyan are meant for a black screen. `--large` keeps 2880 x 1720 copies for a website; they are not committed.
+
 ## Collections of licence texts may grow · v0.91.3 (../release/formCAD-binaries/tools/preflight.py)
 
 A record names the hash of every licence text in its archive. The files `*-LIBRARIES-LICENCES.txt` gain texts for the next build, such as Expat for the mesher after 6.2.2608-2, and the record of a published release cannot follow. They are not compared any more; single licences still are.

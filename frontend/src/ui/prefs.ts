@@ -1,3 +1,4 @@
+import { GUIDED_MODES, type GuidedMode } from './guide/guided/words';
 import { LANG_CODES, isLang, type Lang } from './i18n/langs';
 
 export type DrawUnit = 'mm' | 'cm' | 'm' | 'in' | 'ft';
@@ -53,6 +54,7 @@ export interface Prefs {
   puckZoom: number;
   puckTurn: number;
   puckDominant: boolean;
+  guided: GuidedMode;
   shortcuts: Record<string, string[]>;
 }
 
@@ -96,6 +98,7 @@ export const DEFAULT_PREFS: Prefs = {
   puckZoom: 1,
   puckTurn: 1,
   puckDominant: false,
+  guided: 'off',
   shortcuts: {},
 };
 
@@ -195,6 +198,7 @@ export function loadPrefs(): Prefs {
     puckZoom: num(r.puckZoom, 0.1, 4, d.puckZoom),
     puckTurn: num(r.puckTurn, 0.1, 4, d.puckTurn),
     puckDominant: flag(r.puckDominant, d.puckDominant),
+    guided: pick(r.guided, GUIDED_MODES, d.guided),
     shortcuts: cleanShortcuts(r.shortcuts),
   };
 }

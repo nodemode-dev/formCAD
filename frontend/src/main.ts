@@ -20,6 +20,7 @@ import './ui/typed/register';
 import './view3d/mount';
 import './view3d/nav-prefs';
 import './ui/guide/guide';
+import './ui/guide/guided';
 import './view3d/nurbs-ui';
 import './view3d/extract-ui';
 import './part/register';

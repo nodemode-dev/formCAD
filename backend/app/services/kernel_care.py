@@ -3,9 +3,9 @@
 import shutil
 from pathlib import Path
 
-# Megabytes of release 8.0.1-3; a record that names its own sizes wins.
-DOWNLOAD_MB = {"x86_64-unknown-linux-gnu": 180, "aarch64-apple-darwin": 160, "x86_64-apple-darwin": 174, "x86_64-pc-windows-msvc": 135}
-DISK_MB = {"x86_64-unknown-linux-gnu": 685}
+# Megabytes of release 8.0.1-4; a record that names its own sizes wins.
+DOWNLOAD_MB = {"x86_64-unknown-linux-gnu": 177, "aarch64-apple-darwin": 157, "x86_64-apple-darwin": 171, "x86_64-pc-windows-msvc": 131}
+DISK_MB = {"x86_64-unknown-linux-gnu": 673}
 
 
 class Cancelled(Exception):

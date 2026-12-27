@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## An agent that points, and roofs on their walls · v0.94.0 (app/automation/views/window.py, app/building/edges.py)
+
+**`formcad_guide`** is one tool with `what`, and it is in the short list: an agent that must first search for it draws the thing itself. It only asks the window, so it changes no drawing and asks for no permission. It never presses the button it points at; the person learns by pressing it.
+
+**Roof from walls.** The window always sent `offset`, the height of the walls. Agents, the API and the lesson's "Do it for me" did not, and the roof began at the floor. Without `offset` it is now the top of the tallest of the walls used. A given 0 stays 0.
+
 ## A removed name in the bookmarks, and Python 3.14 · v0.91.3 (app/review/redact.py, app/automation/params.py)
 
 **Bookmarks.** A redaction also clears its words from the bookmarks. Which letters it covers was asked by touch, and fonts are a little wider on macOS and Windows, so the comma after a name came along and "Secret," was not found in the bookmarks: the name stayed readable there. A letter counts now when its middle is in the box, and signs around a phrase are dropped before the search.

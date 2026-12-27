@@ -133,6 +133,7 @@ export class PopupMenu {
       setText(q(node, '.cv-menu-keys'), this.commands.keyLabel(cmd));
       node.addEventListener('pointerenter', () => this.closeSub());
       node.addEventListener('click', () => { this.root().close(); this.commands.run(item); });
+      node.dataset.item = item;
       this.rows.push({ id: item, node });
       this.list.appendChild(node);
     }
