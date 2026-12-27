@@ -120,7 +120,7 @@ async function choose(id: string, keep = false): Promise<void> {
   await tools?.choose(id, keep);
 }
 
-for (const [id, label, , ic] of TOOLS) commands.add({ id: `dx-${id}`, label, group: 'Model', icon: ic, run: () => { void choose(id); }, enabled: has, checked: () => tools?.current === id });
+for (const [id, label, , ic] of TOOLS) commands.add({ id: `dx-${id}`, label, group: 'Model', icon: ic, run: () => { void choose(id); }, enabled: has, checked: () => tools?.current === id, step: () => tools?.strip.words ?? '' });
 async function match(): Promise<void> {
   const c = view3d();
   c?.create();

@@ -27,7 +27,7 @@ import { addModel, modelsPanel } from './models-panel';
 import { propsPanel } from './props-panel';
 import { bimStage } from './stage';
 import { bim } from './store';
-import { TOOLS, tools } from './tools';
+import { hintOf, TOOLS, tools } from './tools';
 import { treePanel } from './tree-panel';
 import { elementPanel } from './element-panel';
 import { typesPanel } from './types-panel';
@@ -72,7 +72,7 @@ commands.add(
   { id: 'p16-install-worker', label: 'Install BIM Worker', group: 'BIM', run: () => { void bim.installWorker(); } },
   { id: 'p16-clear-pick', label: 'Clear BIM Selection', group: 'BIM', run: () => bim.setPick(null), enabled: () => isB() && !!bim.pick },
   ...[...TOOLS.map(([id, label]) => [id, label, 'model'] as const), ...draws().map((d) => [d.id, d.label, d.area] as const)].map(([id, label, area]) => ({
-    id: `p16-draw-${id}`, label, group: 'BIM',
+    id: `p16-draw-${id}`, label, group: 'BIM', description: hintOf(id), step: () => tools.hint(),
     run: async () => { if (bim.area !== area) await bimStage.setArea(area); tools.set(id); },
     enabled: () => isB() && bimStage.isOpen(), checked: () => !!tools.tool && tools.tool === id,
   })),
