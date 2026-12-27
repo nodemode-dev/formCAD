@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Collections of licence texts may grow · v0.91.3 (../release/formCAD-binaries/tools/preflight.py)
+
+A record names the hash of every licence text in its archive. The files `*-LIBRARIES-LICENCES.txt` gain texts for the next build, such as Expat for the mesher after 6.2.2608-2, and the record of a published release cannot follow. They are not compared any more; single licences still are.
+
 ## Tests side by side, and only once · v0.91.3 (.github/workflows/ci.yml)
 
 **Side by side.** One Linux job ran all layers one after the other and took over 30 minutes. It is twelve jobs now, balanced by measured times and split by first letters, none waiting for another. The engine parts install no worker and no frontend. macOS has two parts because only about five macOS machines run at a time.

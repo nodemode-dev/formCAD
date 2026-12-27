@@ -25,7 +25,7 @@ def check_record(kind_name, path, problems):
         if not HEX.match(str(digest)):
             problems.append(f"{path.name}: document {name} has a bad sha256")
         licence = HERE / "licences" / name
-        if licence.is_file() and fcbin.sha256_file(licence) != digest:
+        if licence.is_file() and not name.endswith("-LIBRARIES-LICENCES.txt") and fcbin.sha256_file(licence) != digest:
             problems.append(f"{path.name}: document {name} differs from licences/{name}")
     for triple, target in record.get("targets", {}).items():
         if triple not in fcbin.TRIPLES:
