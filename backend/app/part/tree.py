@@ -169,6 +169,33 @@ def named(d, ident):
     return hit[0] if len(hit) == 1 else None
 
 
+def outside(doc, raw) -> int:
+    """The solid body that owns a picked face or edge when no feature of the tree made it, such as a block of the Box command, else 0."""
+    pid = raw.get("pid") if isinstance(raw, dict) and not raw.get("key") else raw if isinstance(raw, int) and not isinstance(raw, bool) else None
+    d = d_of(doc)
+    body = d.get(int(raw["body"])) if pid is not None and isinstance(raw, dict) and raw.get("body") else None
+    if body is not None and body.kind == "solidbody" and int(pid) in {*map(int, body.face_ids), *map(int, body.edge_ids)}:
+        return 0 if lanes.path_of(d, body.handle) is not None else body.handle
+    if pid is None or int(pid) in store.tree(d)["names"].values():
+        return 0
+    return next((e.handle for e in d.entities("model") if e.kind == "solidbody" and int(pid) in {*map(int, e.face_ids), *map(int, e.edge_ids)}), 0)
+
+
+def take_in(doc, picks) -> bool:
+    """Bodies whose faces or edges are picked for a feature join the tree first. A copy gets ids of its own there, and the picks follow them."""
+    d = d_of(doc)
+    found = [(p, outside(doc, p)) for p in picks]
+    for handle in sorted({h for _p, h in found} - {0}):
+        had = [*map(int, d.get(handle).face_ids), *map(int, d.get(handle).edge_ids)]
+        fid = lanes.adopt(doc, handle)
+        names = store.tree(d)["names"]
+        now = [names[k % (fid, i)] for k, rows in (("%s:b%d", d.get(handle).face_ids), ("%s:eb%d", d.get(handle).edge_ids)) for i in range(len(rows))]
+        for p, h in found:
+            if h == handle and isinstance(p, dict):
+                p["pid"] = dict(zip(had, now))[int(p["pid"])]
+    return any(h for _p, h in found)
+
+
 def make_ref(doc, kind, raw, ctx_fid, lane=None):
     d = d_of(doc)
     t = store.tree(d)
@@ -307,6 +334,13 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     if len(t["order"]) >= MAX_FEATURES:
         raise PartError("The part holds the most features it can.")
     check_params(ft, params)
+    numbers = {s.name for s in ft.refs if s.kind in ("face", "edge")}
+    as_pick = lambda p: {"pid": p} if isinstance(p, int) and not isinstance(p, bool) else p
+    refs = {k: ([as_pick(p) for p in v] if isinstance(v, list) else as_pick(v)) if k in numbers else v for k, v in (refs or {}).items()}
+    last = t["order"][-1] if t["order"] else ""
+    if take_in(doc, [p for raw in refs.values() for p in (raw if isinstance(raw, list) else [raw])]):
+        t = store.tree(d)
+        after = None if after == last else after
     if after is None:
         after = t["rollback"] if t["rollback"] in t["order"] else (t["order"][-1] if t["order"] else "")
     if after and after not in t["order"]:
@@ -565,6 +599,9 @@ def create_sketch(doc, name=None, plane="XY", offset=0.0, face=None, origin=None
     plane_rec = plane
     if face is not None:
         params["plane"] = "face"
+        last = (store.tree(d)["order"] or [""])[-1]
+        if take_in(doc, [face]) and after == last:
+            after = None
         t = store.tree(d)
         ctx = after if after is not None else (t["rollback"] or (t["order"][-1] if t["order"] else None))
         refs["face"] = face

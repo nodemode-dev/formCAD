@@ -4,7 +4,7 @@ from app.doc.kinds.solidbody import SolidBody
 from app.part import components as CO
 from app.part import names, store
 from app.part.registry import PartError
-from app.solid import work
+from app.solid import ids, work
 
 STEM = "Body"
 
@@ -243,10 +243,10 @@ def adopt(doc, handle) -> str:
         t.setdefault("lanes", {})[fid] = e.handle
         if side:
             t["sides"].pop(side, None)
-        for i, pid in enumerate(faces):
-            t["names"]["%s:b%d" % (fid, i)] = pid
-        for i, pid in enumerate(edges):
-            t["names"]["%s:eb%d" % (fid, i)] = pid
+        taken = set(t["names"].values())
+        for key, rows in (("%s:b%d", faces), ("%s:eb%d", edges)):
+            for i, pid in enumerate(rows):
+                t["names"][key % (fid, i)] = ids.next_pid(d) if pid in taken else pid
 
     keep = store.tree(d)["workspace"]
     out = tree.add_feature(doc, "base_body", params, {}, None, tail(d), False, "new", look)
