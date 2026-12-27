@@ -188,8 +188,8 @@ def take_in(doc, picks) -> bool:
     for handle in sorted({h for _p, h in found} - {0}):
         had = [*map(int, d.get(handle).face_ids), *map(int, d.get(handle).edge_ids)]
         fid = lanes.adopt(doc, handle)
-        names = store.tree(d)["names"]
-        now = [names[k % (fid, i)] for k, rows in (("%s:b%d", d.get(handle).face_ids), ("%s:eb%d", d.get(handle).edge_ids)) for i in range(len(rows))]
+        held = store.tree(d)["names"]
+        now = [held[k % (fid, i)] for k, rows in (("%s:b%d", d.get(handle).face_ids), ("%s:eb%d", d.get(handle).edge_ids)) for i in range(len(rows))]
         for p, h in found:
             if h == handle and isinstance(p, dict):
                 p["pid"] = dict(zip(had, now))[int(p["pid"])]

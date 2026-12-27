@@ -327,7 +327,9 @@ export class View3dController {
     const mine = ++this.token;
     const stop = delayedIndicator(() => hint(t('Loading the 3D view...')), () => hint(''), 250, 250);
     try {
-      await this.load(true);
+      // The scene of the document before may still be on its way; without waiting for it the view would open with its bodies.
+      while (this.busy && mine === this.token) await new Promise((r) => window.setTimeout(r, 20));
+      if (mine === this.token) await this.load(true);
     } catch (e) {
       stop();
       toast(e instanceof Error ? e.message : 'The 3D view could not load', 'error');
@@ -438,9 +440,10 @@ export class View3dController {
       } while (this.again);
     } finally {
       this.busy = false;
+      // Also after a failure: the document before may be closed, and the one that is open now still waits for its scene.
+      if (docStore.activeId !== id && this.on) this.schedule();
     }
     void first;
-    if (docStore.activeId !== id && this.on) this.schedule();
   }
 
   private async pullSelection(): Promise<void> {

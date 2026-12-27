@@ -29,6 +29,7 @@ Fixed
 - DXF files keep their custom drawing properties, and texts in columns are written so that older formats keep the columns.
 - A corner cut from a polygon in a sketch gets the size that was asked for, and the other sides stay.
 - A graph that moves a value to the end of its range says so in the answer.
+- A new part on a busy computer no longer keeps showing the body of the part before.
 
 ## 0.98.0 · 2026-12-27
 
