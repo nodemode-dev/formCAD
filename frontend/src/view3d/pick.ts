@@ -114,6 +114,14 @@ export class Picker {
     return best;
   }
 
+  /** An edge is hidden when a face stands before it, both under the pointer and at the edge itself: just inside an outline the face under the pointer is nearer than the edge that ends it. */
+  edgeSeen(edge: EdgeHit, face: FaceHit): boolean {
+    const free = (f: FaceHit): boolean => edge.depth <= f.depth + Math.max(f.depth * 2e-3, 1e-6);
+    if (free(face)) return true;
+    const q = this.project(edge.point), f = q && this.face(q.x, q.y);
+    return !f || free(f);
+  }
+
   snapCandidates(px: number, py: number, aperture: number, enabled: (k: SnapKind) => boolean): SnapHit[] {
     const out: Array<SnapHit & { score: number }> = [];
     for (const s of this.snapPoints()) {

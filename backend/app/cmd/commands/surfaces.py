@@ -1021,7 +1021,17 @@ def fillet_do(ctx, args, continuity):
     return treat(ctx, args, "fillet_edge", "fillet edge" if continuity == "g1" else "blend edge", params)
 
 
+def by_hand(ctx) -> bool:
+    """Whether a person answers the prompts; scripts, LISP routines and agents know them as they always were."""
+    from app.cmd import barred
+
+    routine = getattr(ctx.doc, "lisp_session", None)
+    return not barred.caller(ctx.runner) and ctx.runner.script is None and not (routine is not None and routine.running)
+
+
 def ask_edge_radius(ctx, name):
+    if not ctx.doc.subselection.get("edges") and by_hand(ctx):
+        yield ctx.word("Click the edges in the 3D view one after another, then press Enter")
     if not ctx.doc.subselection.get("edges"):
         ctx.say("Select the edges first.")
         return None

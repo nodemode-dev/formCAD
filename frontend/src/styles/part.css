@@ -83,7 +83,7 @@ button.pp-pick { display: inline-flex; align-items: center; justify-self: start;
 .pp-note.is-warn { color: var(--warn); }
 .pp-state { min-height: 16px; margin: 0; padding: 0 var(--space-3); color: var(--text-muted); font-size: var(--fs-11); }
 .pp-msg { min-height: 32px; margin: 0; padding: 0 var(--space-3); color: var(--text-secondary); font-size: var(--fs-11); line-height: 16px; overflow: hidden; visibility: hidden; }
-.pp-msg.is-on { visibility: visible; }
+.pp-msg.is-on { visibility: inherit; }
 .pp-msg.is-error { color: var(--danger-text); }
 .pp-msg.is-warn { color: var(--warn); }
 .pp-foot { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-soft); }

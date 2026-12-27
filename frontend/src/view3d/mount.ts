@@ -21,6 +21,8 @@ import { Viewport3D, type ViewPage } from './viewport';
 
 const PREF_KEY = 'formCAD.view3d';
 const enc = encodeURIComponent;
+const EDGE_COMMANDS = new Set(['FILLETEDGE', 'BLENDEDGE', 'CHAMFEREDGE']);
+const FLAT_COMMANDS = new Set(['LINE', 'PLINE', 'RECTANG', 'POLYGON', 'CIRCLE', 'ARC', 'ELLIPSE', 'DONUT', 'SPLINE', 'XLINE', 'RAY', 'MLINE', 'POINT', 'SOLID', 'REVCLOUD', 'HATCH', 'TEXT', 'MTEXT']);
 
 interface Prefs { mode: DisplayMode; projection: Projection; level: PickLevel; grid: boolean; cube: boolean; angle: AngleConvention; nosnap: SnapKind[] }
 const DEFAULTS: Prefs = { mode: 'shadedEdges', projection: 'perspective', level: 'any', grid: true, cube: true, angle: 'third', nosnap: [] };
@@ -103,7 +105,8 @@ export class View3dController {
   private expectPoint = false;
   private asking = false;
   private readonly pages = new Map<string, ViewPage>();
-  private readonly waits = new Map<string, { active: boolean; expect: string; picked: number[] }>();
+  private readonly waits = new Map<string, { active: boolean; expect: string; picked: number[]; edges: boolean }>();
+  private untell: () => void = () => undefined;
   private firstFit = true;
   private arrived = false;
   private readonly shown = new Map<string, boolean>();
@@ -233,7 +236,9 @@ export class View3dController {
     for (const name of ['formcad:command-state', 'formcad:cmdline-applied']) {
       document.addEventListener(name, (e) => {
         const d = (e as CustomEvent<{ doc: string; state: CommandLineState }>).detail;
-        this.waits.set(d.doc, { active: d.state.active, expect: d.state.active ? d.state.expect ?? 'none' : 'none', picked: d.state.picked ?? [] });
+        const { active, command = '' } = d.state, expect = active ? d.state.expect ?? 'none' : 'none';
+        if (d.doc === docStore.activeId && active && !this.waits.get(d.doc)?.active) this.tellFlat(command);
+        this.waits.set(d.doc, { active, expect, picked: d.state.picked ?? [], edges: expect === 'text' && EDGE_COMMANDS.has(command) });
         if (d.doc === docStore.activeId) this.follow();
       });
     }
@@ -241,6 +246,16 @@ export class View3dController {
       const d = (e as CustomEvent<{ handles?: Array<string | number>; commit?: boolean }>).detail;
       if (this.on && this.vp && d.commit === false) this.vp.setBodySelection((d.handles ?? []).map(Number));
     });
+  }
+
+  /** What the flat drawing tools make is not shown in the 3D view, so a part says where it goes and how to come to a sketch. */
+  private tellFlat(command: string): void {
+    const id = docStore.activeId;
+    if (!id || !this.on || docStore.current()?.kind !== 'part' || !FLAT_COMMANDS.has(command)) return;
+    this.untell();
+    this.untell = toast(t('This tool draws in the flat drawing, which the 3D view does not show. To make a shape for the part, start a sketch.'), 'info', { actions: [
+      { label: t('Start Sketch'), run: () => { void api.cancelCommand(id).then((state) => { document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc: id, state } })); commands.run('pt-sketch'); }).catch(() => undefined); } },
+      { label: t('Show the drawing'), run: () => { void this.leave(); } }] });
   }
 
   private words(): void {
@@ -453,7 +468,7 @@ export class View3dController {
     const expect = wait?.expect ?? 'none';
     this.expectPoint = expect === 'point' || expect === 'distance' || expect === 'angle';
     const asks = expect === 'selection' || expect === 'entity';
-    if (this.vp) this.vp.commandRuns = !!wait?.active;
+    if (this.vp) { this.vp.commandRuns = !!wait?.active; this.vp.wantsEdges = !!wait?.edges; }
     this.vp?.askObject(asks);
     if (asks && this.on) this.vp?.setBodySelection(wait?.picked ?? []);
     else if ((this.asking || fresh) && !asks && this.on) void this.pullSelection();
