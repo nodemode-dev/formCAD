@@ -1,6 +1,6 @@
 import math
 
-from app.cmd import jig
+from app.cmd import jig, ucs
 from app.cmd.context import CommandError
 from app.cmd.prompts import Input
 from app.cmd.registry import command, executes
@@ -624,7 +624,8 @@ def rectang(ctx):
     if modes:
         ctx.say("Current rectangle modes: " + " ".join(modes))
     center_mode = False
-    rot = m["rotation"]
+    turned = ucs.current(ctx.doc).angle
+    rot = m["rotation"] + turned
     while True:
         msg = "Specify center point for rectangle" if center_mode else "Specify first corner point"
         r = yield ctx.point(msg, ["Chamfer", "CEnter", "Elevation", "Fillet", "Thickness", "Width"])
@@ -681,7 +682,7 @@ def rectang(ctx):
                     rot = geom.angle_of(p1.value, p2.value)
             elif q.kind in ("number", "point"):
                 rot = anum(q, c1)
-            m["rotation"] = rot
+            m["rotation"] = rot - turned
         elif o.value == "Dimensions":
             ln = yield ctx.distance("Specify length for rectangles", base=c1, positive=True, jig=lambda p: jig.rubber(c1, p))
             lv = dnum(ln, c1) if ln.kind in ("number", "point") else None

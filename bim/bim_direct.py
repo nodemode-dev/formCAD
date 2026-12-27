@@ -1,6 +1,6 @@
-"""Reads the plain bodies of a model without a geometry kernel: triangle and polygon sets, faceted solids, and extruded
-outlines with their openings and flat cuts, placed directly or through a type. The kernel takes every element with anything
-else in it (sweeps, curved surfaces, unusual placements or styles), so a doubt here costs time and no shape."""
+"""Reads the plain bodies of a model without a geometry kernel: triangle and polygon sets, faceted solids, round bars, and
+extruded outlines with their openings and flat cuts, placed directly or through a type. The kernel takes every element with
+anything else in it (other sweeps, curved surfaces, unusual placements or styles), so a doubt here costs time and no shape."""
 
 import math
 import time
@@ -12,10 +12,13 @@ import ifcopenshell.util.unit
 from shapely.errors import ShapelyError
 from shapely.geometry import MultiPoint, Polygon
 
+import bim_disk
 import bim_solids
 from bim_solids import Prism, Unfit, arc, through
 
-MAX_CORNERS = 400
+MAX_CORNERS = 100000
+CLIP_CORNERS = 16
+MOST_CLIPPED = 60
 EAR_CORNERS = 12
 MAX_CUTS = 20000
 SQUARE = np.array([[0, 1, 2], [0, 2, 3]], np.int64)
@@ -29,8 +32,8 @@ class Kernel(Exception):
 
 
 def _area2(p) -> float:
-    q = np.roll(p, -1, axis=0)
-    return float((p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]).sum())
+    x, y = p[:, 0], p[:, 1]
+    return float(x[:-1] @ y[1:] - x[1:] @ y[:-1] + x[-1] * y[0] - x[0] * y[-1])
 
 
 def _bridge(outer: list, hole: list, xy) -> list:
@@ -116,29 +119,70 @@ def _flat(P, rings: list) -> list:
     total = sum(len(r) for r in rings)
     if total > MAX_CORNERS or any(len(r) < 3 for r in rings):
         raise Kernel("a face with many corners")
-    p = P[rings[0]]
-    n = np.cross(p - p[0], np.roll(p, -1, axis=0) - p[0]).sum(axis=0)
-    size = float(np.linalg.norm(n))
+    flat = [i for r in rings for i in r]
+    q = P[flat] - P[flat[0]]
+    x, y, z = (q[:len(rings[0])].T).tolist()
+    nx = ny = nz = 0.0
+    for i in range(1, len(x) - 1):
+        a, b, c, d, e, f = x[i], y[i], z[i], x[i + 1], y[i + 1], z[i + 1]
+        nx += b * f - c * e
+        ny += c * d - a * f
+        nz += a * e - b * d
+    size = math.sqrt(nx * nx + ny * ny + nz * nz)
     if size < 1e-14:
         raise Kernel("a face without area")
-    n = n / size
-    if len(rings) == 1 and len(p) == 4:
-        s = np.cross(np.roll(p, -1, axis=0) - p, np.roll(p, -2, axis=0) - np.roll(p, -1, axis=0)) @ n
-        if (s > 0).all():
-            r = rings[0]
-            return [(r[0], r[1], r[2]), (r[0], r[2], r[3])]
-    u = np.cross(n, (0.0, 0.0, 1.0) if abs(n[2]) < 0.9 else (1.0, 0.0, 0.0))
-    u /= np.linalg.norm(u)
-    flat = [i for r in rings for i in r]
-    q = P[flat] - p[0]
-    if float(np.abs(q @ n).max()) > 1e-3 * max(1e-9, float(np.abs(q).max())):
+    nx, ny, nz = nx / size, ny / size, nz / size
+    ux, uy, uz = (ny, -nx, 0.0) if abs(nz) < 0.9 else (0.0, nz, -ny)
+    size = math.sqrt(ux * ux + uy * uy + uz * uz)
+    ux, uy, uz = ux / size, uy / size, uz / size
+    seen = q @ np.array([[ux, ny * uz - nz * uy, nx], [uy, nz * ux - nx * uz, ny], [uz, nx * uy - ny * ux, nz]])
+    if float(np.abs(seen[:, 2]).max()) > 1e-3 * max(1e-9, float(np.abs(q).max())):
         raise Kernel("a face that is not flat")
-    xy = np.stack([q @ u, q @ np.cross(n, u)], axis=1)
+    xy = seen[:, :2]
     at, split = 0, []
     for r in rings:
         split.append(list(range(at, at + len(r))))
         at += len(r)
-    return [(flat[a], flat[b], flat[c]) for a, b, c in polygon(xy, split)]
+    small = len(flat) <= CLIP_CORNERS
+    try:
+        found = (polygon if small else _meshed)(xy, split)
+    except Kernel:
+        if len(flat) > MOST_CLIPPED:
+            raise
+        found = (_meshed if small else polygon)(xy, split)
+    return [(flat[a], flat[b], flat[c]) for a, b, c in found]
+
+
+def _filled(P, faces: list):
+    """The triangles of many faces. Those with four corners that bulge nowhere are done together."""
+    out = [f[0] for f in faces if len(f) == 1 and len(f[0]) == 3]
+    quads = [f[0] for f in faces if len(f) == 1 and len(f[0]) == 4]
+    many = [np.asarray(out, np.int64).reshape(-1, 3)]
+    odd = [f for f in faces if len(f) > 1 or len(f[0]) not in (3, 4)]
+    if quads:
+        R = np.asarray(quads, np.int64)
+        p = P[R]
+        side = p[:, [1, 2, 3, 0]] - p
+        turn = np.cross(side, side[:, [1, 2, 3, 0]])
+        n = np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 1])
+        good = (np.einsum("ijk,ik->ij", turn, n) > 0).all(axis=1) & (np.linalg.norm(n, axis=1) > 1e-14)
+        many += [R[good][:, [0, 1, 2]], R[good][:, [0, 2, 3]]]
+        odd += [[r] for r in R[~good].tolist()]
+    rest = [t for f in odd for t in _flat(P, f)]
+    return np.concatenate([*many, np.asarray(rest, np.int64).reshape(-1, 3)])
+
+
+def _meshed(xy, rings: list) -> list:
+    """The triangles of a flat face with many corners, on its own corners only."""
+    shape = Polygon(xy[rings[0]], [xy[r] for r in rings[1:]])
+    if not shape.is_valid:
+        raise Kernel("a face that crosses itself")
+    number = {c: i for i, c in enumerate(map(tuple, xy.tolist()))}
+    try:
+        out = [tuple(number[tuple(c)] for c in t) for t in bim_solids.triangles(shape).tolist()]
+    except KeyError:
+        raise Kernel("a face that was not filled") from None
+    return out if _area2(xy[rings[0]]) > 0 else [t[::-1] for t in out]
 
 
 def _weld(V, T):
@@ -260,14 +304,16 @@ class Reader:
         body = None
         for r in shape.Representations:
             if r.RepresentationIdentifier == "Body":
-                if body is not None:
-                    raise Kernel("two bodies")
-                body = r
-            elif r.RepresentationIdentifier not in ("Axis", "FootPrint", "Box", "Annotation"):
+                body = body or r
+            elif r.RepresentationIdentifier not in ("Axis", "FootPrint", "Box", "Annotation", "Plan"):
                 raise Kernel("another shape")
-        if body is None or not body.ContextOfItems.is_a("IfcGeometricRepresentationSubContext"):
+        if body is None:
             raise Kernel("no body")
-        if body.ContextOfItems.TargetView != "MODEL_VIEW":
+        where = body.ContextOfItems
+        if not where.is_a("IfcGeometricRepresentationSubContext"):
+            if where.is_a() != "IfcGeometricRepresentationContext" or where.ContextType != "Model" or where.CoordinateSpaceDimension != 3:
+                raise Kernel("a body without a context")
+        elif where.TargetView != "MODEL_VIEW":
             raise Kernel("a body for another view")
         return body
 
@@ -313,6 +359,8 @@ class Reader:
             V, T = self._polygons(item)
         elif kind == "IfcExtrudedAreaSolid":
             return self._extrusion(self.solid(item))
+        elif kind == "IfcSweptDiskSolid":
+            return self._bar(item)
         elif kind in ("IfcBooleanClippingResult", "IfcBooleanResult"):
             return self._cut(item, [], np.eye(4))
         else:
@@ -323,6 +371,41 @@ class Reader:
         used, inv = np.unique(T, return_inverse=True)
         V, T = V[used], inv.reshape(-1, 3)
         return V, outward(V, T)
+
+    def _bar(self, item):
+        """A round bar. Its path has to be meant whole: a line counts one in the parameters of a path, an arc its angle."""
+        radius = float(item.Radius)
+        if item.InnerRadius or radius <= 0:
+            raise Kernel("a bar that is hollow")
+        pieces, length = self._path(item.Directrix, radius)
+        if item.StartParam or item.EndParam is not None and abs(item.EndParam - length) > 1e-4 * max(1.0, length):
+            raise Kernel("a part of a path")
+        return bim_disk.sweep(pieces, radius, self.scale)
+
+    def _path(self, curve, bar: float) -> tuple:
+        """The pieces of a path in space and its length in the parameters of the file."""
+        if curve.is_a("IfcPolyline"):
+            pieces = bim_disk.straight([p.Coordinates for p in curve.Points])
+            return pieces, float(len(curve.Points) - 1)
+        if curve.is_a() == "IfcCompositeCurve":
+            pieces, length = [], 0.0
+            for s in curve.Segments:
+                if not s.is_a("IfcCompositeCurveSegment"):
+                    raise Kernel("a curved path")
+                got, more = self._path(s.ParentCurve, bar)
+                pieces += got if s.SameSense else [bim_disk.turned(p) for p in reversed(got)]
+                length += more
+            return pieces, length
+        if curve.is_a("IfcTrimmedCurve") and curve.BasisCurve.is_a("IfcCircle") and curve.BasisCurve.Position.is_a("IfcAxis2Placement3D"):
+            ends = [[float(t.wrappedValue) * self.angle for t in trim if t.is_a("IfcParameterValue")] for trim in (curve.Trim1, curve.Trim2)]
+            if not ends[0] or not ends[1]:
+                raise Kernel("an arc without its angles")
+            a, b = ends[0][0], ends[1][0]
+            turn = (b - a) % (2.0 * math.pi) if curve.SenseAgreement else -((a - b) % (2.0 * math.pi))
+            if abs(turn) < 1e-9:
+                raise Kernel("an empty arc")
+            return [bim_disk.bend(self.axes(curve.BasisCurve.Position), float(curve.BasisCurve.Radius), a, turn, bar, self.scale)], abs(turn) / self.angle
+        raise Kernel("a curved path")
 
     def _faces(self, item, kind):
         if kind == "IfcFacetedBrep":
@@ -362,7 +445,7 @@ class Reader:
         V = np.asarray(coords, np.float64).reshape(-1, 3)
         if any(len(r) > 1 for r in faces) and not all(self._first_is_outer(V, r) for r in faces if len(r) > 1):
             raise Kernel("a face whose outline is not named")
-        return V, np.asarray([t for r in faces for t in _flat(V, r)], np.int64).reshape(-1, 3)
+        return V, _filled(V, faces)
 
     @staticmethod
     def _first_is_outer(V, rings) -> bool:
@@ -390,8 +473,8 @@ class Reader:
                 rings += [fix(r) for r in face.InnerCoordIndices]
             if any(i < 0 or i >= len(V) for r in rings for i in r):
                 raise Kernel("a corner that is not there")
-            out.extend(_flat(V, rings))
-        return V, np.asarray(out, np.int64).reshape(-1, 3)
+            out.append(rings)
+        return V, _filled(V, out)
 
     def _outline(self, profile):
         """The rings of a profile, the outer one first and turning left, and the arcs among their corners."""
@@ -600,6 +683,13 @@ class Reader:
             self.solids[key] = Prism(rings, self.axes(item.Position) if item.Position is not None else np.eye(4), d, bends)
         return self.solids[key]
 
+    def skin(self, item) -> Prism:
+        """A closed skin that is a straight extrusion, as one."""
+        key = item.id()
+        if key not in self.solids:
+            self.solids[key] = bim_solids.prism_of(*self.mesh(item), self.scale)
+        return self.solids[key]
+
     @staticmethod
     def _convex(p) -> bool:
         a, b, c, d = p.tolist()
@@ -644,6 +734,8 @@ class Reader:
             else:
                 raise Kernel("an unusual cut")
             item = item.FirstOperand
+        if item.is_a() in SKINS:
+            return self.skin(item), tools, planes
         if not item.is_a("IfcExtrudedAreaSolid"):
             raise Kernel(item.is_a())
         return self.solid(item), tools, planes
@@ -703,10 +795,7 @@ class Reader:
             M = back @ self.place(o.ObjectPlacement)
             for item, m in self.leaves(self.body(o).Items):
                 if item.is_a() in SKINS:
-                    key = item.id()
-                    if key not in self.solids:
-                        self.solids[key] = bim_solids.prism_of(*self.mesh(item), self.scale)
-                    out.append(self.solids[key].moved(M @ m))
+                    out.append(self.skin(item).moved(M @ m))
                 elif item.is_a("IfcExtrudedAreaSolid"):
                     out.append(self.solid(item).moved(M @ m))
                 else:
@@ -714,7 +803,10 @@ class Reader:
         return out
 
     def style(self, item):
-        """The colour the item names itself, or None. A style that says more than one plain colour is for the kernel."""
+        """The colour the item names itself, or None. A style that says more than one plain colour is for the kernel.
+        A body with cuts and no style of its own has that of the body it is cut from."""
+        while not item.StyledByItem and item.is_a("IfcBooleanResult"):
+            item = item.FirstOperand
         if not item.StyledByItem:
             return None
         key = item.StyledByItem[0].id()
@@ -738,9 +830,12 @@ class Reader:
         rgb = [float(look.SurfaceColour.Red), float(look.SurfaceColour.Green), float(look.SurfaceColour.Blue)]
         other = getattr(look, "DiffuseColour", None)
         if other is not None:
-            if not other.is_a("IfcColourRgb"):
+            if other.is_a("IfcColourRgb"):
+                rgb = [float(other.Red), float(other.Green), float(other.Blue)]
+            elif other.is_a("IfcNormalisedRatioMeasure"):
+                rgb = [v * float(other.wrappedValue) for v in rgb]
+            else:
                 return None
-            rgb = [float(other.Red), float(other.Green), float(other.Blue)]
         alpha = 1.0 - float(getattr(look, "Transparency", None) or 0.0)
         return [*rgb, max(0.05, min(alpha, 1.0))]
 

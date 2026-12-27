@@ -40,10 +40,11 @@ class Incoming:
                 if "notifications/cancelled" in line:
                     try:
                         msg = json.loads(line)
-                    except ValueError:
+                    except (ValueError, RecursionError):
                         msg = None
                     if isinstance(msg, dict) and msg.get("method") == "notifications/cancelled":
-                        self.dropped.add(str((msg.get("params") or {}).get("requestId")))
+                        params = msg.get("params")
+                        self.dropped.add(str(params.get("requestId") if isinstance(params, dict) else None))
                         self.cancel(line)
                         continue
                 self.lines.put(line)
@@ -78,11 +79,14 @@ def serve_headless(mode: str = "all", profile: str | None = None) -> int:
             msg = json.loads(line)
             server.client = client_name(msg) or server.client
             rid = msg.get("id") if isinstance(msg, dict) else None
-        except ValueError:
+        except (ValueError, RecursionError):
             pass
         if lines.off(rid):
             continue
-        reply = server.handle_text(line)
+        try:
+            reply = server.handle_text(line)
+        except Exception as err:
+            reply = _error(rid if isinstance(rid, (str, int)) else None, -32603, "%s: %s" % (type(err).__name__, err))
         if reply is not None and not lines.off(rid):
             _emit(out, reply)
     return 0

@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Layer, properti, dan daftar isi dokumen. Klik judul untuk membuka atau melipatnya.",
   mhq6ts1: "Sakelar untuk snap, grid, dan garis lurus, serta satuan gambar.",
   mfvd4eb: "Agen menunjukkan ini kepada Anda.",
+  m263hqk: "alamat tautan",
+  miaa1h4: "nama layer",
+  mic42de: "label halaman",
+  mym4nqh: "kolom formulir",
+  m5ks9hr: "teks markup",
+  mdrfyjo: "bookmark",
+  mf1mlk9: "berkas",
+  mvua2ya: "Atas part, sudut minimum",
 };
 export default T;

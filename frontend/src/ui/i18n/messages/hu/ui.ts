@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Fóliák, tulajdonságok és listák arról, ami a dokumentumban van. Kattints egy címre a kinyitáshoz vagy összecsukáshoz.",
   mhq6ts1: "Kapcsolók a raszterhez, a hálóhoz és az egyenes vonalakhoz, valamint a rajz mértékegysége.",
   mfvd4eb: "Ezt egy ügynök mutatja neked.",
+  m263hqk: "hivatkozáscímek",
+  miaa1h4: "rétegnevek",
+  mic42de: "oldalcímkék",
+  mym4nqh: "űrlapmezők",
+  m5ks9hr: "jelölések szövegei",
+  mdrfyjo: "könyvjelzők",
+  mf1mlk9: "fájl",
+  mvua2ya: "Alkatrész teteje, minimumsarok",
 };
 export default T;

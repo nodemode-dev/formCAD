@@ -86,7 +86,7 @@ def test_the_status_bar_kernel_button_shows_the_kernel_state_the_engine_reports(
     button = page.locator(".cv-st-kernel")
     text = until(lambda: button.inner_text().strip(), 10, what="kernel text")
     if reported["available"]:
-        assert text == "Kernel %s" % reported["version"]
+        assert text in {("Kernel %s" % (v or "")).strip() for v in (reported["version"], api.get("/api/kernel/status")["version"])}
         assert button.is_disabled()
         assert "is-ready" in button.get_attribute("class")
     else:

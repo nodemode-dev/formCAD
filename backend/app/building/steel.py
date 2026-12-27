@@ -218,9 +218,18 @@ def joints(h: dict, tol: float = 60.0) -> list:
         deep = bm["profile"]["d"] + tol
         for end, p in (("start", a), ("end", b)):
             near = (np.hypot(p[0] - at[:, 0], p[1] - at[:, 1]) <= at[:, 4] + deep) & (at[:, 2] - tol <= p[2]) & (p[2] <= at[:, 3] + deep)
-            for i in np.nonzero(near)[0]:
+            for i in _one_of_stack(at, np.nonzero(near)[0], p, (b if end == "start" else a)[2] > p[2] + bm["profile"]["d"], tol):
                 out.append({"column": cols[i]["id"], "beam": bm["id"], "end": end, "at": p.tolist()})
     return out
+
+
+def _one_of_stack(at, rows, p, rises: bool, tol: float) -> list:
+    """Of two columns that stand on each other a beam goes to one: the one it lies beside, and at the joint itself the upper one when it rises from there."""
+    def rank(i, k) -> tuple:
+        return max(at[i, 2] - p[2], p[2] - at[i, 3], 0.0), (at[i, 2] < at[k, 2]) == rises
+
+    stacked = lambda i, k: k != i and np.hypot(*(at[k, :2] - at[i, :2])) <= tol
+    return [i for i in rows if all(rank(i, k) < rank(k, i) for k in rows if stacked(i, k))]
 
 
 def norm_connection(h: dict, raw: dict, e: dict) -> dict:

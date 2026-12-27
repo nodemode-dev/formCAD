@@ -215,7 +215,7 @@ ELEMENTS = {
     "bseparator": ("start", "end"),
     "bobject": ("definition", "at", "rotation", "params", "ifc_class"),
     "bspace": ("outline", "number", "height", "finishes", "department", "occupancy", "follow", "room_type", "holes"),
-    "bconnect": ("type", "members", "end", "bolts", "plate", "weld", "forces", "edge", "gap", "slot", "grout", "angle", "stiffeners", "field"),
+    "bconnect": ("type", "members", "end", "bolts", "plate", "weld", "forces", "edge", "gap", "slot", "grout", "rise", "angle", "stiffeners", "field"),
 }
 GLOSSARY.update({
     "linetype": ("text", "", "The linetype's name, such as CENTER."), "on": (YES, "", "Whether the layer shows."), "frozen": (YES, "", "Whether the layer is frozen."),

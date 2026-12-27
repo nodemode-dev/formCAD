@@ -2,6 +2,36 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.96.0 · 2026-12-27
+
+Large IFC models open quickly to the last element, and repairs of drawing, steel, machining and the window. Look at these first: programs of machining setups from the side or from below, and column splices with braces or beams at the same floor.
+
+Improved
+
+- The whole of a large IFC model opens quickly, not only its first part. Nine models of 5 to 49 MB that took 3 to 109 seconds to read now take 1 to 6. Faces with hundreds of corners, bent reinforcing bars, walls given as a skin, and bodies and colours the way older programs write them no longer wait for the geometry kernel. This is in BIM worker 0.9.0-4.
+
+Fixed
+
+- The work zero of a machining setup from the side or from below is where its name says. Programs of such setups change: make them again and check the zero before you cut. "Model origin" is now called "Part top, minimum corner", which is what it was.
+- Column splices stand above the floor when beams or braces meet there, a beam at a column joint gets one connection instead of two, and the check of the steel names plates of two joints that stand in each other.
+- Dimensions keep their ties when a polyline is rounded a second time, and DIMREASSOCIATE keeps the good ones.
+- In a turned coordinate system RECTANG, POLYGON, XLINE, DIMLINEAR, DIMORDINATE, MTEXT, REVCLOUD and the rectangular arrays follow its axes. DIMORDINATE reads its coordinates, also after a file is saved and opened. DIMLINEAR with Vertical on a circle measures the diameter instead of 0.
+- After a reload the part tool bar has all its tools. 14 of 20 were missing.
+- While a large IFC file opens, the 3D view no longer shows the project from before.
+
+## 0.95.0 · 2026-12-27
+
+Repairs of bids, removal in PDF files, STEP files, agents and restarts. Look at these first: bids that went out as a workbook, and PDF files from which names were removed.
+
+Fixed
+
+- The takeoff workbook works out the right bid for a wall that is measured by its length and priced by its area. Excel gave another figure than FormCAD.
+- Remove for good also looks for a name behind a label such as "Client:", for short names, and in links, layer names, page labels and form fields, and says where one can still be read. The name leaves the title of the sheet in the project, and the gap in the text no longer shows how wide each letter was.
+- A STEP file with an odd number of quote marks no longer stops the engine.
+- No message of an agent ends the agent server. Unsaved work was lost when that happened.
+- A markup of a bid that an agent sends without its base keeps the base it has. Takeoff from a drawing says how many objects lie on hidden layers.
+- A page that is reloaded while the engine starts is no longer locked out. Only the browser that had the page gets back in.
+
 ## 0.94.0 · 2026-12-26
 
 Agents can show you the way, and every picture is new.
@@ -39,7 +69,7 @@ Damaged IFC files are safe, and large ones open faster.
 Changed
 
 - FormCAD installs and offers the newest workers: 3D kernel 8.0.1-4, mesher 6.2.2608-3 and BIM worker 0.9.0-3. Install them from the message in the window or from the panels.
-- Large IFC models with many openings, sections and arcs open many times faster and show their first part early.
+- Large IFC models show their first part much sooner: after 2 to 3 seconds instead of 17 to 18 in two test buildings. The whole model is there in about 11 to 13 seconds instead of 17 to 18.
 - Solids with thousands of edges on one face are made in seconds, and STEP files with such faces open.
 
 Fixed
@@ -228,7 +258,7 @@ Changed
 
 - DXF drawings open about 3 to 7 times faster and save about 5 to 18 times faster, depending on what they hold. DWG drawings open up to three times faster. Large drawings appear on the screen in about half the time after the file is read.
 - The 3D kernel and the BIM worker start when they are first needed. FormCAD uses about 300 MB less memory while you draw in 2D.
-- With the next BIM worker, large IFC models are read many times faster. With the next 3D kernel, solids and STEP files with thousands of edges on one face are made and opened several times faster.
+- With the next BIM worker, large IFC models show their first part much sooner and are complete somewhat sooner. With the next 3D kernel, solids and STEP files with thousands of edges on one face are made and opened several times faster.
 
 ## 0.86.0 · 2026-12-25
 

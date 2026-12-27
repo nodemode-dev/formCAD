@@ -1,7 +1,7 @@
 import itertools
 import math
 
-from app.cmd import jig, snaps
+from app.cmd import jig, snaps, ucs
 from app.cmd.commands.draw import (
     _arc_from_start_end_tangent,
     _arc_sca,
@@ -137,7 +137,7 @@ def xline(ctx):
         return
     k = r.value
     if k in ("Hor", "Ver"):
-        u = [1.0, 0.0] if k == "Hor" else [0.0, 1.0]
+        u = ucs.current(ctx.doc).turn([1.0, 0.0] if k == "Hor" else [0.0, 1.0])[:2]
         while True:
             t = yield ctx.point("Specify through point", jig=lambda p: [_inf("xline", p, u)])
             if t.kind != "point":

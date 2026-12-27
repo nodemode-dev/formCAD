@@ -1,6 +1,6 @@
 # FormCAD user manual
 
-This manual covers every workspace of FormCAD v0.94.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
+This manual covers every workspace of FormCAD v0.96.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
 
 Where a chapter says "a first version", it means the feature works end to end on the cases it was checked against, and nothing more is promised. Where a number is an estimate, the interface labels it so.
 
@@ -127,7 +127,7 @@ The card starts no command and changes no drawing. The arrow folds it, the cross
 
 **Quick ways.** Space or Enter repeats the last command. With a grip picked, type a length, an angle or a factor, or B, C, U, R or X. In TRIM and EXTEND, drag across the pieces, or hold Shift to do the opposite. In an active viewport, `zoom 0.02xp` sets the scale 1:50. A second point typed as `160,100` is a place in the drawing; `@160,100` is measured from the first point.
 
-**A coordinate system of your own.** `UCS` sets where 0,0 lies and which way X points: type it, click the origin, then a point on the X axis. `UCS` and Enter goes back to the world. Put `*` before a point to type it in world coordinates. The coordinate system lies flat in the drawing; tilted ones are refused, and `PLAN` does not turn the picture.
+**A coordinate system of your own.** `UCS` sets where 0,0 lies and which way X points: type it, click the origin, then a point on the X axis. `UCS` and Enter goes back to the world. Rectangles, polygons, level construction lines, linear and ordinate dimensions, text, revision clouds and rectangular arrays follow its axes. Quick Dimension still works along the axes of the world. Put `*` before a point to type it in world coordinates. The coordinate system lies flat in the drawing; tilted ones are refused, and `PLAN` does not turn the picture.
 
 **Filters, spelling and help.** `FILTER` joins conditions with and, or and not and keeps them by name. `SPELL` goes through the texts; type the number of a suggestion, Ignore, or Learn. The word list that ships is short and English, so it also marks right words: put your own dictionaries (.dic and .aff) into the folder `dictionaries` in the data folder. `HELP` and a command name says what the command does.
 

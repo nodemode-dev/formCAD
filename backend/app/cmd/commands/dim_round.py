@@ -1,7 +1,7 @@
 import math
 
 from app.cmd import dim_support as DS
-from app.cmd import jig
+from app.cmd import jig, ucs
 from app.cmd.context import CommandError
 from app.cmd.draw_support import pick_entity, pick_point
 from app.cmd.registry import command, executes
@@ -464,11 +464,12 @@ def dimarc_exec(ctx, args):
     return {"created": h, "measurement": ctx.d.get(h).measurement}
 
 
-def _ordinate(ctx, feature, end, kind, st):
+def _ordinate(ctx, feature, end, kind, st, plane=ucs.WORLD):
     k = kind
     if k is None:
-        k = "x" if abs(end[1] - feature[1]) >= abs(end[0] - feature[0]) else "y"
-    e = DS.new_dimension(ctx, "ordinate", def_point=[0.0, 0.0, 0.0], p13=feature, p14=end)
+        a, b = plane.from_world(feature), plane.from_world(end)
+        k = "x" if abs(b[1] - a[1]) >= abs(b[0] - a[0]) else "y"
+    e = DS.new_dimension(ctx, "ordinate", def_point=[plane.x, plane.y, 0.0], p13=feature, p14=end, rotation=plane.angle)
     e.marks["ordinate"] = k
     DS.apply_state(e, st)
     return e
@@ -485,7 +486,7 @@ def dimordinate(ctx):
         def build(p, s):
             if geom.dist(p, f.value) < geom.EPS:
                 return None
-            return _ordinate(ctx, f.value, p, kind, s)
+            return _ordinate(ctx, f.value, p, kind, s, ucs.current(ctx.doc))
 
         res = yield from DS.location_prompt(ctx, "Specify leader endpoint", ["Xdatum", "Ydatum"], st, build)
         if res.kind == "keyword":
@@ -494,7 +495,7 @@ def dimordinate(ctx):
         break
     if res.kind != "point" or geom.dist(res.value, f.value) < geom.EPS:
         return
-    e = _ordinate(ctx, f.value, res.value, kind, st)
+    e = _ordinate(ctx, f.value, res.value, kind, st, ucs.current(ctx.doc))
     h = DS.commit_dimension(ctx, e)
     if st.get("override") is not None:
         DS.echo_text(ctx, ctx.d.get(h))

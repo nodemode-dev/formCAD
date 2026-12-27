@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Tasot, ominaisuudet ja luettelot asiakirjan sisällöstä. Avaa tai sulje otsikkoa napsauttamalla.",
   mhq6ts1: "Kytkimet tarttumiselle, ruudukolle ja suorille viivoille sekä piirustuksen yksiköt.",
   mfvd4eb: "Agentti näyttää tämän sinulle.",
+  m263hqk: "linkkiosoitteet",
+  miaa1h4: "tasojen nimet",
+  mic42de: "sivutunnisteet",
+  mym4nqh: "lomakekentät",
+  m5ks9hr: "merkintöjen tekstit",
+  mdrfyjo: "kirjanmerkit",
+  mf1mlk9: "tiedosto",
+  mvua2ya: "Kappaleen yläpinta, minimikulma",
 };
 export default T;

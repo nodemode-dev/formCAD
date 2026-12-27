@@ -19,7 +19,8 @@ def test_only_an_explained_advisory_passes():
     clean = {"name": "numpy", "version": "1.0", "vulns": []}
     problems, notes = judge({"kernel": [package(fixed=["1.1"]), clean]}, KNOWN)
     assert problems == [] and notes == ["kernel: pillow 1.0 has GHSA-1, fixed in 1.1; it does not reach FormCAD: never called"]
-    assert judge({"kernel": [clean]}, KNOWN) == ([], ["kernel: CVE-1 is no longer reported; remove its row"])
+    assert judge({"kernel": [package()]}, [{**KNOWN[0], "accepted": True}]) == ([], ["kernel: pillow 1.0 has GHSA-1, not fixed yet; accepted for now: never called"])
+    assert judge({"kernel": [clean]}, KNOWN) ==([], ["kernel: CVE-1 is no longer reported; remove its row"])
     assert judge({"engine": [package()]}, KNOWN)[0] == ["engine: pillow 1.0 has GHSA-1, not fixed yet"]
     assert judge({"kernel": [package(), package("scipy", ["2.0"], "GHSA-2", [])]}, KNOWN)[0] == ["kernel: scipy 1.0 has GHSA-2, fixed in 2.0"]
     assert judge({"mesher": [{"name": "odd", "version": "1", "skip_reason": "not on PyPI"}]}, KNOWN)[0] == ["mesher: odd was not checked: not on PyPI"]

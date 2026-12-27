@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Layers, properties and lists of what is in the document. Click a heading to open or fold it.",
   mhq6ts1: "Switches for snap, grid and straight lines, and the units of the drawing.",
   mfvd4eb: "An agent shows you this.",
+  m263hqk: "link addresses",
+  miaa1h4: "layer names",
+  mic42de: "page labels",
+  mym4nqh: "form fields",
+  m5ks9hr: "markup texts",
+  mdrfyjo: "bookmarks",
+  mf1mlk9: "file",
+  mvua2ya: "Part top, minimum corner",
 };
 export default T;

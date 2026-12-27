@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Calques, propriétés et listes de ce que contient le document. Cliquez un titre pour l'ouvrir ou le replier.",
   mhq6ts1: "Commutateurs pour l'accrochage, la grille et les lignes droites, et unités du dessin.",
   mfvd4eb: "Un agent vous montre ceci.",
+  m263hqk: "adresses des liens",
+  miaa1h4: "noms de calques",
+  mic42de: "étiquettes de pages",
+  mym4nqh: "champs de formulaire",
+  m5ks9hr: "textes des annotations",
+  mdrfyjo: "signets",
+  mf1mlk9: "fichier",
+  mvua2ya: "Dessus de la pièce, coin minimal",
 };
 export default T;

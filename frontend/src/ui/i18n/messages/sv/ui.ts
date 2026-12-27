@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Lager, egenskaper och listor över det som finns i dokumentet. Klicka på en rubrik för att öppna eller fälla ihop den.",
   mhq6ts1: "Reglage för snäpp, rutnät och raka linjer, samt ritningens enheter.",
   mfvd4eb: "En agent visar dig detta.",
+  m263hqk: "länkadresser",
+  miaa1h4: "lagernamn",
+  mic42de: "sidetiketter",
+  mym4nqh: "formulärfält",
+  m5ks9hr: "markeringstexter",
+  mdrfyjo: "bokmärken",
+  mf1mlk9: "fil",
+  mvua2ya: "Detaljens ovansida, minimihörn",
 };
 export default T;

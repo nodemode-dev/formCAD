@@ -78,8 +78,15 @@ def detach(dim):
 
 
 def reassociate(d, dim):
-    n = attach(d, dim)
-    return n, len(linkable(dim))
+    attach(d, dim)
+    tol = d.tolerances["absolute"] * 10.0
+    near = [e.handle for e in d.entities(dim.owner)]
+    for name in linkable(dim):
+        p = _pt(dim, name)
+        link = _again(d, dim, near, p, tol) if p is not None and name not in dim.associativity else None
+        if link:
+            dim.associativity[name] = link
+    return len(dim.associativity), len(linkable(dim))
 
 
 def _same(p, q, tol):

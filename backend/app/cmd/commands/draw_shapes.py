@@ -1,6 +1,6 @@
 import math
 
-from app.cmd import jig
+from app.cmd import jig, ucs
 from app.cmd.commands.draw import _pt, dnum
 from app.cmd.context import CommandError
 from app.cmd.prompts import Input
@@ -97,10 +97,11 @@ def polygon(ctx):
     inscribed = mode.value == INSCRIBED
     ctx.mem["polygon_mode"] = mode.value
     tol = ctx.d.tolerances["absolute"]
+    level = ucs.current(ctx.doc).angle - math.pi / 2.0 + (math.pi / n if inscribed else 0.0)
 
     def build(inp):
         if inp.kind == "number":
-            return polygon_points(n, center, inp.value, inscribed) if inp.value > tol else None
+            return polygon_points(n, center, inp.value, inscribed, level) if inp.value > tol else None
         rad = geom.dist(center, inp.value)
         if rad <= tol:
             return None

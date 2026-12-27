@@ -168,7 +168,7 @@ For Android this is decided: the package leaves the kernel out, and the app draw
 
 ## Vulnerable packages
 
-`setup/audit_packages.py` looks up the packages of the four lock files (through pip-audit) and the Rust crates in the public advisory databases. `audit.yml` runs it, and `npm audit` for the interface, every Monday and whenever a lock changes. An advisory that does not reach FormCAD gets a row with its reason in `setup/known_advisories.json`; everything else needs a newer package.
+`setup/audit_packages.py` looks up the packages of the four lock files (through pip-audit) and the Rust crates in the public advisory databases. `audit.yml` runs it, and `npm audit` for the interface, every Monday and whenever a lock changes. An advisory that does not reach FormCAD gets a row with its reason in `setup/known_advisories.json`. One that does reach it, does little harm and has no usable update yet gets a row marked `accepted`; everything else needs a newer package.
 
 ## Registry files
 

@@ -1,5 +1,5 @@
 {
-  "about": "Published advisories that do not reach FormCAD, each with its reason. setup/audit_packages.py fails on every other one. A row that is no longer reported, or that has a fixed version, is named in its output.",
+  "about": "Published advisories that do not reach FormCAD, each with its reason. One marked accepted does reach it, does little harm, and waits for a package that can be updated.setup/audit_packages.py fails on every other one. A row that is no longer reported, or that has a fixed version, is named in its output.",
   "advisories": [
     {
       "id": "CVE-2026-137940",
@@ -42,6 +42,13 @@
       "package": "url",
       "where": ["shell"],
       "reason": "the origin of an address with thousands of nested blob: parts; the shell loads only its own page"
+    },
+    {
+      "id": "RUSTSEC-2026-0724",
+      "package": "zbus",
+      "where": ["shell"],
+      "accepted": true,
+      "reason": "Linux only: a program that already runs as the same user can stop the open window from hearing of a second start, until FormCAD is started again; that program could close FormCAD anyway; tauri-plugin-single-instance 2.5.5, the newest, allows only zbus 5"
     }
   ]
 }

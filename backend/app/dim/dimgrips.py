@@ -98,6 +98,6 @@ def transform(e, xf, P):
     if marks.get("ccw") is not None and xf.flip:
         marks["ccw"] = not marks["ccw"]
     e.marks = marks
-    if e.dim_type == "linear":
+    if e.dim_type == "linear" or e.dim_type == "ordinate" and not xf.flip:
         e.rotation = xf.ang(float(e.rotation))
     e.measurement *= xf.k

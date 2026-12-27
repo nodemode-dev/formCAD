@@ -329,7 +329,8 @@ class BimStage {
   }
 
   private async sync(): Promise<void> {
-    if (!this.open || !this.layer || !bim.sum) return;
+    if (!this.open || !this.layer) return;
+    if (!bim.sum) { this.lateClear(); return; }
     this.layer.setShown(true);
     await this.layer.sync(bim.models());
     await this.layer.clouds(((bim.site?.clouds ?? []) as Json[]).filter((c) => !c.lod), bim.model('S')?.visible !== false);
@@ -338,6 +339,12 @@ class BimStage {
     const key = bim.docId;
     this.vp?.updateBounds();
     if (this.fitted !== key && (this.layer.parts.size || this.empty())) { this.fitted = key; this.vp?.fitLayers(); }
+  }
+
+  /** A project that takes long to open must not stand under the picture of the one before it. */
+  private lateClear(): void {
+    const id = bim.docId;
+    window.setTimeout(() => { if (id === bim.docId && !bim.sum) void this.layer?.sync([]); }, 400);
   }
 
   private empty(): boolean {

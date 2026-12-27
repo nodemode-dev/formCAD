@@ -146,7 +146,9 @@ def _live(row: list, n: int, more: dict, top: int) -> list:
         if names:
             own = {"m": "l", "m2": "a", "m3": "v"}.get(more["base"])
             for i, k in enumerate(MEASURES):
-                if k == "q":
+                if k == "q" and row[2] == "length" and more["base"] != "m":
+                    v[29] = names["q"]
+                elif k == "q":
                     v[29] = F("I%d" % n if more["factor"] == 1.0 else "I%d/%.15g" % (n, more["factor"]), names["q"])
                 elif k == own and names.get(k) == names["q"]:
                     v[29 + i] = F("%s%d" % (AT["q"], n), names[k])
