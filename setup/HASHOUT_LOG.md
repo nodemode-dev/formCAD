@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Tests side by side, and only once · v0.91.3 (.github/workflows/ci.yml)
+
+**Side by side.** One Linux job ran all layers one after the other and took over 30 minutes. It is twelve jobs now, balanced by measured times and split by first letters, none waiting for another. The engine parts install no worker and no frontend. macOS has two parts because only about five macOS machines run at a time.
+
+**Only once.** The same files were tested on the pull request, on `main` and on `compile_v*`. The job `seen` compares the git tree of the pushed commit with the runs that passed. The tree, not the commit, because a merge commit is new even when no file changed. A pull request is always tested. When GitHub does not answer, everything is tested. The run still ends as passed, which is what formcompiler asks for.
+
+**On `main` the light jobs stay**, because caches made on a pull request are not shared with others and the Rust cache is saved on `main` only.
+
+**A step test must not depend on speed.** The IFC step test asked for more than one step of 5 ms, but the worker never makes one shorter than 0.1 s, and a fast machine was done in one. It reads 500 rings now.
+
 ## Parts lists, smaller packages, pictures · v0.91.0 (../release/sbom/, single_files.py, audit_packages.py, make_pictures.py, notices_kernel_web.py)
 
 **Parts lists need no installed packages.** Licences and hashes of the Python packages stand in `python-packages.json`, made from PyPI by `pin_packages.py`; "BSD License" alone names no licence, so those were read in the package and stand in `READ`. Compiled libraries come from the release record. A gap fails the script. The rows under `earlier` in the library tables are works that published archives hold and new ones must not, such as GNU Readline.

@@ -75,6 +75,10 @@ A change in behaviour updates its tests in the same pull request. New test data 
 
 ## CI
 
-Every pull request runs all five layers in the job `test` on Linux. It installs the engine, the frontend and the development kernel, mesher and BIM worker from their lock files, then runs the five layers one step each, so the step that fails names the layer. Each test step stops after 7 minutes, unit and scripts after 3. The worker tests run against the worker code in this repository, not against the published workers, so a change to `kernel/`, `mesher/` or `bim/` is tested as it stands. The job `engine-systems` runs the engine tests that need no worker on macOS and Windows; a test that takes more than 150 seconds there ends the run and prints where it stood.
+Every pull request runs all five layers on Linux, in twelve jobs named `linux (...)` that run side by side; the name of the job says which layer and which folders or files it holds. They are split by first letters, so a new test needs no entry anywhere. Each part installs from the lock files what its layer needs and stops after 7 minutes. The job `test` at the end is green only when every other job is.
+
+A push to `main` or `compile_v*` first looks whether a run of `ci.yml` has passed with exactly the same files (the same git tree). If so, the tests are not run again; `main` still builds the frontend, starts the engine and checks the shell, which also fills the caches that pull requests use. That works when the branch was up to date with `main` before the merge. In any doubt everything runs.
+
+The worker tests run against the worker code in this repository, not against the published workers, so a change to `kernel/`, `mesher/` or `bim/` is tested as it stands. The job `engine-systems` runs the engine tests that need no worker on macOS and Windows; a test that takes more than 150 seconds there ends the run and prints where it stood.
 
 Keys the tests save go to a file in the test data folder, never to the key store of the system. On macOS the stand-in home has no keychain, and the system would wait for an answer to a dialog.
