@@ -72,8 +72,8 @@ function checkBuilding(): HTMLElement {
   }, (row, x) => {
     row.dataset.id = String(x.id);
     setText(q(row, '.bim-name'), String(x.id));
-    setText(q(row, '.bim-meta'), t(String(x.problem)));
-  }, (x) => `${x.id}|${x.problem}`);
+    setText(q(row, '.bim-meta'), t(String(x.problem)) + (x.other ? ` (${String(x.other)})` : ''));
+  }, (x) => `${x.id}|${x.problem}|${x.other ?? ''}`);
   const run = async (): Promise<void> => {
     const r = await req<Json>('GET', docUrl(bim.docId, 'building/check')).catch(() => null);
     if (!r) return;
@@ -82,7 +82,7 @@ function checkBuilding(): HTMLElement {
     rows(found);
   };
   bim.onSwitch(() => rows([]));
-  s.body.append(tip(t('Looks for stairs outside the chosen limits, rooms that do not close and elements that lost their place.')), buttons(button('Check', () => void run(), 'primary')), line.el, list);
+  s.body.append(tip(t('Looks for elements that stand in each other, stairs outside the chosen limits, rooms that do not close and elements that lost their place.')), buttons(button('Check', () => void run(), 'primary')), line.el, list);
   return s.root;
 }
 
