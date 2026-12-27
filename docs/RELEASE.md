@@ -180,9 +180,9 @@ For Android this is decided: the package leaves the kernel out, and the app draw
 
 - Counsel review of the written offer and of relinking for a frozen onedir (FAM4).
 
-Settled: FreeImage, LibRaw and JasPer stay in the kernel archive, FreeImage under the FreeImage Public License 1.0 (the owner's choice of 2026-12-24); their notices and, where the licence asks for it, their sources are in the release. OpenCascade's sources are pinned by hash; the wheel does not say whether its builder changed them, and the notices say so. Netgen's window and MPI libraries leave the Linux archive with release 6.2.2608-2. Signing is formcompiler's; the hash lists are signed without a key.
+Settled: FreeImage, LibRaw and JasPer stay in the kernel archive, FreeImage under the FreeImage Public License 1.0 (the owner's choice of 2026-12-24); their notices and, where the licence asks for it, their sources are in the release. OpenCascade's sources are pinned by hash; the wheel does not say whether its builder changed them, and the notices say so. Netgen's window and MPI libraries leave the Linux archive with release 6.2.2608-3. Signing is formcompiler's; the hash lists are signed without a key.
 
 Still to be done:
 
-- The worker releases on record were made before GNU Readline (GPL-3.0) was kept out: their Linux archives hold it. Kernel 8.0.1-3, mesher 6.2.2608-2 and BIM worker 0.9.0-2 are free of it.
+- The worker releases on record were made before GNU Readline (GPL-3.0) was kept out: their Linux archives hold it. Kernel 8.0.1-3, mesher 6.2.2608-2 and BIM worker 0.9.0-2 are free of it, but they were built from the code of 0.86.0. The next releases are kernel 8.0.1-4, mesher 6.2.2608-3 and BIM worker 0.9.0-3, built from `main` after 0.91.3; the app's records go to those.
 - BIM worker 0.9.0 is built and self-checked on all four systems by the workflow; installed from its release and used in the app it has been on Linux only.

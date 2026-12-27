@@ -10,7 +10,7 @@ Living record of decisions and removed context for the `formcad-bim` worker, new
 
 **Damaged sources.** A wrong character in the unit line was read without an error, products were lost, and saving wrote that over the original. The worker now reports lines it could not read.
 
-**Release.** All of this needs 0.9.0-2. With 0.9.0 the engine asks for `geometry_part`, gets no such method and reads in one go.
+**Release.** All of this needs 0.9.0-3; 0.9.0-2 was built from the code of 0.86.0 (BW14). With an older worker the engine asks for `geometry_part`, gets no such method and reads in one go.
 
 ## BW14 v0.86.0 needs a new release (bim_build.py, bim_native.py, bim_coord.py, bim_methods.py)
 
