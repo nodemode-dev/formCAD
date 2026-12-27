@@ -44,6 +44,15 @@ A FormCAD project is one `.fcad` file. It holds the drawing database, the part f
 
 **Courses.** Home and Help, Learn by Doing offer ten courses, one for each trade, with 27 short lessons. Each lesson opens a real document and a card that names the step and the values to type. The card goes on when the document has what the step asks for, however you did it. Show me marks the tool and moves a pointer over the places to click. Do it for me carries the step out, and Undo takes it back. The list button shows all lessons; click one to start it again. A course goes on where you left it, also after a restart; if you did not save the lesson, FormCAD builds it up to that step. Lessons with solids offer to install the 3D kernel first. Agents and scripts use the command `LESSON`.
 
+**Guided.** Guided helps while you do your own work, not a lesson. Turn it on in Preferences, Guided, in Help, Guided, or with the Guided button of the start page. A small card stays in the corner of the drawing.
+
+- **New to CAD** explains the tool under the pointer in plain words. While a command runs, the card says what the command wants and how to give it. With nothing running it offers tools to start with.
+- **I know CAD** is a smaller card for people who come from another program: the name to type with its short forms, the place in the menus and the keys.
+- **What do you want to do?** takes plain words, such as round corner or measure length, and lists the tools that fit. Click one, or press Enter for the first. A frame marks its button, or the menu that holds it.
+- **Show me where** marks the tool the card is about. **Show me around** leads through the menus, tools, drawing area, command line, panels and status bar.
+
+The card starts no command and changes no drawing. The arrow folds it, the cross turns Guided off. During a lesson the lesson's card takes its place.
+
 **Opening by dropping.** Drop one or more files on the window to open them, of any type that Open takes. The original is not touched; Save asks where to put the drawing. Drop an assembly together with its parts. A dropped IFC model is kept as a copy in the data folder and the project points to that copy. Dropping was tried in the browser, not yet in the desktop window.
 
 **Starting by trade.** To mark up drawings, choose Review a PDF on the start page or drop a PDF on the window. For quantities choose Takeoff and set the scale first. Civil starts with your survey points: choose the units of the file. Steel and rebar starts on a grid: choose Column and click its crossings.

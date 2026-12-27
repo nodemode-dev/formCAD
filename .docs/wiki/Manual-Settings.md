@@ -5,6 +5,7 @@ Preferences opens with Tools, Preferences... or Mod+, (on a Mac also from the Fo
 | Section | Groups and what they hold |
 | --- | --- |
 | **General** | **Startup** (Show Home at launch, Show Home when the last drawing closes, Restore the last session), **Behavior**, **Settings Storage**, **Reset** (Reset all preferences) |
+| **Guided** | **Help while you work**: Off, New to CAD or I know CAD (see [[Manual-Interface]]) |
 | **Interface** | **Theme** (the family's 26, then 13 more looks, with Match system appearance), **Language, Text and Scale**, **Motion and Notices** |
 | **Workspace** | **Panels** (Show command line, Show side dock, Dock width, Panel layout: Reset Panels), **Tool buttons** (names and icons above the drawing, or icons only down the side), **Command line** (history; F2 opens the full history, Ctrl+9 shows or hides the line, typing anywhere still reaches it), the title bar options; on Linux, Use the Desktop's Titlebar |
 | **Display** | **Interface** (theme mode, animations, interface size) and **Drawing area** (Model background, Layout paper, Crosshair size (%), Keep the system cursor visible over the drawing area, for screen magnifiers and readers) |

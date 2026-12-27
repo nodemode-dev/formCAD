@@ -26,7 +26,7 @@ Every command in the menus is the same command the command line, scripts and age
 | Engineer | Simulate, Generate, Manufacture, Produce (weldments, molds, toolbox, inspection, cost), Routing, Electronics |
 | Tools | Preferences..., Drafting Settings..., Cycle Isometric Plane (F5), Inquiry (Distance, Radius, Angle, Area, Region/Mass Properties, Volume, List, ID Point, QuickCalc, Set Variable), Quick Select..., Draw Order, Group, Ungroup, Drawing Standards..., Isolate, Block Editor, Open Xref, in-place editing, Customize (Your Own Size Tables... is in it), Extra Tools, Count, Compare Drawings..., Data Extraction..., LISP Console..., Load Application..., Run Script..., Macro Recorder..., 3D Navigation Preferences |
 | Window | Tool Sets, Tool Names, Properties Inspector, Layers Palette, QuickCalc, Quick Properties, Reference Manager, File Tab, Status Bar, Command Line, Command History, In-window Menu Bar, Agent Dock, Hide Palettes, Reset Palettes, Reset Panel Layout, Workspace, Home, Layer Manager..., Blocks, Parameters Manager, Jobs, Vault, Team |
-| Help | Command Reference, Learn by Doing, Open Sample, Report or Review... (writes a fault or a review as an issue; your browser opens, and you send it there), About FormCAD |
+| Help | Manual, Command Reference, Search Commands..., Guided (New to CAD, I Know CAD, Off, Show me around), Learn by Doing, Open Sample, Report or Review... (writes a fault or a review as an issue; your browser opens, and you send it there), About FormCAD |
 
 Realtime pan and zoom work in drawings and in 3D: drag with the left button to pan, or up and down to zoom. Esc, Enter or a right click ends it.
 
@@ -96,6 +96,17 @@ The dock at the side shows the panels that fit the workspace. **More Panels** at
 ## Finding things
 
 Ctrl+K or the magnifier searches commands, typed command names, every setting and the manual. Other words work too: dark mode, delete, lost backup. A grey row says why it is not possible now.
+
+## Guided
+
+A small card in the corner of the drawing that helps while you work. It is off until you turn it on in Preferences, Guided, in Help, Guided, or with the Guided button of the start page.
+
+| Choice | What the card shows |
+| --- | --- |
+| New to CAD | what the tool under the pointer does, in plain words, and what the running command wants next |
+| I know CAD | a smaller card: the name to type and its short forms, the place in the menus, the keys |
+
+Type what you want to do, such as round corner, and pick a row: a frame marks the button, or the menu that holds it. **Show me around** leads through the parts of the window. The card starts no command and changes no drawing. An agent you run can use the same card to show you something; the card then says so.
 
 ## Touch
 

@@ -2,6 +2,18 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.93.0 · 2026-12-26
+
+Guided: a small card that helps you find your way while you work.
+
+Added
+
+- Preferences, Guided, with three choices: Off, New to CAD, and I know CAD. It is also in the Help menu and on the start page, and it is off until you turn it on.
+- New to CAD explains the tool under the pointer in plain words and says what the running command wants next.
+- I know CAD is a smaller card with the name to type, the place in the menus and the keys, for people who come from another program.
+- What do you want to do? finds tools by plain words, such as round corner, and puts a frame round the button.
+- Show me around leads through the parts of the window.
+
 ## 0.92.0 · 2026-12-26
 
 Damaged IFC files are safe, and large ones open faster.
