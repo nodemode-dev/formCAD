@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Capas, propiedades y listas de lo que hay en el documento. Haz clic en un título para abrirlo o plegarlo.",
   mhq6ts1: "Interruptores para la referencia, la rejilla y las líneas rectas, y las unidades del dibujo.",
   mfvd4eb: "Un agente te muestra esto.",
+  m263hqk: "direcciones de enlaces",
+  miaa1h4: "nombres de capas",
+  mic42de: "etiquetas de página",
+  mym4nqh: "campos de formulario",
+  m5ks9hr: "textos de marcas",
+  mdrfyjo: "marcadores",
+  mf1mlk9: "archivo",
+  mvua2ya: "Parte superior de la pieza, esquina mínima",
 };
 export default T;

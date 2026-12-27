@@ -352,12 +352,18 @@ class Sweep:
                 new.append(ByteStringObject(hold))
                 hold = b""
 
+        def gap(v: float) -> None:
+            """Gaps that follow each other become one, so that the widths of the letters taken do not spell the word."""
+            if new and isinstance(new[-1], (int, float)):
+                v += float(new.pop())
+            new.append(num(round(v)))
+
         for v in parts:
             v = value(v)
             if isinstance(v, (int, float)):
                 tm = mul((1, 0, 0, 1, -float(v) / 1000.0 * st.size * st.tz, 0), tm)
                 flush()
-                new.append(v)
+                gap(float(v))
                 continue
             for some, code in ft.codes(_bytes(v)):
                 w = ft.of(code)
@@ -371,7 +377,7 @@ class Sweep:
                     flush()
                     unit = st.size * st.tz
                     if abs(unit) > 1e-9:
-                        new.append(num(-step * 1000.0 / unit))
+                        gap(-step * 1000.0 / unit)
                 else:
                     hold += some
                 tm = mul((1, 0, 0, 1, step, 0), tm)
@@ -785,7 +791,8 @@ def _dark(src, page: int, boxes: list) -> bool:
 
 def _scrub(s: str, phrases: list) -> str:
     for p in phrases:
-        s = re.sub(re.escape(p).replace(r"\ ", r"\s+"), "\u2588" * min(len(p), 12), s, flags=re.I)
+        edge = "" if len(p) >= 4 else r"\b"
+        s = re.sub(edge + re.escape(p).replace(r"\ ", r"\s+") + edge, "\u2588" * min(len(p), 12), s, flags=re.I)
     return s
 
 
@@ -822,6 +829,25 @@ def _elsewhere(book, phrases: list, pages: set) -> dict:
     return done
 
 
+PLACES = {"/URI": "link addresses", "/Name": "layer names", "/P": "page labels", "/V": "form fields", "/DV": "form fields", "/RC": "markup texts", "/Title": "bookmarks", "/Dest": "links"}
+
+
+def _texts(o, where: str):
+    """Every text that lies in one object of the file, with a word for where."""
+    if isinstance(o, DictionaryObject):
+        for k in list(o):
+            yield from _texts(raw(o, k), PLACES.get(str(k), where))
+    elif isinstance(o, ArrayObject):
+        for v in list.__iter__(o):
+            yield from _texts(v, where)
+    elif isinstance(o, (TextStringObject, ByteStringObject)):
+        yield where, said(o)
+
+
+def _plain(s: str) -> str:
+    return " %s " % " ".join(re.sub(r"[\W_]+", " ", s.lower()).split())
+
+
 def _still(target: str, phrases: list) -> list:
     """Where the removed words can still be read in the new file."""
     if not phrases:
@@ -834,7 +860,7 @@ def _still(target: str, phrases: list) -> list:
             t = " ".join((pg.get_textpage().get_text_range() or "").lower().split())
             pg.close()
             for p, q in want:
-                if q in t:
+                if re.search(r"\b%s\b" % re.escape(q), t) if len(q) < 4 else q in t:
                     out.append({"where": "page", "page": i + 1, "text": p})
             if len(out) >= 200:
                 return out
@@ -846,6 +872,9 @@ def _still(target: str, phrases: list) -> list:
             for p, q in want:
                 if q in told:
                     out.append({"where": "markup or field", "page": n, "text": p})
+    want = [(p, _plain(p)) for p in phrases if _plain(p).strip()]
+    places = dict.fromkeys((where, p) for o in range(1, int(book.reader.trailer.get("/Size", 0))) for where, t in _texts(value(IndirectObject(o, 0, book.reader)), "file") for p, q in want if q in _plain(t))
+    out += [{"where": where, "page": 0, "text": p} for where, p in places]
     names = got(book.root, "/Names", DictionaryObject)
     if names is not None and raw(names, "/EmbeddedFiles") is not None:
         out.append({"where": "attached files", "page": 0, "text": ""})
@@ -898,7 +927,8 @@ def remove(src, target: str, boxes: dict, marks: list, gone: dict, uid: str, pic
     if not boxes:
         raise PdfError("Nothing is marked for removal.")
     told = words_in(src, boxes)
-    phrases = sorted({w for rows in told.values() for w in map(_bare, rows) if len(w.replace(" ", "")) >= 4}, key=len, reverse=True)
+    parts = [x for rows in told.values() for row in rows for x in (row, *re.split(r"[:;,|]\s", row))]
+    phrases = sorted({w for w in map(_bare, parts) if len(w.replace(" ", "")) >= 2}, key=len, reverse=True)
     by: dict = {}
     for m in marks:
         by.setdefault(int(m["page"]), []).append(m)
@@ -959,7 +989,7 @@ def remove(src, target: str, boxes: dict, marks: list, gone: dict, uid: str, pic
     finally:
         if os.path.exists(part):
             os.unlink(part)
-    return {**total, **other, "places": sum(len(v) for v in boxes.values()), "pages": done["pages"], "as_pictures": sorted(as_pictures), "still": still, "signatures": done.get("signatures", 0), "unprotected": done["unprotected"], "checked": True}
+    return {**total, **other, "places": sum(len(v) for v in boxes.values()), "pages": done["pages"], "as_pictures": sorted(as_pictures), "still": still, "signatures": done.get("signatures", 0), "unprotected": done["unprotected"], "checked": True, "words": phrases}
 
 
 def find(src, words: list, pages: list | None = None, whole: bool = False, most: int = 5000) -> list:

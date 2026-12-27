@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Slojevi, svojstva i spiskovi onoga što je u dokumentu. Kliknite naslov da ga otvorite ili skupite.",
   mhq6ts1: "Prekidači za hvatanje, mrežu i prave linije, kao i jedinice crteža.",
   mfvd4eb: "Ovo vam pokazuje agent.",
+  m263hqk: "adrese veza",
+  miaa1h4: "nazivi slojeva",
+  mic42de: "oznake stranica",
+  mym4nqh: "polja obrasca",
+  m5ks9hr: "tekstovi napomena",
+  mdrfyjo: "obeleživači",
+  mf1mlk9: "datoteka",
+  mvua2ya: "Vrh dela, minimalni ugao",
 };
 export default T;

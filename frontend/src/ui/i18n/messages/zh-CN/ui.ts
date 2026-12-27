@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "图层、特性以及文档内容的列表。单击标题可展开或折叠。",
   mhq6ts1: "捕捉、栅格和直线的开关，以及图形的单位。",
   mfvd4eb: "这是代理为您显示的内容。",
+  m263hqk: "链接地址",
+  miaa1h4: "图层名称",
+  mic42de: "页面标签",
+  mym4nqh: "表单字段",
+  m5ks9hr: "标记文字",
+  mdrfyjo: "书签",
+  mf1mlk9: "文件",
+  mvua2ya: "零件顶面，最小角点",
 };
 export default T;

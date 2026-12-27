@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -251,13 +252,18 @@ def redact_set(doc_id: str, sid: str, body: Body) -> dict:
 
     _r().own_uid(doc_id, sid)
     done, made, ids, others, (info, found, _why, when) = _r().calc(doc_id, run)
+    words = done.pop("words")
     if use:
         def take(R, d):
             if others:
                 M.sync(R, sid, *others[1:])
             live = {f["nm"] for rows in (found or {"pages": {}})["pages"].values() for f in rows}
             R["marks"] = [m for m in R["marks"] if m["set"] != sid or m["id"] not in ids and M.name_of(m) in live]
-            return SH.take_over(R, sid, made, info, found, when)
+            out = SH.take_over(R, sid, made, info, found, when)
+            for p in S.get_set(R, sid)["pages"]:
+                if any(re.search(r"(?<!\w)%s(?!\w)" % r"\s+".join(re.escape(x) for x in w.split()), p.get("title") or "", re.I) for w in words):
+                    p["title"] = ""
+            return out
 
         _r().edit(doc_id, "REDACT", take)
     return {"path": target, **{k: v_ for k, v_ in done.items() if k != "unprotected"}, **({"unprotected": True} if done["unprotected"] else {})}

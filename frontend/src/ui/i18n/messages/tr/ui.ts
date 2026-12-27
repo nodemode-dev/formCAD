@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Katmanlar, özellikler ve belgedekilerin listeleri. Açmak veya kapatmak için bir başlığa tıklayın.",
   mhq6ts1: "Yakalama, ızgara ve düz çizgiler için anahtarlar ve çizimin birimleri.",
   mfvd4eb: "Bunu size bir ajan gösteriyor.",
+  m263hqk: "bağlantı adresleri",
+  miaa1h4: "katman adları",
+  mic42de: "sayfa etiketleri",
+  mym4nqh: "form alanları",
+  m5ks9hr: "işaretleme metinleri",
+  mdrfyjo: "yer imleri",
+  mf1mlk9: "dosya",
+  mvua2ya: "Parça üstü, en küçük köşe",
 };
 export default T;

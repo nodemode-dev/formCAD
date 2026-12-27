@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Lag, egenskaber og lister over det, der er i dokumentet. Klik på en overskrift for at åbne eller lukke den.",
   mhq6ts1: "Kontakter til snap, gitter og rette linjer samt tegningens enheder.",
   mfvd4eb: "En agent viser dig dette.",
+  m263hqk: "linkadresser",
+  miaa1h4: "lagnavne",
+  mic42de: "sideetiketter",
+  mym4nqh: "formularfelter",
+  m5ks9hr: "markeringstekster",
+  mdrfyjo: "bogmærker",
+  mf1mlk9: "fil",
+  mvua2ya: "Emnets top, minimumshjørne",
 };
 export default T;

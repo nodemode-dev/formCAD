@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Layer, proprietà ed elenchi di ciò che c'è nel documento. Fai clic su un titolo per aprirlo o chiuderlo.",
   mhq6ts1: "Interruttori per snap, griglia e linee dritte, e le unità del disegno.",
   mfvd4eb: "Un agente ti mostra questo.",
+  m263hqk: "indirizzi dei collegamenti",
+  miaa1h4: "nomi dei layer",
+  mic42de: "etichette di pagina",
+  mym4nqh: "campi modulo",
+  m5ks9hr: "testi delle annotazioni",
+  mdrfyjo: "segnalibri",
+  mf1mlk9: "file",
+  mvua2ya: "Sommità del pezzo, angolo minimo",
 };
 export default T;

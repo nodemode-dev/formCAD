@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Lớp, thuộc tính và danh sách những gì có trong tài liệu. Nhấp tiêu đề để mở hoặc thu gọn.",
   mhq6ts1: "Công tắc cho bắt điểm, lưới và đường thẳng, cùng đơn vị của bản vẽ.",
   mfvd4eb: "Một tác nhân đang chỉ cho bạn điều này.",
+  m263hqk: "địa chỉ liên kết",
+  miaa1h4: "tên lớp",
+  mic42de: "nhãn trang",
+  mym4nqh: "trường biểu mẫu",
+  m5ks9hr: "văn bản đánh dấu",
+  mdrfyjo: "dấu trang",
+  mf1mlk9: "tệp",
+  mvua2ya: "Mặt trên chi tiết, góc nhỏ nhất",
 };
 export default T;

@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "레이어, 속성, 문서에 있는 항목의 목록입니다. 제목을 클릭하면 열리거나 접힙니다.",
   mhq6ts1: "스냅, 그리드, 직선 스위치와 도면 단위입니다.",
   mfvd4eb: "에이전트가 보여 드리는 내용입니다.",
+  m263hqk: "링크 주소",
+  miaa1h4: "도면층 이름",
+  mic42de: "페이지 레이블",
+  mym4nqh: "양식 필드",
+  m5ks9hr: "마크업 문자",
+  mdrfyjo: "책갈피",
+  mf1mlk9: "파일",
+  mvua2ya: "부품 상단, 최소 모서리점",
 };
 export default T;

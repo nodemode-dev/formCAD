@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Hladiny, vlastnosti a seznamy toho, co je v dokumentu. Kliknutím na nadpis panel rozbalíte nebo sbalíte.",
   mhq6ts1: "Přepínače pro uchopení, mřížku a rovné čáry a jednotky výkresu.",
   mfvd4eb: "Toto vám ukazuje agent.",
+  m263hqk: "adresy odkazů",
+  miaa1h4: "názvy hladin",
+  mic42de: "popisky stránek",
+  mym4nqh: "pole formulářů",
+  m5ks9hr: "texty poznámek",
+  mdrfyjo: "záložky",
+  mf1mlk9: "soubor",
+  mvua2ya: "Horní strana dílu, minimální roh",
 };
 export default T;

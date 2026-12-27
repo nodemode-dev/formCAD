@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Camadas, propriedades e listas do que há no documento. Clique em um título para abrir ou recolher.",
   mhq6ts1: "Botões para snap, grade e linhas retas, e as unidades do desenho.",
   mfvd4eb: "Um agente está mostrando isto.",
+  m263hqk: "endereços de links",
+  miaa1h4: "nomes de camadas",
+  mic42de: "rótulos de página",
+  mym4nqh: "campos de formulário",
+  m5ks9hr: "textos das marcações",
+  mdrfyjo: "marcadores",
+  mf1mlk9: "arquivo",
+  mvua2ya: "Topo da peça, canto mínimo",
 };
 export default T;

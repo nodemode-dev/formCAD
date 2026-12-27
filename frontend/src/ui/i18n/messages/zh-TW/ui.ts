@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "圖層、性質以及文件內容的清單。按一下標題可展開或摺疊。",
   mhq6ts1: "鎖點、格線和直線的開關，以及圖面的單位。",
   mfvd4eb: "這是代理為您顯示的內容。",
+  m263hqk: "連結位址",
+  miaa1h4: "圖層名稱",
+  mic42de: "頁面標籤",
+  mym4nqh: "表單欄位",
+  m5ks9hr: "標記文字",
+  mdrfyjo: "書籤",
+  mf1mlk9: "檔案",
+  mvua2ya: "零件頂面，最小角點",
 };
 export default T;

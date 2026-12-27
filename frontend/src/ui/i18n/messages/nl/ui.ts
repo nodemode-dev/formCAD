@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Lagen, eigenschappen en lijsten van wat er in het document staat. Klik op een kop om die te openen of in te klappen.",
   mhq6ts1: "Schakelaars voor snap, raster en rechte lijnen, en de eenheden van de tekening.",
   mfvd4eb: "Een agent laat je dit zien.",
+  m263hqk: "koppelingsadressen",
+  miaa1h4: "laagnamen",
+  mic42de: "paginalabels",
+  mym4nqh: "formuliervelden",
+  m5ks9hr: "markeringsteksten",
+  mdrfyjo: "bladwijzers",
+  mf1mlk9: "bestand",
+  mvua2ya: "Bovenkant onderdeel, minimumhoek",
 };
 export default T;

@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Warstwy, właściwości i listy tego, co jest w dokumencie. Kliknij nagłówek, aby go rozwinąć lub zwinąć.",
   mhq6ts1: "Przełączniki przyciągania, siatki i prostych linii oraz jednostki rysunku.",
   mfvd4eb: "Pokazuje ci to agent.",
+  m263hqk: "adresy łączy",
+  miaa1h4: "nazwy warstw",
+  mic42de: "etykiety stron",
+  mym4nqh: "pola formularzy",
+  m5ks9hr: "teksty adnotacji",
+  mdrfyjo: "zakładki",
+  mf1mlk9: "plik",
+  mvua2ya: "Góra części, narożnik minimalny",
 };
 export default T;

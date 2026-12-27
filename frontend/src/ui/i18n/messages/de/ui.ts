@@ -5546,5 +5546,13 @@ const T: Record<string, string> = {
   mttq97d: "Layer, Eigenschaften und Listen von allem im Dokument. Klicken Sie auf eine Überschrift, um sie auf- oder zuzuklappen.",
   mhq6ts1: "Schalter für Fang, Raster und gerade Linien sowie die Einheiten der Zeichnung.",
   mfvd4eb: "Ein Agent zeigt Ihnen das.",
+  m263hqk: "Linkadressen",
+  miaa1h4: "Layernamen",
+  mic42de: "Seitenbezeichnungen",
+  mym4nqh: "Formularfelder",
+  m5ks9hr: "Markierungstexte",
+  mdrfyjo: "Lesezeichen",
+  mf1mlk9: "Datei",
+  mvua2ya: "Teiloberseite, minimale Ecke",
 };
 export default T;
