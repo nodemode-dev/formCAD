@@ -11,6 +11,11 @@ Added
 - Settings, Snaps and Tracking, Typed coordinates: whether `160,100` after a first point is a point in the drawing or a size from the first point. One choice is for rectangles with the pointer on the drawing, the other for the command line and all other commands. Until you change them, both read as before.
 - `#160,100` is always a point and `@160,100` always a size. Scripts, routines and agents always read plain coordinates as a point.
 
+Fixed
+
+- A name removed from a PDF is also removed from its bookmarks when the marked box reaches the comma or full stop beside it. Before, it could stay readable there, most often on macOS and Windows.
+- Agents see every parameter of a command when FormCAD runs from source on Python 3.14.
+
 ## 0.91.0 · 2026-12-26
 
 An easier start, agents that see what they do, teamwork that holds, and files of other programs that are checked when they come in.

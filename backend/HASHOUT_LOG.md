@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## A removed name in the bookmarks, and Python 3.14 · v0.91.3 (app/review/redact.py, app/automation/params.py)
+
+**Bookmarks.** A redaction also clears its words from the bookmarks. Which letters it covers was asked by touch, and fonts are a little wider on macOS and Windows, so the comma after a name came along and "Secret," was not found in the bookmarks: the name stayed readable there. A letter counts now when its middle is in the box, and signs around a phrase are dropped before the search.
+
+**Parameter names of commands** are read from the byte code. Python 3.14 joins two loads in one instruction and has new names for others, and about 70 commands lost parameters in the agent list. `_plain` turns them back into the simple ones.
+
 ## Files, shapes and the agent list · v0.87.0 to v0.91.0
 
 **A shape never vouches for a new worker** (app/part/rebuild.py). Shape names start again at s1 in a new kernel, and the note "this body already shows s1" outlived the restart, so a part kept its old size and said ok. Notes are cleared with the worker and carry the content of the body. Files without the new mark are measured once while the file is read, so the first export is right too, and put right with a message.
