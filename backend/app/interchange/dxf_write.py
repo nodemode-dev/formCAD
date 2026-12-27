@@ -960,6 +960,8 @@ class Writer:
                 a[name] = _p3(v)
         if e.dim_type in ("linear", "aligned"):
             a["angle"] = math.degrees(e.rotation) if e.dim_type == "linear" else 0.0
+        if e.dim_type == "ordinate" and e.rotation:
+            a["horizontal_direction"] = -math.degrees(e.rotation)
         kind = "DIMENSION"
         if e.dim_type == "arc" and self.rank >= R2000 and e.p13 and e.p14 and e.p15:
             kind = "ARC_DIMENSION"

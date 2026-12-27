@@ -1,6 +1,6 @@
 import math
 
-from app.cmd import jig
+from app.cmd import jig, ucs
 from app.cmd.context import CommandError
 from app.cmd.draw_support import add_like, add_props, ensure_linetype, pick_entity, rect_corners, signed_area, with_jig
 from app.cmd.registry import command, executes
@@ -78,8 +78,9 @@ def make_cloud(verts, arclen, style, reverse) -> LwPolyline:
     return ent
 
 
-def rect_cloud(a, b, arclen, style, reverse):
-    return make_cloud(edge_vertices(_orient(rect_corners(a, b)), arclen), arclen, style, reverse)
+def rect_cloud(a, b, arclen, style, reverse, plane=ucs.WORLD):
+    corners = [plane.to_world(p)[:2] for p in rect_corners(plane.from_world(a), plane.from_world(b))]
+    return make_cloud(edge_vertices(_orient(corners), arclen), arclen, style, reverse)
 
 
 def poly_cloud(pts, arclen, style, reverse):
@@ -168,10 +169,11 @@ def _revcloud(ctx, mode):
             return
         start = r.value
         if ctype == 0:
-            c = yield ctx.point("Specify opposite corner", base=start, rect=True, jig=lambda p: _try(rect_cloud, start, p, arclen, style, False))
+            plane = ucs.current(ctx.doc)
+            c = yield ctx.point("Specify opposite corner", base=start, rect=True, jig=lambda p: _try(rect_cloud, start, p, arclen, style, False, plane))
             if c.kind != "point":
                 return
-            ctx.add(rect_cloud(start, c.value, arclen, style, False))
+            ctx.add(rect_cloud(start, c.value, arclen, style, False, plane))
         else:
             pts = [start]
             while True:

@@ -24,6 +24,6 @@ def value_of(dim) -> float:
         s = sectors.arc_points(dim)
         return s["r"] * s["sweep"]
     if t == "ordinate":
-        f, o = V.xy(dim.p13), V.xy(dim.def_point)
-        return f[0] - o[0] if dim.marks.get("ordinate", "x") == "x" else f[1] - o[1]
+        c, s = math.cos(dim.rotation), math.sin(dim.rotation)
+        return V.dot(V.sub(V.xy(dim.p13), V.xy(dim.def_point)), (c, s) if dim.marks.get("ordinate", "x") == "x" else (-s, c))
     return 0.0

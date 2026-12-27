@@ -719,9 +719,9 @@ def gen_ordinate(g):
     F, E, O = xy(d.p13), xy(d.p14), xy(d.def_point)
     kind = g.marks.get("ordinate", "x")
     out = g.out
-    ax = 1 if kind == "x" else 0
-    along = (0.0, 1.0) if ax == 1 else (1.0, 0.0)
-    across = (1.0, 0.0) if ax == 1 else (0.0, 1.0)
+    turn = math.cos(d.rotation), math.sin(d.rotation)
+    side = (-turn[1], turn[0])
+    along, across = (side, turn) if kind == "x" else (turn, side)
     dv = dot(sub(E, F), along)
     sgn = 1.0 if dv >= 0 else -1.0
     start = add(F, mul(along, sgn * g.exo))
