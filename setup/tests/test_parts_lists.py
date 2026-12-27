@@ -63,7 +63,7 @@ def test_the_lists_name_the_libraries_that_decide_the_terms(lists):
 
     assert licence("formcad-bim", "GMP") == "LGPL-3.0-or-later OR GPL-2.0-or-later"
     assert licence("formcad-bim", "GEOS") == "LGPL-2.1-or-later"
-    assert licence("formcad-bim", "GNU Readline") == "GPL-3.0-or-later"
+    assert not [name for name, made in lists.items() for c in made["components"] if c["name"].startswith("GNU Readline")]
     assert licence("formcad-kernel", "FreeImage") == "LicenseRef-FreeImage-Public-License-1.0"
     assert licence("formcad-kernel", "LibRaw") == "LGPL-2.1-only OR CDDL-1.0"
     assert licence("formcad-kernel", "Python") == "PSF-2.0"
