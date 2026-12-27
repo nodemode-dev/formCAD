@@ -114,7 +114,9 @@ export function summaryPart(): Part {
   const changeCurrency = async (v: string): Promise<void> => {
     const old = String(bim.review?.takeoff?.currency ?? 'USD'), now = v.trim().toUpperCase();
     if (now === old) return;
-    const priced = items().some((i) => Number(i.line_total) > 0);
+    // Somebody else may have typed a price that has not arrived here yet, and it must not change its currency without its amount.
+    const job = await req<Json>('GET', docUrl(bim.docId, 'review')).then((r) => (r.takeoff as Json).items as Json[]).catch(() => items());
+    const priced = job.some((i) => Number(i.line_total) > 0);
     const known = Number((bim.review?.takeoff?.exchange as Json | undefined)?.[now]);
     const told = priced && /^[A-Z]{3}$/.test(now) ? await askMoney({ title: t('Exchange rate'), to: now, from: [old], had: known > 0 ? { [old]: 1 / known } : {}, ok: 'Change the prices', fixed: true }) : null;
     if (priced && !told && /^[A-Z]{3}$/.test(now)) { cur.set(old); return; }

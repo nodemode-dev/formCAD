@@ -69,7 +69,7 @@ def test_edges_clicked_with_the_fillet_form_open_are_taken_shown_and_taken_out_a
     page.locator(FORM + " .pp-props input").first.fill("2")
     page.locator(FORM + " .pp-ok").click()
     volume_is(api, part, BOX - (4 - 3.141592653589793) * 40)
-    assert page.evaluate("() => window.formcadView3d.vp.level") == level
+    until(lambda: page.evaluate("() => window.formcadView3d.vp.level") == level, 5, what="the pick filter as it was, once the answer is in the window")
     assert page.evaluate("() => window.formcadView3d.vp.onHit") is None
 
 
