@@ -29,24 +29,24 @@ def test_a_model_opens_with_its_plain_bodies_and_reads_the_rest_in_steps(docs, s
     monkeypatch.setattr(opening, "STEP", 0.1)
     f = Ifc()
     walls = [f.wall("W%d" % i, [f.push(f.rectangle(5000, 200, 2500), 3000)], f.at((0, 1000 * i, 0))) for i in range(3)]
-    rings(f, 95)
+    rings(f, 500)
     doc = docs()
     made = doc.post("/bim/models", {"path": f.write(tmp_path / "m.ifc"), "steps": True})["result"]
-    assert made["reading"] == {"done": 3, "total": 98} and made["geometry"]["elements"] == 3
+    assert made["reading"] == {"done": 3, "total": 503} and made["geometry"]["elements"] == 3
     url = "/bim/models/%s" % made["model"]["id"]
     first = doc.get(url + "/elements", steps=True)
     assert sorted(e["id"] for e in first["elements"]) == sorted(walls) and first["reading"]["done"] == 3
-    assert doc.get("/bim")["models"][0]["reading"] == {"done": 3, "total": 98}
+    assert doc.get("/bim")["models"][0]["reading"] == {"done": 3, "total": 503}
     seen, state = [3], first["reading"]
     while state:
         state = doc.post(url + "/read")["reading"]
-        seen.append(state["done"] if state else 98)
-        assert len(seen) < 60
+        seen.append(state["done"] if state else 503)
+        assert len(seen) < 400
     assert seen == sorted(set(seen)) and len(seen) > 2
     last = doc.get(url + "/elements", steps=True)
-    assert last["reading"] is None and len(last["elements"]) == 98 and last["key"] != first["key"]
+    assert last["reading"] is None and len(last["elements"]) == 503 and last["key"] != first["key"]
     assert [e["id"] for e in last["elements"][:3]] == [e["id"] for e in first["elements"]]
-    assert np.asarray(last["bbox"][1]) - np.asarray(last["bbox"][0]) == pytest.approx([94700, 5150, 3350], abs=10.0)
+    assert np.asarray(last["bbox"][1]) - np.asarray(last["bbox"][0]) == pytest.approx([499700, 5150, 3350], abs=10.0)
 
 
 def test_a_check_that_needs_the_whole_model_does_not_wait_for_the_steps(docs, steps, tmp_path):
