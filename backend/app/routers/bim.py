@@ -16,6 +16,7 @@ from app.bim.federation import FederationError
 from app.bim.store import BimStoreError
 from app.core import config, guard, reach
 from app.core.outputs import OutputRefused, checked
+from app.doc import container
 from app.doc.document import CommandFailed
 from app.doc.fastcopy import no_collect
 from app.doc.service import DocumentFault, service
@@ -574,6 +575,8 @@ def save_model(doc_id: str, mid: str, body: PathBody) -> dict:
         if not target.lower().endswith((".ifc", ".ifczip")):
             raise BimStoreError("FormCAD saves .ifc and .ifczip files; give a new path for this .ifcxml model.")
         cur = federation.live(doc.id, rec)
+        if not opening.can_step():
+            container.keep_backup(os.path.realpath(target))
         out = bim.call("save", {"model": cur["handle"], "path": target})
         saved = len(rec["journal"])
         rec["journal"] = []
