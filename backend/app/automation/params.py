@@ -3,6 +3,7 @@
 import dis
 import re
 import types
+from typing import NamedTuple
 
 from app.automation import paramtexts
 
@@ -242,6 +243,27 @@ def _words(value, out: set) -> None:
             out.add(first)
 
 
+class Op(NamedTuple):
+    opname: str
+    argval: object
+
+
+SILENT = {"NOP", "CACHE", "RESUME", "PRECALL", "PUSH_NULL", "EXTENDED_ARG", "NOT_TAKEN"}
+PAIR = re.compile(r"(LOAD|STORE)_FAST(?:_BORROW)?_(LOAD|STORE)_FAST(?:_BORROW)?$")
+
+
+def _plain(code) -> list:
+    """The instructions of a function without those that only make it faster, which differ from one Python to the next."""
+    out = []
+    for op in dis.get_instructions(code):
+        two = PAIR.match(op.opname)
+        if two and isinstance(op.argval, tuple):
+            out += [Op("%s_FAST" % kind, held) for kind, held in zip(two.groups(), op.argval)]
+        elif op.opname not in SILENT:
+            out.append(Op({"LOAD_FAST_BORROW": "LOAD_FAST", "LOAD_SMALL_INT": "LOAD_CONST"}.get(op.opname, op.opname), op.argval))
+    return out
+
+
 def _loads(op, held: set) -> bool:
     if not op.opname.startswith(("LOAD_FAST", "LOAD_DEREF", "LOAD_CLOSURE")):
         return False
@@ -298,7 +320,7 @@ def _family(ins, i: int) -> str:
 
 
 def _read(code, held: set, env: dict, cells: dict, found: set, depth: int, seen: set) -> None:
-    ins = [op for op in dis.get_instructions(code) if op.opname not in ("NOP", "CACHE", "RESUME", "PRECALL", "PUSH_NULL", "EXTENDED_ARG")]
+    ins = _plain(code)
     held = set(held)
     tables: set = set()
     by_name = False
