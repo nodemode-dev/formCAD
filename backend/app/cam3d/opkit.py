@@ -46,14 +46,29 @@ def off_flats(zs, faces, stl: float) -> list:
     return out
 
 
-def with_flats(zs, faces, leave: float, top: float, bottom: float, stl: float) -> list:
-    """The levels and, for every flat face on the way down, one that leaves just the stock to leave on it."""
-    zs = off_flats(zs, faces, stl)
+def above_leave(zs, faces, stl: float, leave: float, top: float) -> list:
+    """A level between the stock to leave on a wall and the one on a floor would cut a flat face deeper than asked: it rises to that floor stock."""
+    out = []
+    for z in zs:
+        over = [f for f in faces if f + stl - LIFT < z < f + leave - 1e-9]
+        lifted = max(over) + leave + LIFT if over else z
+        out.append(lifted if lifted < top - LIFT else z)
+    return out
+
+
+def with_flats(zs, faces, leave: float, top: float, bottom: float, stl: float, step: float = 0.0) -> list:
+    """The levels and, for every flat face on the way down, one that leaves just the stock to leave on it. No level is deeper than the step."""
+    zs = above_leave(off_flats(zs, faces, stl), faces, stl, leave, top)
     for f in faces:
         z = f + leave + LIFT
         if bottom - 1e-9 <= z < top - LIFT and not any(-LIFT < have - z < 0.02 for have in zs):
             zs.append(z)
-    return sorted(zs, reverse=True)
+    zs = sorted(set(zs), reverse=True)
+    if step > 0:
+        for hi, lo in zip(zs, zs[1:]):
+            if hi - lo > step + 2 * LIFT:
+                zs += [z for z in above_leave([hi - step], faces, stl, leave, top) if lo < z < hi]
+    return sorted(set(zs), reverse=True)
 
 
 def cutter_of(ctx) -> Cutter:
