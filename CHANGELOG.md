@@ -16,6 +16,10 @@ Fixed
 - A name removed from a PDF is also removed from its bookmarks when the marked box reaches the comma or full stop beside it. Before, it could stay readable there, most often on macOS and Windows.
 - Agents see every parameter of a command when FormCAD runs from source on Python 3.14.
 
+Changed
+
+- FormCAD installs and offers the newer workers: 3D kernel 8.0.1-3, mesher 6.2.2608-2 and BIM worker 0.9.0-2. With this BIM worker IFC2X3 models can be made editable, and exported IFC files keep the ids of elements from other programs.
+
 ## 0.91.0 · 2026-12-26
 
 An easier start, agents that see what they do, teamwork that holds, and files of other programs that are checked when they come in.
