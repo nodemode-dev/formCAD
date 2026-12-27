@@ -33,7 +33,7 @@ class Guided {
     '<section class="cv-guided" role="complementary" hidden>' +
     `<header class="cv-guide-head"><span class="cv-guided-mark" aria-hidden="true">${icon('bulbOn', 14)}</span><span class="cv-guide-name"></span><span class="cv-guide-count"></span><button class="cv-icon-btn cv-guided-fold" type="button" aria-expanded="true">${icon('chevronDown', 14)}</button><button class="cv-icon-btn cv-guided-off" type="button">${icon('close', 14)}</button></header>` +
     `<div class="cv-guided-body"><label class="cv-guided-search">${icon('search', 14)}<input class="cv-input" type="search" spellcheck="false" autocomplete="off"></label>` +
-    '<div class="cv-guided-now" aria-live="polite"><h2 class="cv-guide-title"></h2><p class="cv-guide-text"></p><p class="cv-guided-hint"></p><div class="cv-guided-list" role="list"></div></div>' +
+    '<div class="cv-guided-now" aria-live="polite"><h2 class="cv-guided-title"></h2><p class="cv-guided-text"></p><p class="cv-guided-hint"></p><div class="cv-guided-list" role="list"></div></div>' +
     '<dl class="cv-guided-facts"><dt></dt><dd class="cv-guided-type"></dd><dt></dt><dd class="cv-guided-place"></dd><dt></dt><dd class="cv-guided-keys"></dd></dl>' +
     '<footer class="cv-guide-foot"><button class="cv-btn cv-btn-ghost cv-guided-left" type="button"></button><button class="cv-btn cv-guided-right" type="button"></button></footer></div></section>');
   private readonly ring = el<HTMLElement>('<div class="cv-guided-ring" aria-hidden="true" hidden></div>');
@@ -293,8 +293,8 @@ class Guided {
     const wants = live ? promptText(this.state?.prompt ?? '') : '';
     const text = note ? note.text : region ? t(region.text) : words ? (rows.length ? '' : t('Nothing found. Try another word.'))
       : live ? wants : c ? this.about(id, c) : t('Point at a tool to see what it does, or start with one of these.');
-    setText(q(this.root, '.cv-guide-title'), title);
-    setText(q(this.root, '.cv-guide-text'), text);
+    setText(q(this.root, '.cv-guided-title'), title);
+    setText(q(this.root, '.cv-guided-text'), text);
     setText(q(this.root, '.cv-guided-hint'), note ? t('An agent shows you this.') : live && this.mode === 'new' ? `${t(nextStep(this.state?.kind))} ${t('Esc stops the command.')}` : '');
     patchList(q(this.root, '.cv-guided-list'), rows, {
       key: (r) => r.id,

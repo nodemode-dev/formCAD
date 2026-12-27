@@ -35,7 +35,7 @@ def test_guided_explains_finds_and_shows_the_window(page, api):
     line = page.locator(".cv-ts:not([hidden]) [data-tool='x:line']")
     line.hover()
     until(lambda: "LINE" in text(page, ".cv-guided-type") and text(page, ".cv-guided-place"), 8, what="what the line tool is")
-    assert text(page, ".cv-guide-text") and card.bounding_box() == size
+    assert text(page, ".cv-guided-text") and card.bounding_box() == size
     shot(page, "guided-tool")
 
     line.click()
@@ -50,12 +50,12 @@ def test_guided_explains_finds_and_shows_the_window(page, api):
     box.press("Enter")
     ring = page.locator(".cv-guided-ring")
     ring.wait_for(state="visible", timeout=3000)
-    assert text(page, ".cv-guide-title") == "Fillet" and card.bounding_box() == size
+    assert text(page, ".cv-guided-title") == "Fillet" and card.bounding_box() == size
 
     page.locator(".cv-guided-left").click()
     seen = []
     while text(page, ".cv-guided-right") in ("Next", "Done"):
-        name = text(page, ".cv-guide-title")
+        name = text(page, ".cv-guided-title")
         seen.append(name)
         shot(page, "guided-round-%d" % len(seen))
         assert ring.is_visible() and card.bounding_box() == size, name
@@ -78,7 +78,7 @@ def test_the_card_for_people_who_know_cad_is_smaller_and_names_what_to_type(page
     until(lambda: any("LINE" in r for r in page.locator(".cv-guided-row").all_inner_texts()), 8, what="the names to type")
     shot(page, "guided-expert")
     page.locator(".cv-ts:not([hidden]) [data-tool='x:line']").click()
-    until(lambda: text(page, ".cv-guide-title") == "Line", 8, what="the running command")
+    until(lambda: text(page, ".cv-guided-title") == "Line", 8, what="the running command")
     assert text(page, ".cv-guided-hint") == ""
 
 

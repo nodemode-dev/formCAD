@@ -10,7 +10,7 @@
 .cv-guided-search .icon { position: absolute; top: 50%; inset-inline-start: var(--space-2); transform: translateY(-50%); pointer-events: none; }
 .cv-guided-search .cv-input { width: 100%; padding-inline-start: 28px; }
 .cv-guided-now { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.cv-guided-now .cv-guide-title:empty, .cv-guided-now p:empty { display: none; }
+.cv-guided-title:empty, .cv-guided-now p:empty { display: none; }
 .cv-guided-hint { margin: var(--space-2) 0 0; line-height: 1.45; }
 .cv-guided-list { margin-top: var(--space-1); }
 .cv-guided-row { display: grid; grid-template-columns: 20px minmax(0, auto) minmax(0, 1fr); align-items: center; gap: var(--space-2); width: 100%; height: 28px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font: inherit; text-align: start; cursor: pointer; }
