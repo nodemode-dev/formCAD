@@ -3,6 +3,7 @@ import csv
 import json
 import math
 import os
+import re
 from datetime import datetime
 
 from app.core import reach
@@ -146,13 +147,22 @@ def find_page(R: dict, sid: str, label: str) -> dict:
     raise KeyError("No sheet %s in %s." % (label, s["name"]))
 
 
+def ratio(given) -> float:
+    """The scale number of 100, "100", "1:100" or "1/100"."""
+    m = re.fullmatch(r"\s*(?:([\d.]+)\s*[:/]\s*)?([\d.]+)\s*", str(given))
+    try:
+        s = float(m[2]) / float(m[1] or 1)
+    except (TypeError, ValueError, ZeroDivisionError):
+        s = 0.0
+    if not 0.001 <= s <= 1e6:
+        raise ReviewError("A scale is a number such as 100, or 1:100.")
+    return s
+
+
 def calibrate(R: dict, sid: str, n: int, raw: dict) -> dict:
     pg = page_of(R, sid, n)
     if raw.get("scale") is not None:
-        s = float(raw["scale"])
-        if not 0.001 <= s <= 1e6:
-            raise ReviewError("A scale is a number such as 100 for 1:100.")
-        pg["scale"] = s
+        s = pg["scale"] = ratio(raw["scale"])
         pg["calibrated"] = "typed (1:%g)" % s
     else:
         a, b = _pts(raw.get("points"), 2)[:2]

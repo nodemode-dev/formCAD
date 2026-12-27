@@ -58,7 +58,18 @@ def midpoint(pts: np.ndarray, seg: np.ndarray) -> np.ndarray:
     return pts[i] + (pts[i + 1] - pts[i]) * t
 
 
-def edges_of(b: dict, names: dict) -> list:
+def _off(pts: np.ndarray, point) -> float:
+    """How far a point lies from a run of points, anywhere along it."""
+    p = np.asarray(point, dtype=np.float64)[:3]
+    a, d = pts[:-1], np.diff(pts, axis=0)
+    if not len(d):
+        return float(np.linalg.norm(pts[0] - p))
+    ll = np.einsum("ij,ij->i", d, d)
+    t = np.clip(np.einsum("ij,ij->i", p - a, d) / np.where(ll > 0, ll, 1.0), 0.0, 1.0)
+    return float(np.linalg.norm(a + d * t[:, None] - p, axis=1).min())
+
+
+def edges_of(b: dict, names: dict, near=None) -> list:
     epos = b["epos"]
     out = []
     for ei, (_i, first, count, kind) in enumerate(b["edges"]):
@@ -70,6 +81,8 @@ def edges_of(b: dict, names: dict) -> list:
         row = {"index": ei, "pid": pid or None, "curve": meshes.curve_kind(int(kind)), "length": float(seg.sum()), "start": _r(pts[0]), "end": _r(pts[-1]), "mid": _r(midpoint(pts, seg)), "closed": bool(count > 2 and np.linalg.norm(pts[0] - pts[-1]) < 1e-9)}
         if pid and pid in names:
             row["key"] = names[pid]
+        if near is not None:
+            row["distance"] = _off(pts, near)
         out.append(row)
     return out
 
@@ -107,8 +120,8 @@ def topology(doc, handle: int,what: str = "both", near=None, surface: str = "", 
         out["face_count"] = len(rows)
         out["faces"] = rows[:limit]
     if what in ("edges", "both"):
-        rows = [r for r in edges_of(b, names) if not curve or r["curve"] == curve]
-        rows = _near(rows, near, "mid") if near is not None else rows
+        rows = [r for r in edges_of(b, names, near) if not curve or r["curve"] == curve]
+        rows = sorted(rows, key=lambda r: r["distance"]) if near is not None else rows
         out["edge_count"] = len(rows)
         out["edges"] = rows[:limit]
     if b["kind"] == "subdbody":

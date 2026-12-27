@@ -130,7 +130,7 @@ def calibrate_region(R: dict, sid: str, n: int, box: list, raw: dict) -> dict:
     if x1 - x0 < 5 or y1 - y0 < 5:
         raise S.ReviewError("A scale region is at least 5 mm across.")
     if raw.get("scale") is not None:
-        s = float(raw["scale"])
+        s = S.ratio(raw["scale"])
     else:
         a, c = S._pts(raw.get("points"), 2)[:2]
         d = math.dist(a, c)

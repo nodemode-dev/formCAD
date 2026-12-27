@@ -120,7 +120,7 @@ def find(query: str = "", name: str = "", limit: int = 12, document: str = "", o
 
     registry.load_modules()
     unit = _unit(document)
-    tools = [t for t in mcp.tool_list("all") if not t["name"].startswith("cmd_") and (offered is None or offered(t))]
+    tools = [t for t in mcp.named_tools().values() if offered is None or offered(t)]
     if name:
         word = name.strip()
         hit = next((t for t in tools if t["name"] == word), None)

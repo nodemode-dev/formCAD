@@ -415,17 +415,37 @@ def reset_tools() -> None:
         _tools_cache = None
 
 
+_named: dict | None = None
+
+
+def named_tools() -> dict:
+    """The tools that are not commands, by name. Describing every command takes seconds, so that waits until somebody asks for the whole list."""
+    global _named
+    if _named is None:
+        _named = {n: {"name": n, "title": a["title"], "description": d, "inputSchema": s, "annotations": a} for n, d, s, a, _ in sorted(fixed_tools(), key=lambda t: t[0])}
+    return _named
+
+
+def find_tool(name: str) -> dict | None:
+    from app.cmd import registry
+
+    if not name.startswith("cmd_"):
+        return named_tools().get(name)
+    registry.load_modules()
+    tool = forms.command_tool(registry.COMMANDS.get(forms.command_of(name) or ""))
+    return tool if tool and tool["name"] == name else None
+
+
 def tool_list(mode: str = "core") -> list:
     """core: the short first list; more: with every studio's tools and the common drafting commands; all: one tool for each command."""
     global _tools_cache
+    if mode == "core":
+        by_name = named_tools()
+        return [by_name[n] for n in SHORT]
     with _lock:
         if _tools_cache is None:
-            fixed = [{"name": n, "title": a["title"], "description": d, "inputSchema": s, "annotations": a} for n, d, s, a, _ in fixed_tools()]
-            _tools_cache = sorted(fixed, key=lambda t: t["name"]) + forms.command_tools()
+            _tools_cache = list(named_tools().values()) + forms.command_tools()
         tools = _tools_cache
-    if mode == "core":
-        by_name = {t["name"]: t for t in tools}
-        return [by_name[n] for n in SHORT]
     if mode == "more":
         return [t for t in tools if not t["name"].startswith("cmd_") or t["name"][4:] in forms.CURATED]
     return tools
@@ -458,7 +478,7 @@ class Server:
         refused = agents.path_refusal(tool, args, self.profile)
         if refused or self.tab:
             return refused, None
-        if (tool.get("annotations") or {}).get("readOnlyHint"):
+        if (tool.get("annotations") or {}).get("readOnlyHint") or str(args.get("what") or "") in agents.LOOKS.get(tool["name"], ()):
             return None, ()
         crowded = agents.too_many_paths(args)
         if crowded and not agents.HEADLESS["on"]:
@@ -514,16 +534,16 @@ class Server:
             args = {}
         if not isinstance(args, dict):
             raise RpcError(INVALID_PARAMS, "Tool arguments must be an object.")
-        tool = next((t for t in tool_list("all") if t["name"] == name), None)
+        tool = find_tool(name)
         if tool is None and forms.command_of(name):
             name = forms.tool_name(forms.command_of(name))
-            tool = next((t for t in tool_list("all") if t["name"] == name), None)
+            tool = find_tool(name)
         if tool is None:
             raise RpcError(INVALID_PARAMS, "Unknown tool: %s. formcad_search finds commands and tools by word; formcad_execute runs any of them." % name)
         if name.startswith("cmd_") and self.profile == "standard" and not agents.offered(tool, self.profile):
             args = {"command": forms.command_of(name), "args": {k: v for k, v in args.items() if k != "document"}, **({"document": args["document"]} if "document" in args else {})}
             name = "formcad_execute"
-            tool = next(t for t in tool_list("all") if t["name"] == name)
+            tool = find_tool(name)
         if not agents.offered(tool, self.profile):
             raise RpcError(INVALID_PARAMS, "No tool named %s in the %s MCP profile. formcad_execute runs commands by id in the standard profile; the person chooses the profile in Settings, Agents." % (name, self.profile))
         bad = forms.validate(args, tool["inputSchema"])
@@ -632,6 +652,8 @@ class Server:
             calls.check()
             if name == "formcad_steps":
                 return steps.run(self, args)
+            if name == "formcad_script":
+                return self.run_routine(name, args)
             handler = self.handlers.get(name)
             if handler is not None:
                 return handler(args)
@@ -650,6 +672,23 @@ class Server:
             if calls.stopped():
                 return _result({"ok": False, "cancelled": True, "error": calls.CANCELLED}, True)
             return _result({"ok": False, "error": "%s: %s" % (type(err).__name__, err)}, True)
+
+    def run_routine(self, name: str, args: dict) -> dict:
+        """A script: when the call is cancelled, what it drew goes again and nothing of it runs on."""
+        from app.doc import undo
+
+        doc = _doc(args)
+        first = len(doc.undo.steps)
+        try:
+            out = self.handlers[name](args)
+        except calls.Cancelled:
+            out = None
+        if out is not None and not calls.stopped():
+            return out
+        full = len(doc.undo.steps) >= undo.MAX_STEPS
+        steps.stop_script(doc)
+        steps._back(doc, first)
+        raise calls.Cancelled(calls.CANCELLED if not full else "The call was cancelled. It had run more commands than undo keeps, so the first of them stay in the drawing.")
 
     def read_resource(self, params: dict) -> dict:
         uri = (params or {}).get("uri")

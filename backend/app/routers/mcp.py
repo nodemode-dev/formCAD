@@ -21,7 +21,7 @@ def _mismatch(message: str) -> JSONResponse:
 
 
 def _process(text: str, version: str, mode: str = "core", profile: str = "standard", who: agents.Caller | None = None, tab: bool = False) -> str | None:
-    return protocol.Server(mode, profile, who.name if who else "", tab, who).handle_text(text, version)
+    return protocol.Server(mode, profile, who.name if who else "", tab, who).handle_text(text, version or "2025-03-26")
 
 
 def _said_name(text: str) -> tuple:

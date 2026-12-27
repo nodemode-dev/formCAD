@@ -62,7 +62,7 @@ export function engineAway(on: boolean): void { away = on; }
 export async function renewKey(): Promise<Renewal> {
   if (WEB) return webEngineGone() ? 'none' : 'same';
   const ctl = new AbortController();
-  const timer = window.setTimeout(() => ctl.abort(), 2500);
+  let timer = window.setTimeout(() => ctl.abort(), 2500);
   try {
     const res = await plain('/api/window/key', { headers: { ...tokenHeaders(), ...(key ? { [HEADER]: key } : {}) }, signal: ctl.signal });
     if (res.ok) {
@@ -71,6 +71,9 @@ export async function renewKey(): Promise<Renewal> {
       if (said.held === true) return 'same';
     } else {
       if (res.status !== 401) return 'none';
+      // Another engine is there. It gives its page once, so a slow answer is waited for and not thrown away.
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => ctl.abort(), 60000);
       const page = new DOMParser().parseFromString(await (await plain('/', { cache: 'no-store', signal: ctl.signal })).text(), 'text/html');
       const served = page.querySelector<HTMLMetaElement>('meta[name="formcad-token"]')?.content;
       if (!served) return 'none';
