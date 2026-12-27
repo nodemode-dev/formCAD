@@ -2,6 +2,19 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.96.1 · 2026-12-27
+
+The new BIM worker is here: install it from the message in the window, and large IFC models open quickly to the last element.
+
+Changed
+
+- FormCAD installs and offers BIM worker 0.9.0-4.
+
+Fixed
+
+- Remove for good takes away words that are drawn as a fill pattern, and tells when such a pattern elsewhere in the file still has them. A surname that stands alone elsewhere is told too.
+- While a large IFC file opens, the plan beside the 3D view no longer shows the project from before.
+
 ## 0.96.0 · 2026-12-27
 
 Large IFC models open quickly to the last element, and repairs of drawing, steel, machining and the window. Look at these first: programs of machining setups from the side or from below, and column splices with braces or beams at the same floor.

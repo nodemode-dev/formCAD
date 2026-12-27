@@ -184,5 +184,5 @@ Settled: FreeImage, LibRaw and JasPer stay in the kernel archive, FreeImage unde
 
 Still to be done:
 
-- Kernel 8.0.1-4, mesher 6.2.2608-3 and BIM worker 0.9.0-3 are on record since 0.92.0, built from the code of 0.91.3. The Linux archives before 8.0.1-3, 6.2.2608-2 and 0.9.0-2 hold GNU Readline (GPL-3.0); the ones since then do not.
+- Kernel 8.0.1-4 and mesher 6.2.2608-3 are on record since 0.92.0, built from the code of 0.91.3, and BIM worker 0.9.0-4 since 0.96.1, built from the code of 0.96.0. The Linux archives before 8.0.1-3, 6.2.2608-2 and 0.9.0-2 hold GNU Readline (GPL-3.0); the ones since then do not.
 - The BIM worker is built and self-checked on all four systems by the workflow; installed from its release and used in the app it has been on Linux only.

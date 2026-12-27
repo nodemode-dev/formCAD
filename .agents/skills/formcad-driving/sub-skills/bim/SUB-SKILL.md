@@ -9,7 +9,7 @@ A BIM project is a document made from the template `bim`. It holds the list of f
 
 ## Before anything
 
-1. IFC work needs the BIM worker; authoring, sheets, data, review, steel, services and site do not. `formcad_status` gives `bim.state`. When it says `not installed`, tell the person to use Install BIM worker in the BIM models panel (about 100 MB, macOS, Windows and Linux); in a checkout it is `./formCAD install-bim`. Never try to install it yourself. BCF and Revit projects work without it. Release 0.9.0-3 opens large models in parts and refuses to save over a file with lines it could not read: pass that on and save under a new name. An older one cannot see such lines; FormCAD then keeps the original as `.bak`, and the person should install the newer worker.
+1. IFC work needs the BIM worker; authoring, sheets, data, review, steel, services and site do not. `formcad_status` gives `bim.state`. When it says `not installed`, tell the person to use Install BIM worker in the BIM models panel (about 100 MB, macOS, Windows and Linux); in a checkout it is `./formCAD install-bim`. Never try to install it yourself. BCF and Revit projects work without it. Release 0.9.0-4 opens large models quickly and in parts, and refuses to save over a file with lines it could not read: pass that on and save under a new name. An older one cannot see such lines; FormCAD then keeps the original as `.bak`, and the person should install the newer worker.
 2. `formcad_new_document` with `template: "bim"`, or open an `.ifc` file or a Revit project with `formcad_open_document` (it makes a BIM project; for Revit see `sub-skills/interchange-and-electronics/SUB-SKILL.md`).
 3. Every path (IFC, IDS, BCF) must lie in a granted folder.
 
