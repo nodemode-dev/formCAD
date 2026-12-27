@@ -284,7 +284,7 @@ def _mark_in(R: dict, sid: str, row: dict, own: dict | None) -> dict:
 
 
 def _join_marks(R: dict, P: dict, pushed: dict) -> dict:
-    """Markups: whoever changed one since the last time counts; when both did, the later version counts and the replies of both stay."""
+    """Markups: whoever changed one since the last time counts; when both did, the later version counts, the replies of both stay, and other words of the earlier one stay as a reply."""
     seen = (R.get("request_share") or {}).get("marks") or {}
     files = {s["file"].casefold() for s in P["sets"]}
     told = {"in": 0, "out": 0}
@@ -326,6 +326,10 @@ def _join_marks(R: dict, P: dict, pushed: dict) -> dict:
             first, second = (out, row) if _when(out["mark"].get("changed") or out["mark"].get("when")) > _when(row["mark"].get("changed") or row["mark"].get("when")) else (row, out)
             row = copy.deepcopy(first)
             said = {r.get("nm") or _print(r): r for v in (second, first) for r in v["mark"].get("replies") or []}
+            other = str(second["mark"].get("text") or "")
+            if other and other != str(first["mark"].get("text") or ""):
+                tag = "fc-%s" % hashlib.sha1((nm + other).encode()).hexdigest()[:32]
+                said[tag] = {"nm": tag, "author": "FormCAD", "when": second["mark"].get("changed") or second["mark"].get("when") or "", "text": "Two people changed this markup at the same time. The other words were: %s" % other}
             row["mark"]["replies"] = sorted(said.values(), key=lambda r: _when(r.get("when")))
             if _print(row) != b:
                 P["marks"][nm] = row
