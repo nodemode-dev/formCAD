@@ -276,7 +276,7 @@ def messages_of(g) -> list:
     out = []
     for nid, n in g.nodes.items():
         for m in n.messages:
-            if m["level"] in ("warning", "error"):
+            if m["level"] in ("warning", "error") or m.get("code") == "CLAMPED":
                 out.append({"node": nid, "level": m["level"], "code": m.get("code", ""), "text": m.get("text", ""), "port": m.get("port", "")})
     return out
 

@@ -54,9 +54,32 @@ def by_id(d, space: str, vp_id: int):
     return None
 
 
+def drawn_box(doc, box):
+    """The extents with every text as wide as it is drawn; an entity alone only estimates its width."""
+    from app.display import shapes
+    from app.display.resolve import Context
+    from app.display.state import session_values
+
+    if not box:
+        return box
+    d, ctx = doc.drawing, None
+    for e in d.entities("model"):
+        if e.kind not in ("text", "mtext") or not e.visible or not d.layer_visible(e.layer):
+            continue
+        ctx = ctx or Context(doc, session_values())
+        try:
+            made = shapes.build(e, ctx)
+        except Exception:
+            continue
+        b = made[3] if made else None
+        if b:
+            box = (min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3]))
+    return box
+
+
 def model_view_for(doc, width: float, height: float):
     d = doc.drawing
-    box = d.extents("model")
+    box = drawn_box(doc, d.extents("model"))
     if not box:
         lim = d.header.get("LIMMAX")
         mn = d.header.get("LIMMIN") or [0.0, 0.0]

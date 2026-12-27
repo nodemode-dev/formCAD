@@ -44,6 +44,7 @@ class Change:
             self.recut |= self.changed
         self.reshaped = self.label.startswith(RESHAPES) or bool(self.recut)
         self.new_pieces = None
+        self.frames = set()
 
     def was(self, h):
         return self.old.get(h) or self.d.get(h)
@@ -191,7 +192,7 @@ class Corners:
         out = []
         for h in list(dict.fromkeys(list(ch.d.spaces.get(space, [])) + sorted(ch.old))):
             was = ch.was(h)
-            if h in ch.made or was is None or was.owner != space or not adapt.constrainable(was):
+            if h in ch.made or h in ch.frames or was is None or was.owner != space or not adapt.constrainable(was):
                 continue
             for p in intent.pieces(was):
                 if p.a is not None and (intent.close(p.a, at, tol) or intent.close(p.b, at, tol)):
@@ -258,6 +259,7 @@ def keep_rings(ch) -> None:
         frame = copy.deepcopy(was)
         frame.handle = None
         frame = d.add_entity(frame, was.owner)
+        ch.frames.add(frame)
         sk = copy.deepcopy(S.get_sketch(d, name))
         sk["entities"].append(frame)
         sk["construction"].append(frame)
