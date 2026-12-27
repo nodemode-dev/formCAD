@@ -1,6 +1,6 @@
 ---
 name: formcad-driving
-description: "Operates FormCAD through its MCP server and headless CLI. Use when asked to draw, model, dimension, mate, export or check a design in FormCAD, push or pull faces, publish a sheet set, check drawings against an office standard, author a building or site, simulate or manufacture a part, open or convert files (DWG, STEP, JT, SolidWorks, SketchUp, Revit, Grasshopper), work in a drawing several people share, register the formcad MCP server, grant folders to an agent, or run a .graph or .fcad headless. Covers the granted-folder trust model, the command catalogue and recipes with verified tool names. Not for changing FormCAD source code, installing or freezing it (formcad-harness)."
+description: "Operates FormCAD through its MCP server and headless CLI. Use when asked to draw, model, dimension, mate, export or check a design in FormCAD, push or pull faces, publish a sheet set, check drawings against an office standard, author a building or site, simulate or manufacture a part, open or convert files (DWG, STEP, JT, SolidWorks, SketchUp, Revit, Grasshopper), work in a drawing several people share, show a person where a tool is or teach them FormCAD, register the formcad MCP server, grant folders to an agent, or run a .graph or .fcad headless. Covers the granted-folder trust model, the command catalogue and recipes with verified tool names. Not for changing FormCAD source code, installing or freezing it (formcad-harness)."
 license: Apache-2.0
 metadata:
   product: FormCAD
@@ -17,6 +17,7 @@ FormCAD is a CAD engine with one document model: 2D drafting, parametric parts, 
 | Task | Load |
 | --- | --- |
 | Register the server, the first call (`formcad_status`), modes, granted folders, jobs, results, what is barred | `sub-skills/connect-and-trust/SUB-SKILL.md` |
+| The person asks where something is, how to do it themselves, or is new to CAD: point and explain in their window | `sub-skills/guide-a-person/SUB-SKILL.md` |
 | Working from a tab of the agent dock, beside a person in the open window | `sub-skills/agent-dock/SUB-SKILL.md` |
 | A picture, a rendered image, a turntable, a video, an exploded view | `sub-skills/render-and-animation/SUB-SKILL.md` |
 | Versions, branches, check in and out, diff, merge, comments, where-used | `sub-skills/vault/SUB-SKILL.md` |
@@ -37,7 +38,7 @@ FormCAD is a CAD engine with one document model: 2D drafting, parametric parts, 
 ## Core loop
 
 0. `formcad_status` first: it says whether the 3D kernel, the mesher and the BIM worker are installed and which folders are granted. Plan only what it allows.
-1. Discover: the first tool list is short (15 tools). `formcad_search` with `query` in plain words ("round an edge", "export ifc") finds the other tools and about 900 commands and says what each takes, in which kind and unit; `name` gives one in full. With a shell, `formcad-engine tool formcad_search '{"query": "..."}'` does the same. Never invent a tool or argument; `references/command-catalogue.md` lists the commands by group but the live search wins.
+1. Discover: the first tool list is short (16 tools). `formcad_search` with `query` in plain words ("round an edge", "export ifc") finds the other tools and about 900 commands and says what each takes, in which kind and unit; `name` gives one in full. With a shell, `formcad-engine tool formcad_search '{"query": "..."}'` does the same. Never invent a tool or argument; `references/command-catalogue.md` lists the commands by group but the live search wins.
 2. Create or open a document with `formcad_new_document` and an explicit `template` (`metric`, `part`, `assembly`, `drawing-mm-a3`, `surface`, `form`, `graph`, `ecad`, `bim`), or `units` (`mm`, `cm`, `m`, `in`, `ft`); a bare call follows the person's setting, and every answer names the unit.
 3. Act. `formcad_execute` runs any command or tool by name: `{"command": "pushpull", "args": {"body": 257, "face": 6, "distance": 5}}` or `{"command": "building_add", "args": {"what": "element", "values": {...}}}`. Wherever this pack writes `cmd_[id]` or a tool your list does not show, use that form with the same arguments. `formcad_steps` runs several in order as one undo step, takes everything back when one fails, and lets a later step use an earlier answer (`"$1.handle"`, `"$last.id"`). With `dry_run` true both change nothing and list what would be created, changed, removed and written. `formcad_command_line` types like a person (spaces act as Enter). Studies and toolpaths run as jobs: `formcad_sim_start` or `formcad_cam_start`, then poll `formcad_job_status`.
 4. Check every result: `ok`, `error`, `output`; what a command made is in `result` (`result.handle`, `result.created`). A part feature returns a `state` with status ok or error; read it before the next step.
@@ -54,6 +55,7 @@ FormCAD is a CAD engine with one document model: 2D drafting, parametric parts, 
 - The BIM studio tools take `what` and `values`; an unknown `what` is answered with the list of names. That list is what this version takes.
 - Refusals are by design (folders, barred commands, size caps lower for agents). Report them; do not hunt for a way around.
 - Units follow the document template; state them in every plan.
+- Plain coordinates such as `160,100` are always a point for an agent, whatever the person set for their own typing (Preferences, Snaps and Tracking, Typed coordinates). Write `@160,100` for a distance from the last point.
 - On Android (an agent in Termux reaching the app's engine), an answer of 501 with "Not available on Android" means the feature needs a desktop program or package (BIM, DWG tools, EnergyPlus, scipy-based studies). Report it; do not retry.
 
 ## Scripts and reference

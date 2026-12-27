@@ -18,7 +18,8 @@
       "formcad_picture",
       "formcad_changes",
       "formcad_bodies",
-      "formcad_undo"
+      "formcad_undo",
+      "formcad_guide"
     ],
     "all_tools": [
       "bcf_add",
@@ -56,6 +57,7 @@
       "formcad_get_selection",
       "formcad_get_variable",
       "formcad_graph_run",
+      "formcad_guide",
       "formcad_inspect",
       "formcad_interference",
       "formcad_job_cancel",
@@ -1047,6 +1049,7 @@
       "formcad_find_text",
       "formcad_get_selection",
       "formcad_get_variable",
+      "formcad_guide",
       "formcad_inspect",
       "formcad_interference",
       "formcad_job_status",
@@ -2072,6 +2075,7 @@
         "drafting-2d",
         "drawings-and-output",
         "graph-and-headless",
+        "guide-a-person",
         "interchange-and-electronics",
         "manufacture",
         "parts-and-surfaces",
