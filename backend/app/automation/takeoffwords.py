@@ -21,8 +21,9 @@ FILE = "a file in a granted folder"
 JOBS = {
     "list": {}, "bid": {}, "quotes": {}, "file": {"path": "the DXF, DWG or IFC file", "look": "true only shows what is in it", "keys": "the quantities to take, by key; all when left out"},
     "file_again": {"file": "the file's name as in the takeoff", "path": "where it is now, when it moved"}, "prices": {"q": "words to look for", "most": "the most rows"},
-    "price": {"name": "the item", **PRICES, "was": "its old name, to rename it", "new": "true refuses to replace a price"}, "price_remove": {"names": "[names of the items]"},
-    "price_import": {"path": FILE, "currency": "such as EUR", "look": "true only shows the change", "replace": "true drops the prices there were"}, "price_export": {"path": "the .xlsx or .csv file"},
+    "price": {"name": "the item", **PRICES, "was": "its old name, to rename it", "new": "true refuses to replace a price", "origin": "what a converted price was before, as the list gives it"}, "price_remove": {"names": "[names of the items]"},
+    "price_import": {"path": FILE, "currency": "the currency of prices that name none, such as EUR", "look": "true only shows the change", "replace": "true drops the prices there were",
+                     "signs": "{sign: currency} for a sign of several countries, such as $: CAD; look lists them under asked", "to": "turn every price into this currency", "rates": "{currency: how much one of it is in that currency}", "source": "where the rates come from"}, "price_export": {"path": "the .xlsx or .csv file"},
     "job_prices": {"ids": "[item ids]; all when left out", "look": "true only shows the change"}, "crew": {"name": "the crew", "members": "[{role, count, rate per hour}]"},
     "exchange": {"rates": "{currency: how much one of it is in the job's currency}"}, "currency": {"currency": "such as EUR", "rate": "the exchange rate from the old one", "units": "metric or imperial"},
     "units": {"units": "metric or imperial", "currency": "such as EUR", "rate": "the exchange rate from the old one"},

@@ -119,9 +119,10 @@ def _do(ctx, R: dict, what: str, v: dict) -> tuple:
     if what == "price_import":
         path = _in(ctx, v.get("path"))
         cur = P.currency(v["currency"]) if v.get("currency") else ""
+        more = {"signs": v.get("signs"), "to": str(v.get("to") or ""), "rates": v.get("rates"), "source": str(v.get("source") or "")}
         if v.get("look"):
-            return P.read_file(path, cur), False
-        return P.import_file(path, cur, bool(v.get("replace"))), False
+            return P.read_file(path, cur, **more), False
+        return P.import_file(path, cur or str(R.get("currency", "USD")), bool(v.get("replace")), **more), False
     if what == "price_export":
         return P.export_file(_out(ctx, v.get("path"), (".xlsx", ".csv"))), False
     if what == "job_prices":
@@ -139,7 +140,7 @@ def _do(ctx, R: dict, what: str, v: dict) -> tuple:
         return B.edit_alternate(R, str(v.pop("name", "")), {**v, **({"name": v["rename"]} if v.get("rename") else {})}), True
     if what == "quote":
         if v.get("path"):
-            v = {**B.read_quote(_in(ctx, v.pop("path")), str(v.get("currency") or "")), **v}
+            v = {**B.read_quote(_in(ctx, v.pop("path")), str(v.get("currency") or ""), str(R.get("currency", "USD"))), **v}
         return B.add_quote(R, v), True
     if what == "quote_edit":
         return B.edit_quote(R, str(v.pop("id", "")), v), True

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from app.core import outputs, reach
 from app.core.outputs import OutputRefused, checked
+from app.review import money
 from app.review import store as S
 from app.review import takeoff as T
 from app.review import takeoffbid as B
@@ -32,6 +33,14 @@ class FileBody(BaseModel):
     currency: str = ""
     replace: bool = False
     dry: bool = False
+    signs: dict[str, str] = {}
+    to: str = ""
+    rates: dict[str, Any] = {}
+    source: str = ""
+
+
+class AgreeBody(BaseModel):
+    agree: bool = False
 
 
 class ListBody(BaseModel):
@@ -105,12 +114,23 @@ def import_prices(body: FileBody) -> dict:
 
     def run():
         cur = P.currency(body.currency) if body.currency else ""
+        more = {"signs": body.signs, "to": body.to, "rates": body.rates, "source": body.source}
         if body.dry:
-            got = P.read_file(path, cur)
+            got = P.read_file(path, cur, **more)
             return {**got, "rows": got["rows"][:200], "read": len(got["rows"])}
-        return P.import_file(path, cur, body.replace)
+        return P.import_file(path, cur, body.replace, **more)
 
     return _try(run)
+
+
+@router.get("/review/takeoff/rates")
+def rates() -> dict:
+    return money.last()
+
+
+@router.post("/review/takeoff/rates/online")
+def rates_online(body: AgreeBody) -> dict:
+    return _try(lambda: money.online(body.agree))
 
 
 @router.post("/review/takeoff/prices/export")
@@ -170,7 +190,8 @@ def add_quote(doc_id: str, body: ValuesBody) -> dict:
     vals = dict(body.values)
     if vals.get("path"):
         path = _open(str(vals.pop("path")))
-        vals = {**_try(lambda: B.read_quote(path, str(vals.get("currency") or ""))), **vals}
+        cur = read(doc_id, lambda R, d: str(R.get("currency", "USD")))
+        vals = {**_try(lambda: B.read_quote(path, str(vals.get("currency") or ""), cur)), **vals}
     return edit(doc_id, "TAKEOFFQUOTE", lambda R, d: B.add_quote(R, vals))
 
 

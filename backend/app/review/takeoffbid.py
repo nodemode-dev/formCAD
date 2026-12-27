@@ -330,7 +330,7 @@ def ask(R: dict, trade: str, path: str) -> dict:
     return {"path": path, "items": len(want)}
 
 
-def read_quote(path: str, given: str = "") -> dict:
+def read_quote(path: str, given: str = "", cur: str = "") -> dict:
     """The prices of a bidder's file and their currency. Words such as 'on request' are no price, and the comparison names that item; a number that cannot be read stops the file."""
     got, sep = P._table(path)
     top, cols = P.find_head(got, ("name", "unit_cost"))
@@ -344,7 +344,9 @@ def read_quote(path: str, given: str = "") -> dict:
         if not raw.get("name") or not any(c.isdigit() for c in text) and text[:1] != "#":
             continue
         try:
-            given = P.money_of([text], given)
+            given, open_ = P.money_of([text], given, cur)
+            if open_:
+                raise S.ReviewError("%s Give the currency of the quote with it." % P.Y.unclear(open_))
             price, unit = read(text, "unit_cost")[0], P.unit(raw.get("unit"), False) or raw.get("unit", "")
             if seen.setdefault((raw["name"].casefold(), unit), price) != price:
                 raise S.ReviewError("it is priced twice, and not alike")
