@@ -2,6 +2,24 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Guided finds tools by sentences · v0.99.0 (ui/ask.ts, ui/ask-phrases.ts, ui/guide/guided/)
+
+**How it finds.** `ask-phrases.ts` holds what people say for each tool. `ask.ts` brings a wish and these phrases to the same words (turns of speech first, then endings, then words that mean the same) and compares them; rare words count for more, small words not at all. A wish is looked up as a whole and step by step. `placeOfTool` puts the tools of the open kind of work in front. It is a table and arithmetic, about 7 ms a wish, no model and no network.
+
+**Teaching it.** When a sentence finds the wrong tool, add the way to say it to `ask-phrases.ts`, not a rule. A rule in `TURNS` is for a turn that says something in itself, such as "too short". `tests/unit/ask-wishes.json` has 151 sentences that must keep working. To see how it does on new ones, write them before looking at the phrases and count them once.
+
+**Languages.** The phrases are English. In other languages the names and the explanations of the tools are searched by the beginnings of the words.
+
+**The card** has its own lane through `.has-guided`, so it covers nothing and the drawing does not jump when a tool runs. A ring goes only round what can be reached now.
+
+## Edges, bodies and typed amounts · v0.98.0 (part/feature-editor.ts, view3d/pick.ts, ui/number-fields.ts, p16/lengths.ts)
+
+While FILLETEDGE, CHAMFEREDGE or BLENDEDGE waits for edges, `wantsEdges` makes a click add an edge without Shift. A picked edge or face is sent with its body, so the engine can take a body into the tree that has no feature yet. The click that enters a number field selects the number; a field with `data-numtext` counts as one. A comma between two lengths means two sides or a place; one comma in a single length is a decimal sign.
+
+## A window that asks for the currency · v0.97.0 (p16/takeoff-currency.ts)
+
+One window serves the import of prices, a changed currency and a new rate. It never asks the web by itself: `rates/online` is called after the warning is agreed to, each time. A rate that a person typed is not replaced by one of the bank.
+
 ## Tools that come late, and an empty view · v0.96.0 (ui/tool-bar.ts, p16/stage.ts)
 
 The first tool bar is built before every module has added its commands. A set remembers which commands were missing and is built again once one of them is there. The 3D view of a building is cleared when a project has not answered after 400 ms; a quick change of project does not blink. The plan beside it keeps its old picture until the new one comes.

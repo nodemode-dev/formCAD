@@ -72,6 +72,9 @@ started by you:
   FormCAD runs that line only when you press Install (or choose an Install command),
   in a terminal tab that shows it; the maker's own installer then contacts its maker.
   A program you start in a tab talks to its own service as it does anywhere.
+- **Exchange rates**: Get the rates of the day in the takeoff pulls one small file of
+  the European Central Bank (`www.ecb.europa.eu`), each time only after you agree in a
+  window that says so. Nothing of your work is sent, and an agent cannot start it.
 - **Services you turn on yourself**: the Assistant's language model, the AI
   visualizer, a BCF server, the buildingSMART dictionary lookup and an IPP print
   server. Each is off until you name it or tick it.

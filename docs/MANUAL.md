@@ -44,14 +44,14 @@ A FormCAD project is one `.fcad` file. It holds the drawing database, the part f
 
 **Courses.** Home and Help, Learn by Doing offer ten courses, one for each trade, with 27 short lessons. Each lesson opens a real document and a card that names the step and the values to type. The card goes on when the document has what the step asks for, however you did it. Show me marks the tool and moves a pointer over the places to click. Do it for me carries the step out, and Undo takes it back. The list button shows all lessons; click one to start it again. A course goes on where you left it, also after a restart; if you did not save the lesson, FormCAD builds it up to that step. Lessons with solids offer to install the 3D kernel first. Agents and scripts use the command `LESSON`.
 
-**Guided.** Guided helps while you do your own work, not a lesson. Turn it on in Preferences, Guided, in Help, Guided, or with the Guided button of the start page. A small card stays in the corner of the drawing.
+**Guided.** Guided helps while you do your own work, not a lesson. Turn it on in Preferences, Guided, in Help, Guided, or with the Guided button of the start page. A card stands beside the drawing, in a lane of its own, so it covers nothing. In a narrow window it folds; the arrow opens it.
 
-- **New to CAD** explains the tool under the pointer in plain words. While a command runs, the card says what the command wants and how to give it. With nothing running it offers tools to start with.
+- **New to CAD** explains the tool under the pointer in plain words. While a tool runs, the card says what to click or type next. With nothing running it offers tools to start with.
 - **I know CAD** is a smaller card for people who come from another program: the name to type with its short forms, the place in the menus and the keys.
-- **What do you want to do?** takes plain words, such as round corner or measure length, and lists the tools that fit. Click one, or press Enter for the first. A frame marks its button, or the menu that holds it.
-- **Show me where** marks the tool the card is about. **Show me around** leads through the menus, tools, drawing area, command line, panels and status bar.
+- **What do you want to do?** takes a word, a command or a whole sentence, such as "the hole should be 8 instead of 5" or "make the corners of the table soft, then write its size". It lists the tools that fit, each with a line that says what it does; a wish with several steps gets a tool for each. Everyday sentences are understood in English. In the other languages use the words that stand in the name or the explanation of a tool.
+- **Use it** starts the tool. **Show me where** puts a frame round its button, or round the menu that holds it. Escape goes back to the list. **Show me around** leads through the menus, tools, drawing area, command line, panels and status bar.
 
-The card starts no command and changes no drawing. The arrow folds it, the cross turns Guided off. During a lesson the lesson's card takes its place.
+The card itself changes no drawing. The arrow folds it, the cross turns Guided off. During a lesson the lesson's card takes its place.
 
 **Opening by dropping.** Drop one or more files on the window to open them, of any type that Open takes. The original is not touched; Save asks where to put the drawing. Drop an assembly together with its parts. A dropped IFC model is kept as a copy in the data folder and the project points to that copy. Dropping was tried in the browser, not yet in the desktop window.
 
@@ -551,6 +551,10 @@ The BIM studio gathers the building work in one place, one area per kind of task
 
 **Changing walls and storeys.** Under Picked element a wall can be split, turned side for side and given a length; Trim to corner and Extend to wall stand with the drawing tools. Doors and windows stay in their place. To make a floor that follows the walls, pick a wall and choose From all walls, or choose Floor from walls and click in a room; Let go of the walls stops it from following. Change a storey sets its height or level and takes walls, columns, stairs and roofs along. Under Stair, Check against sets the limits a stair is compared with for the whole project. The limits are a help and do not replace the standard. A copy of a project keeps the IFC ids of the first, so versions can be compared.
 
+**Check the building.** The Building model panel looks for walls, columns, beams, slabs, rooms and objects that stand in each other, openings that overlap, stairs outside the chosen limits, rooms that do not close and elements that lost their place. Click a find to see it. Walls that are joined and layers that only touch are not listed. Pipes and ducts belong to the clash check in Coordination.
+
+**Typed sizes and places.** While a wall is drawn, type a length, or a place: 8000,0 from the origin, @8000,0 from the last point. For Walls around, type the two sides, such as 6000,4000. A roof from walls lies on the top of the walls, unless Eaves at is set to Floor of the storey.
+
 **Rooms.** Click inside walls that close and the room follows them from then on. Rooms, finishes and zones gives marked rooms their floor, skirting, wall and ceiling finishes, a department and an occupancy, and puts them in zones.
 
 **Furniture and fittings.** Pick one of the twenty ready objects, set its sizes and click where it stands. Add from a file takes an OBJ or STL file of up to 50,000 triangles.
@@ -634,6 +638,10 @@ The BIM studio gathers the building work in one place, one area per kind of task
 **Summary and export.** Summary groups the job by trade, storey, zone, assembly, item or sheet and always equals the total. Export writes an Excel workbook with formulas, a CSV table or a PDF with coloured sheets. A repeat is multiplied after the recipe's formula. An item without a scale, or with a size missing, is named and not counted.
 
 **Prices and crews.** Price list... holds what you pay. A new item with the same name takes its price, waste, pack and crew. Import reads a CSV or XLSX file with a heading row that has at least Item and Price. A crew has people with an hourly rate; type what it does in an hour and the labour price follows.
+
+**Prices in another currency.** A job has one currency. When a price list names others, or when you change the currency of a job that has prices, a window asks which currency everything becomes and how much one of each other currency is worth. It also asks what a sign stands for that several countries use, such as $ or kr. Prices that name no currency are taken in the currency of the job. Type the rates yourself, or press Get the rates of the day...
+
+**FormCAD goes online for those rates**, and only after you agree in the window that says so. It pulls one small file with the reference rates of the European Central Bank from the web, www.ecb.europa.eu. Nothing of your drawing, your prices or your name is sent; the bank sees your internet address, as every web page does. The rates of the last time are kept with their date. They are for information only: when a contract names a rate, type that one. Each converted price shows under Converted from what it was, with the rate and where the rate comes from.
 
 **The bid.** Add a markup or a tax and choose what it is worked out on. Under More about the picked item, type an alternate the item belongs to, or one that leaves it out; tick it under Alternates when the client takes it. Compare quotes... puts the offers of a trade side by side. Bid letter... writes a letter or a proposal.
 

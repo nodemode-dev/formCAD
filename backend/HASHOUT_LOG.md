@@ -2,9 +2,33 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Overlaps, STEP names and floor stock · v0.99.0 (app/building/overlaps.py, app/interchange/stepnames.py, app/cam3d/opkit.py)
+
+**Overlaps** are found on outlines and heights, without the kernel. Joined walls, a column in the end of a wall and layers that touch are not told.
+
+**STEP names.** The kernel writes letters outside ASCII as bytes that other programs show wrong. `stepnames.mend` writes them again as the standard says, in the app, after the kernel is done, so no new kernel release is needed. The reader does the same the other way round.
+
+**Floor stock.** A level between the stock of the walls and that of a floor would cut the floor too deep; `above_leave` raises it.
+
+**QDIM** follows the axes of the coordinate system since this version.
+
+## Bodies without a feature, and LISP for agents · v0.98.0 (app/part/tree.py, app/part/lanes.py, app/cmd/barred.py)
+
+**`take_in`** brings a body into the tree when the first feature is put on it. The body keeps its look and gets ids of its own when others already hold them. Picks may carry `body`; a bare number of an edge or a face still means a persistent id.
+
+**LISP** is refused to agents and macros at one place, for every route, and the answer names `formcad_steps` and `formcad_script`. In the window nothing changed.
+
+## Currencies, and roofs on walls · v0.97.0 (app/review/money.py, app/building/edges.py)
+
+**Money.** A price keeps `origin`: the first amount, its currency, the rate, its source. Rates are typed or come from the daily file of the European Central Bank, which `online` reads only with `agree`; it is one request to one fixed address, with a limit of size and time, and the last answer is kept in the data folder. There is no guess for a sign of several countries: `asked` names it.
+
+**Roofs.** Without an offset a roof lies on the highest of its walls, lower by what the slope falls over the overhang. An offset that was given stays.
+
+**Kept originals.** `KEPT` remembers which files already have their `.bak` while the engine runs, so a second save does not write over the original.
+
 ## Turned axes, splices and the work zero · v0.96.0 (app/cmd/commands, app/dim, app/building/detailing.py, app/cam/model.py)
 
-**Ordinate dimensions** keep the turn of the coordinate system in `rotation`, code 51 with the sign reversed in files. Values that agents send stay world coordinates. QDIM still works along the world axes.
+**Ordinate dimensions** keep the turn of the coordinate system in `rotation`, code 51 with the sign reversed in files. Values that agents send stay world coordinates.
 
 **Work zero** is found on the box of the stock as the setup sees it. The three names keep their values in files; programs of setups from above do not change.
 
