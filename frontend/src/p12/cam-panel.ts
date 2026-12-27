@@ -13,7 +13,7 @@ import { docCam, fillSelect, guard, mini, progressBar, reportBox, req, secs, sec
 
 const MACHINES: Array<[string, string]> = [['mill3', '3-axis mill'], ['mill5', '5-axis mill'], ['lathe', 'Lathe'], ['laser', 'Sheet cutter']];
 const SLOTS: Array<[string, string]> = ['G54', 'G55', 'G56', 'G57', 'G58', 'G59', 'G59.1', 'G59.2', 'G59.3'].map((c, i) => [String(i + 1), c]);
-const ORIGINS: Array<[string, string]> = [['stock_top_min', 'Stock top, minimum corner'], ['stock_top_center', 'Stock top, centre'], ['stock_bottom_min', 'Stock bottom, minimum corner'], ['model', 'Model origin'], ['custom', 'Custom point']];
+const ORIGINS: Array<[string, string]> = [['stock_top_min', 'Stock top, minimum corner'], ['stock_top_center', 'Stock top, centre'], ['stock_bottom_min', 'Stock bottom, minimum corner'], ['model', 'Part top, minimum corner'], ['custom', 'Custom point']];
 const STOCKS: Array<[string, string]> = [['from_model', 'Model bounds plus offsets'], ['box', 'Box'], ['cylinder', 'Cylinder'], ['tube', 'Tube']];
 const GEOM_LABEL: Record<string, string> = { stock: 'Stock outline', rect: 'Rectangle', polygons: 'Polygons', entities: 'Selected curves', section: 'Section of the model', removal: 'Material to remove', points: 'Point list', model_holes: 'Holes in the model' };
 const num = (label: string, name: string, unit = 'mm'): FieldSpec => ({ name, type: 'number', label, unit });
