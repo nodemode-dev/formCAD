@@ -68,8 +68,9 @@ def _drawing(path: str) -> dict:
         g["n"] += 1
         g["ids"].append("%X" % handle)
 
-    skipped = 0
+    skipped = unseen = 0
     for e in d.entities("model"):
+        unseen += not d.layer_visible(e.layer)
         if e.kind == "insert":
             name = count.report_name(d, e.block)
             if count.shown(d, e.block) or name != e.block:
@@ -92,6 +93,8 @@ def _drawing(path: str) -> dict:
     notes = []
     if not int(d.header.get("INSUNITS", 0) or 0):
         notes.append("The drawing does not say its unit; %s are taken." % ("millimetres" if units.mm_per_unit(d) == 1.0 else "inches"))
+    if unseen:
+        notes.append("%d objects lie on layers that are switched off or frozen; they are counted too." % unseen)
     if skipped:
         notes.append("%d objects of other kinds are not measured. Lines inside blocks count as blocks, not as lengths." % skipped)
     return {"kind": "drawing", "groups": groups, "notes": notes}

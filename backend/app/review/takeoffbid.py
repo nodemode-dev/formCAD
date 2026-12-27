@@ -32,12 +32,13 @@ def set_lines(R: dict, raw: list) -> list:
     from app.review import takeoff as T
 
     cur = T.rates(R)
+    bases = {r["id"]: r["on"] for r in named(cur)}
     rows, given, used = [], {}, set()
     top = max([0, *[int(str(x.get("id"))[1:]) for x in raw if str(x.get("id") or "")[1:].isdigit()]])
     for x in raw:
         key = str(x.get("id") or "")
         name = str(x.get("name") or "").strip()[:60]
-        on = str(x.get("on") or "direct")
+        on = str(x.get("on") or bases.get(key) or "direct")
         if on not in BASES:
             raise S.ReviewError("A markup is worked out on %s." % ", ".join(BASES))
         percent = P.number(x.get("percent") or 0.0)
