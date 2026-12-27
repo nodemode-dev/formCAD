@@ -28,7 +28,7 @@ A record names the hash of every licence text in its archive. The files `*-LIBRA
 
 **Left out of the workers:** jedi and parso (5,500 files IPython asks for and does without), and on Linux Netgen's window and MPI libraries.
 
-**Known advisories** may stand in `known_advisories.json` with a reason why they do not reach FormCAD. The audit is not part of `ci.yml`, so a new advisory never stops a pull request that has nothing to do with it.
+**Known advisories** may stand in `known_advisories.json` with a reason why they do not reach FormCAD. One that does reach it but does little harm may be marked `accepted` while no update exists. The first is zbus (RUSTSEC-2026-0724), until the single-instance plugin allows zbus 6.9. The audit is not part of `ci.yml`, so a new advisory never stops a pull request that has nothing to do with it.
 
 **`ruff` finds faults, not taste.** The rules in `ruff.toml` are few on purpose.
 

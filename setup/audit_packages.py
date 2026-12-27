@@ -69,7 +69,7 @@ def judge(found, known):
                 if row is None:
                     problems.append(what)
                 elif (row["id"], part) not in seen:
-                    notes.append(f"{what}; it does not reach FormCAD: {row['reason']}")
+                    notes.append(f"{what}; {'accepted for now' if row.get('accepted') else 'it does not reach FormCAD'}: {row['reason']}")
                 if row:
                     seen.add((row["id"], part))
     notes += [f"{part}: {row['id']} is no longer reported; remove its row" for row in known for part in row["where"] if part in found and (row["id"], part) not in seen]
