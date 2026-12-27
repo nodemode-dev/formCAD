@@ -8,6 +8,14 @@ def _lisp():
     return lisp
 
 
+def _allowed(ctx) -> None:
+    from app.cmd import barred
+
+    why = barred.lisp_refusal(ctx.runner)
+    if why:
+        raise CommandError(why)
+
+
 def _report(runner, res: dict) -> None:
     if res.get("error"):
         runner._fail(res["error"])
@@ -37,6 +45,7 @@ def appload_cmd(ctx):
 
 @executes("appload")
 def appload_exec(ctx, args):
+    _allowed(ctx)
     paths = args.get("paths")
     if paths is None:
         paths = [args.get("path") or ""]
@@ -70,6 +79,7 @@ def lisp_cmd(ctx):
 
 @executes("lisp")
 def lisp_exec(ctx, args):
+    _allowed(ctx)
     lisp = _lisp()
     action = args.get("action")
     if action == "loaded":

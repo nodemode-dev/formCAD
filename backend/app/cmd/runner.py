@@ -1158,8 +1158,13 @@ class CommandRunner:
     def _feed(self, tok: str) -> None:
         run = self.run
         if len(tok) > 1 and tok[0] in "(!":
+            from app.cmd import barred
             from app.lisp import hooks
 
+            why = barred.lisp_refusal(self)
+            if why:
+                self._fail(why)
+                return
             got = hooks.answer(self, tok)
             if got is not None and self.run is run:
                 self._feed(got)
