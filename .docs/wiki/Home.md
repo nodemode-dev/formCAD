@@ -4,7 +4,7 @@ FormCAD is the CAD studio of the Form family, Apache-2.0, on your own computer w
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-building-dark.webp"><img src="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-building-light.webp" alt="A house in the building workspace, as a plan and in 3D"></picture>
 
-**Current version:** v0.94.0 · **Stack:** vanilla TypeScript, Vite and three.js (interface), Python and FastAPI (engine), OpenCascade, Netgen and IfcOpenShell workers, Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, Android (14 or later, arm64, 2D drafting only), web (a static browser build, see manual chapter 26)
+**Current version:** v0.96.0 · **Stack:** vanilla TypeScript, Vite and three.js (interface), Python and FastAPI (engine), OpenCascade, Netgen and IfcOpenShell workers, Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, Android (14 or later, arm64, 2D drafting only), web (a static browser build, see manual chapter 26)
 
 ## Status at a glance
 

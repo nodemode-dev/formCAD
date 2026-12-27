@@ -2,6 +2,32 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.96.0 · 2026-12-27
+
+Repairs of drawing, steel, machining and the window. Look at these first: programs of machining setups from the side or from below, and column splices with braces or beams at the same floor.
+
+Fixed
+
+- The work zero of a machining setup from the side or from below is where its name says. Programs of such setups change: make them again and check the zero before you cut. "Model origin" is now called "Part top, minimum corner", which is what it was.
+- Column splices stand above the floor when beams or braces meet there, a beam at a column joint gets one connection instead of two, and the check of the steel names plates of two joints that stand in each other.
+- Dimensions keep their ties when a polyline is rounded a second time, and DIMREASSOCIATE keeps the good ones.
+- In a turned coordinate system RECTANG, POLYGON, XLINE, DIMLINEAR, DIMORDINATE, MTEXT, REVCLOUD and the rectangular arrays follow its axes. DIMORDINATE reads its coordinates, also after a file is saved and opened. DIMLINEAR with Vertical on a circle measures the diameter instead of 0.
+- After a reload the part tool bar has all its tools. 14 of 20 were missing.
+- While a large IFC file opens, the 3D view no longer shows the project from before.
+
+## 0.95.0 · 2026-12-27
+
+Repairs of bids, removal in PDF files, STEP files, agents and restarts. Look at these first: bids that went out as a workbook, and PDF files from which names were removed.
+
+Fixed
+
+- The takeoff workbook works out the right bid for a wall that is measured by its length and priced by its area. Excel gave another figure than FormCAD.
+- Remove for good also looks for a name behind a label such as "Client:", for short names, and in links, layer names, page labels and form fields, and says where one can still be read. The name leaves the title of the sheet in the project, and the gap in the text no longer shows how wide each letter was.
+- A STEP file with an odd number of quote marks no longer stops the engine.
+- No message of an agent ends the agent server. Unsaved work was lost when that happened.
+- A markup of a bid that an agent sends without its base keeps the base it has. Takeoff from a drawing says how many objects lie on hidden layers.
+- A page that is reloaded while the engine starts is no longer locked out. Only the browser that had the page gets back in.
+
 ## 0.94.0 · 2026-12-26
 
 Agents can show you the way, and every picture is new.

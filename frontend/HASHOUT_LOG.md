@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Tools that come late, and an empty view · v0.96.0 (ui/tool-bar.ts, p16/stage.ts)
+
+The first tool bar is built before every module has added its commands. A set remembers which commands were missing and is built again once one of them is there. The 3D view of a building is cleared when a project has not answered after 400 ms; a quick change of project does not blink. The plan beside it keeps its old picture until the new one comes.
+
 ## Schematics on a light ground · v0.94.0 (styles/tokens.css)
 
 The `--ec-*` colours were one set, chosen for a dark ground; the pale blue of the labels could not be read in light mode. Light mode now overrides the lines and texts. Copper keeps its red and blue in both.

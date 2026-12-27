@@ -2,6 +2,20 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Turned axes, splices and the work zero · v0.96.0 (app/cmd/commands, app/dim, app/building/detailing.py, app/cam/model.py)
+
+**Ordinate dimensions** keep the turn of the coordinate system in `rotation`, code 51 with the sign reversed in files. Values that agents send stay world coordinates. QDIM still works along the world axes.
+
+**Work zero** is found on the box of the stock as the setup sees it. The three names keep their values in files; programs of setups from above do not change.
+
+**Splices.** `rise` is how far a column splice stands above the joint. The autopilot takes the first of 0, 500, 750, 1000 and 1250 mm that is 350 mm clear of every beam and brace.
+
+## Page token after a restart, and removal · v0.95.0 (app/core/guard.py, app/review/redact.py)
+
+**Page token after a restart.** The engine gives its token to the first page that asks. A page cut off while a busy computer started the engine used that up, and the reload was locked out. Giving it to everyone until a window has claimed the engine would let any program take it. Instead the first page also gets a cookie (HttpOnly, SameSite=Strict); until a window has claimed the engine, a page that brings it gets the token again. The secret is kept in `page.secret` in the data folder, mode 0600, so the browser is known after a restart as well.
+
+**Removal.** The words looked for are each line and its parts after `: ; , |`, from two letters on; those under four letters count only as whole words. Every text in the new file is read, not only pages and bookmarks. What is found is told, not removed: a layer or a link may belong to something else. A surname alone is not looked for when the full name was marked.
+
 ## An agent that points, and roofs on their walls · v0.94.0 (app/automation/views/window.py, app/building/edges.py)
 
 **`formcad_guide`** is one tool with `what`, and it is in the short list: an agent that must first search for it draws the thing itself. It only asks the window, so it changes no drawing and asks for no permission. It never presses the button it points at; the person learns by pressing it.
