@@ -1,6 +1,0 @@
-- Large IFC models open many times faster and show their first part early.
-- Lines of an IFC file that cannot be read are reported, so a damaged file is not written over.
-- IFC2X3 models can be made editable.
-- Exported IFC files keep the ids of elements that came from another program, and their quantities come from the solids FormCAD made.
-- A comparison of two versions of a model names materials that changed.
-- GNU Readline is no longer in the Linux archive.

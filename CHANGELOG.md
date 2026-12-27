@@ -4,7 +4,11 @@ Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are 
 
 ## 0.96.0 · 2026-12-27
 
-Repairs of drawing, steel, machining and the window. Look at these first: programs of machining setups from the side or from below, and column splices with braces or beams at the same floor.
+Large IFC models open quickly to the last element, and repairs of drawing, steel, machining and the window. Look at these first: programs of machining setups from the side or from below, and column splices with braces or beams at the same floor.
+
+Improved
+
+- The whole of a large IFC model opens quickly, not only its first part. Nine models of 5 to 49 MB that took 3 to 109 seconds to read now take 1 to 6. Faces with hundreds of corners, bent reinforcing bars, walls given as a skin, and bodies and colours the way older programs write them no longer wait for the geometry kernel. This is in BIM worker 0.9.0-4.
 
 Fixed
 
@@ -65,7 +69,7 @@ Damaged IFC files are safe, and large ones open faster.
 Changed
 
 - FormCAD installs and offers the newest workers: 3D kernel 8.0.1-4, mesher 6.2.2608-3 and BIM worker 0.9.0-3. Install them from the message in the window or from the panels.
-- Large IFC models with many openings, sections and arcs open many times faster and show their first part early.
+- Large IFC models show their first part much sooner: after 2 to 3 seconds instead of 17 to 18 in two test buildings. The whole model is there in about 11 to 13 seconds instead of 17 to 18.
 - Solids with thousands of edges on one face are made in seconds, and STEP files with such faces open.
 
 Fixed
@@ -254,7 +258,7 @@ Changed
 
 - DXF drawings open about 3 to 7 times faster and save about 5 to 18 times faster, depending on what they hold. DWG drawings open up to three times faster. Large drawings appear on the screen in about half the time after the file is read.
 - The 3D kernel and the BIM worker start when they are first needed. FormCAD uses about 300 MB less memory while you draw in 2D.
-- With the next BIM worker, large IFC models are read many times faster. With the next 3D kernel, solids and STEP files with thousands of edges on one face are made and opened several times faster.
+- With the next BIM worker, large IFC models show their first part much sooner and are complete somewhat sooner. With the next 3D kernel, solids and STEP files with thousands of edges on one face are made and opened several times faster.
 
 ## 0.86.0 · 2026-12-25
 

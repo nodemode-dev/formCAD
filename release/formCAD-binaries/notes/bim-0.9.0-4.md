@@ -1,0 +1,2 @@
+- The whole of a large IFC model opens quickly, not only its first part. Nine models of 5 to 49 MB that took 3 to 109 seconds to read now take 1 to 6.
+- Faces with hundreds of corners, bent reinforcing bars, walls given as a skin, and bodies and colours the way older programs write them are read without the geometry kernel.
