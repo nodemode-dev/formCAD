@@ -9,6 +9,7 @@ import { languages, onLanguage, setLanguage, t } from './i18n';
 import { checkRow, colorRow, numberRow, selectRow, sliderRow, toggleRow, type Row } from './panels/controls';
 import { aciRow, buttonRow, colorDefaultRow, enable, infoRow, pathRow, radioRow, segRow, textRow } from './panels/pref-rows';
 import type { SettingHit } from './command-palette';
+import { GUIDED_MODES } from './guide/guided/words';
 import { inchesHere } from './home-units';
 import {
   ANIMATION_MODES, DEFAULT_PREFS, SAVE_VERSIONS, loadPrefs, systemLang, updatePrefs, type Prefs,
@@ -33,6 +34,7 @@ export interface SettingsDeps {
 
 export const PREF_SECTIONS: ReadonlyArray<readonly [string, string, string]> = [
   ['general', 'General', 'General'],
+  ['guided', 'Guided', 'Guided'],
   ['interface', 'Interface', 'Interface'],
   ['workspace', 'Workspace', 'Workspace'],
   ['display', 'Display', 'Display'],
@@ -58,6 +60,7 @@ const RAIL_ICONS: Record<string, string> = {
   'Selection': 'pfSelection', 'Snaps and Tracking': 'pfSnaps', 'Units and Precision': 'pfUnits', 'Open and Save': 'pfFile',
   'Plot and Publish': 'pfPlot', 'User Preferences': 'pfLanguage', 'Profiles': 'pfHistory', 'Modeling': 'pfModeling', 'Graph': 'pfGraph',
   'Performance': 'pfPerformance', 'Plugins': 'pfPlugins', 'Agents': 'pfAgents', 'Assistant': 'agentChat', '3D Navigation': 'cube',
+  'Guided': 'bulbOn',
 };
 
 type VarValue = number | string | number[];
@@ -198,6 +201,12 @@ export class SettingsDialog extends Dialog {
         nt('How many recent files Home and the File menu list. Zero lists none.')),
       grp('Settings Storage', this.dataFolderRows(), nt('Window preferences, theme and panel layout stay in this window’s own storage. Sessions, autosaves and the modeling kernel live in the data folder.')),
       grp('Reset', buttonRow('Reset all preferences', 'Reset All Preferences...', () => { void this.resetAll(); }, 'danger').el, nt('Removes every saved preference, the theme and the panel layout, then reloads the window. Drawings are not touched.')));
+
+    add('Guided',
+      grp('Help while you work',
+        this.pSelect('Guided', 'guided', GUIDED_MODES),
+        nt('A small card stays in the corner of the drawing. It explains the tool under the pointer, says what comes next and points at what you look for.'),
+        nt('New to CAD: plain words and the next step. I know CAD: a smaller card with the names to type, the keys and the place in the menus.')));
 
     add('Interface',
       grp('Theme',
