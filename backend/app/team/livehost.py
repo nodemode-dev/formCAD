@@ -17,6 +17,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from starlette.requests import ClientDisconnect
 
+from app import __version__
 from app.core.plaintext import clean_deep
 from app.doc.model import Drawing
 from app.doc.undo import Tx
@@ -48,6 +49,7 @@ KEEP_BYTES = 32 * 1024 * 1024
 CATCH_UP = 8 * 1024 * 1024
 CHECKPOINT_EVERY = 2000
 GRACE = 8.0
+SILENCE = 16.0
 RATE = 600
 NAME = re.compile(r"^[^\x00-\x1f\x7f/\\<>:\"|?*]{1,80}$")
 USER = re.compile(r"^[^\W_][\w .'-]{0,59}$")
@@ -105,9 +107,12 @@ class Peer:
         self.dead = False
         self.replaced = False
         self.agent = 0.0
+        self.heard = time.monotonic()
+        self.beats = False
+        self.app = ""
 
     def info(self) -> dict:
-        return {"cid": self.cid, "uid": self.uid, "name": self.name, "color": self.color, "role": self.role, "agent": self.agent}
+        return {"cid": self.cid, "uid": self.uid, "name": self.name, "color": self.color, "role": self.role, "agent": self.agent, "app": self.app}
 
     def send(self, text: str) -> None:
         if self.dead:
@@ -390,7 +395,7 @@ class LiveDoc:
             self.left.pop(peer.cid, None)
             self.peers[peer.cid] = peer
             rows = self.since(hello["since"]) if type(hello.get("since")) is int else None
-            peer.send(json.dumps({"t": "welcome", "proto": PROTO, "rev": self.rev, "slot": seat["slot"], "origin": self.meta["origin"], "acked": seat["seq"], "role": peer.role, "resync": rows is None,
+            peer.send(json.dumps({"t": "welcome", "proto": PROTO, "app": __version__, "rev": self.rev, "slot": seat["slot"], "origin": self.meta["origin"], "acked": seat["seq"], "role": peer.role, "resync": rows is None,
                                   "name": self.meta["name"], "me": peer.info(), "peers": [p for p in self.roster() if p["cid"] != peer.cid], "holds": self.holds}, ensure_ascii=False))
             for text in rows or []:
                 peer.send('{"t":"b","b":' + text + "}" if len(text) <= BIG else '{"t":"more","rev":%d}' % self.rev)
@@ -408,7 +413,12 @@ class LiveDoc:
                 self.broadcast({"t": "peers", "peers": self.roster()})
 
     def sweep(self) -> None:
+        """Lets go of people whose computer went silent, and of what those held who left a while ago."""
         with self.lock:
+            for p in [p for p in self.peers.values() if p.beats and time.monotonic() - p.heard > SILENCE]:
+                p.dead = True
+                p.loop.call_soon_threadsafe(p.ready.set)
+                self.depart(p)
             now = time.time()
             for cid, at in list(self.left.items()):
                 if now - at > GRACE:
@@ -838,6 +848,8 @@ def mount(app: FastAPI, project: LiveProject, editor: str, viewer: str) -> tuple
                 await ws.close(4426, "The host runs another version of FormCAD; use the same version on every computer.")
                 return
             peer = Peer(person, who, hello["cid"], asyncio.get_running_loop())
+            peer.beats = type(hello.get("app")) is str
+            peer.app = hello["app"][:20] if peer.beats else ""
             writer_task = asyncio.create_task(_pump(ws, peer))
             try:
                 await run_in_threadpool(doc.arrive, peer, hello)
@@ -851,7 +863,7 @@ def mount(app: FastAPI, project: LiveProject, editor: str, viewer: str) -> tuple
                 except KeyError:
                     await ws.close(4400, "Send text.")
                     return
-                now = time.monotonic()
+                now = peer.heard = time.monotonic()
                 left = min(RATE, left + (now - clock) * RATE)
                 clock = now
                 left -= 1

@@ -67,7 +67,7 @@ export function itemRuns(item: DisplayItem, tol: number): number[][] {
   if (item.prims) {
     for (const p of item.prims) {
       if (p.t === 'pl' && p.pts.length >= 4) {
-        const a = p.closed ? p.pts.concat([p.pts[0], p.pts[1]]) : p.pts;
+        const a = p.closed ? [...p.pts, p.pts[0], p.pts[1]] : p.pts;
         out.push(a);
       }
     }

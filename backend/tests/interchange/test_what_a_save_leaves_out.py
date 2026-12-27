@@ -78,7 +78,7 @@ def test_the_check_uses_the_version_the_save_will_write(docs, tmp_path):
 def test_the_check_and_the_save_count_the_same_objects(docs, repo, tmp_path, fixture):
     d = docs.open(repo / "fixtures" / (fixture + ".fcad"))
     found = check(d, tmp_path / "x.dwg")["dropped"]
-    notes = d.post("/interchange/export", {"path": str(tmp_path / "x.dwg")})["notes"]
+    notes = d.post("/interchange/export", {"path": str(tmp_path / "x.dwg"), "options": {"solids": "leave"}})["notes"]
     assert notes["dropped"] == found
     if fixture in ("part-core", "drawing-views"):
         assert found == {"solidbody": 1, "sketch": 4}

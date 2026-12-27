@@ -437,7 +437,7 @@ def _poly_rings(paths, z, m) -> list:
     return rings
 
 
-def build_region(doc, setup, geometry, tool_radius=0.0, section_z=None, tris=None) -> list:
+def build_region(doc, setup, geometry, tool_radius=0.0, section_z=None, tris=None, block=None) -> list:
     d = doc.drawing
     g = geometry or {}
     kind = g.get("kind")
@@ -450,7 +450,7 @@ def build_region(doc, setup, geometry, tool_radius=0.0, section_z=None, tris=Non
     if kind == "entities":
         return geom.normalize(_entity_rings(d, g.get("handles") or [], m))
     if kind == "stock":
-        return geom.normalize(stock_polygon(doc, setup))
+        return geom.normalize(block or stock_polygon(doc, setup))
     if kind in ("section", "removal"):
         z = g.get("z", section_z)
         if z is None:
@@ -467,7 +467,7 @@ def build_region(doc, setup, geometry, tool_radius=0.0, section_z=None, tris=Non
             out = geom.difference(geom.union([r for r in solid if geom.is_ccw(r)]), solid)
         else:
             margin = tool_radius * 1.1 + float(g.get("margin", 1.0))
-            out = geom.difference(geom.offset(stock_polygon(doc, setup), margin), solid)
+            out = geom.difference(geom.offset(block or stock_polygon(doc, setup), margin), solid)
         clip = g.get("clip")
         if clip:
             a, b = clip["min"], clip["max"]

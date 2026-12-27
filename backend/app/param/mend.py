@@ -244,6 +244,32 @@ def cornerlike(part) -> bool:
     return part in ("start", "end") or part[:1] == "v" and part[1:].isdigit()
 
 
+def keep_rings(ch) -> None:
+    """A regular polygon whose corners are rounded or cut stays regular: its old outline is kept as construction and the sides lie on it."""
+    d = ch.d
+    if not ch.label.startswith(("FILLET", "CHAMFER")):
+        return
+    for rec in [r for r in S.constraints(d) if r["kind"] == "regular" and not r.get("dangling")]:
+        h = int(rec["refs"][0][0])
+        was = ch.old.get(h)
+        name = str(was.owner)[7:] if was is not None and str(was.owner).startswith("sketch:") else ""
+        if h not in ch.changed or S.get_sketch(d, name) is None:
+            continue
+        frame = copy.deepcopy(was)
+        frame.handle = None
+        frame = d.add_entity(frame, was.owner)
+        sk = copy.deepcopy(S.get_sketch(d, name))
+        sk["entities"].append(frame)
+        sk["construction"].append(frame)
+        S.put_sketch(d, sk)
+        for r in S.constraints(d):
+            if h in adapt.handles_of(r):
+                S.put_con(d, {**r, "refs": [[frame if int(k) == h else int(k), p] for k, p in r["refs"]]})
+        for p in intent.pieces(was):
+            for q in ch.stretches(h, p.part):
+                S.put_con(d, {"id": S.next_id(d), "kind": "collinear", "refs": [[frame, p.part], q.ref()], "sketch": name, "label": "", "expr": "", "value": None, "driving": True, "ctx": {}, "auto": True})
+
+
 def by_ends(ch, rec):
     """A level or a size of a side that is no longer straight, held between its two corners instead; None when a corner is gone too."""
     refs = [[int(h), adapt.sanitize_part(p)] for h, p in rec["refs"]]
@@ -289,6 +315,7 @@ def mend(doc, tx) -> list:
     ch = Change(d, tx)
     if not ch.gone and not ch.changed:
         return []
+    keep_rings(ch)
     kept = Corners(ch)
     dropped, sizes, lost = [], [], []
     for r in S.constraints(d):

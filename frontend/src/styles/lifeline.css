@@ -1,0 +1,10 @@
+.ll-box { position: fixed; left: 50%; top: 84px; z-index: var(--z-toast); display: flex; align-items: center; gap: var(--space-2); width: max-content; max-width: min(620px, calc(100vw - 24px)); padding: var(--space-2) var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-size: var(--fs-13); line-height: 1.4; transform: translateX(-50%); visibility: hidden; pointer-events: none; }
+.ll-box.is-shown { visibility: visible; pointer-events: auto; }
+.ll-icon { flex: none; color: var(--warn); }
+.ll-text { display: grid; gap: 2px; min-width: 0; }
+.ll-text > span { color: var(--text-secondary, var(--text-primary)); font-size: var(--fs-12); }
+.ll-box .cv-btn { flex: none; }
+.ll-box .cv-btn[hidden] { display: none; }
+.ll-box.is-shown.is-nudged { animation: ll-nudge 260ms ease-out; }
+@keyframes ll-nudge { 0%, 100% { transform: translateX(-50%); } 30% { transform: translateX(calc(-50% - 6px)); } 70% { transform: translateX(calc(-50% + 6px)); } }
+@media (prefers-reduced-motion: reduce) { .ll-box.is-shown.is-nudged { animation: none; outline: 2px solid var(--warn); outline-offset: 2px; } }

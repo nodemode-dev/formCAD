@@ -3,6 +3,7 @@ import { barOf } from './cmarks';
 import { opacityOf, pack, packRaw } from './color';
 import { dashRun, dashable, polylineLength } from './dash';
 import { bandTriangles, fillRings } from './fill';
+import { FlatLine } from './packed';
 import { arcPoints, ccwSweep, ellipsePoints, polyPoints, splinePoints } from './tess';
 import type { DisplayItem, Geom, Prim, Rect } from './types';
 
@@ -20,6 +21,7 @@ export interface BuildCtx {
 }
 
 const TAU = Math.PI * 2;
+const UNREADABLE = 1.5;
 
 export class Emitter {
   sensitive = false;
@@ -30,9 +32,26 @@ export class Emitter {
   private data!: BatchData;
   private item!: DisplayItem;
 
+  private last: FlatLine['head'] | null = null;
+
   constructor(private readonly ctx: BuildCtx) {}
 
+  private flatStyle(head: FlatLine['head']): void {
+    if (this.last === head) return;
+    this.last = head;
+    const a = opacityOf(head.tr || 0, this.ctx.trOn);
+    this.flag = head.color7 ? 1 : 0;
+    this.col = head.color7 ? packRaw(255, 255, 255, a) : pack(head.color[0], head.color[1], head.color[2], a);
+  }
+
   emit(item: DisplayItem, data: BatchData): boolean {
+    if (item instanceof FlatLine && !item.head.lt && !this.ctx.lwOn) {
+      const { d, o } = item;
+      this.flatStyle(item.head);
+      data.line.pair(d[o + 2] - this.ctx.ox, d[o + 3] - this.ctx.oy, d[o + 4] - this.ctx.ox, d[o + 5] - this.ctx.oy, this.col, this.flag);
+      return false;
+    }
+    this.last = null;
     this.sensitive = false;
     this.data = data;
     this.item = item;
@@ -208,9 +227,11 @@ export class Emitter {
 
   private prims(list: Prim[], textBounds: Rect | null): void {
     if (textBounds) {
-      const px = Math.max(textBounds[2] - textBounds[0], textBounds[3] - textBounds[1]) / this.ctx.wpp;
+      const w = (textBounds[2] - textBounds[0]) / this.ctx.wpp;
+      const h = (textBounds[3] - textBounds[1]) / this.ctx.wpp;
       this.sensitive = true;
-      if (px < 2) {
+      const tall = this.item.geom?.type === 'text' ? this.item.geom.height / this.ctx.wpp : UNREADABLE;
+      if (Math.max(w, h) < 2 || tall < UNREADABLE && Math.min(w, h) < 2 * UNREADABLE) {
         const [x0, y0, x1, y1] = textBounds;
         this.chain([x0, y0, x1, y0, x1, y1, x0, y1], true);
         return;

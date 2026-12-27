@@ -34,8 +34,10 @@ def test_a_boss_with_a_hole_is_drilled_and_stays_whole(part, wall):
     boss(part, 30, 25, 3 + wall, 20, 10)
     drill_hole(part, 30, 25, 30, kind="simple", diameter=6, end="through")
     done = machined(part, 30)
-    assert [o["type"] for o in done["ops"].values()] == ["drill"]
-    assert_untouched(done, np.where(disc(30, 25, 6), HOLE, np.where(disc(30, 25, 6 + 2 * wall), 30.0, 20.0)))
+    assert [o["type"] for o in done["ops"].values()] == ["pocket", "drill"]
+    finished = np.where(disc(30, 25, 6), HOLE, np.where(disc(30, 25, 6 + 2 * wall), 30.0, 20.0))
+    assert_untouched(done, finished)
+    assert float(done["left"][~disc(30, 25, 8 + 2 * wall)].max()) <= 20.05
 
 
 def test_a_boss_with_a_counterbore_on_a_pocket_floor(part):

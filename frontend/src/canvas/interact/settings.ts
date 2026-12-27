@@ -37,6 +37,8 @@ export interface Settings {
   dynprompt: boolean;
   dynpiformat: boolean;
   dynpicoords: boolean;
+  typedSize: boolean;
+  typedRect: boolean;
   dyndigrip: number;
   dyndivis: number;
   osnaphatch: boolean;
@@ -84,6 +86,8 @@ export function readSettings(s: SysApi): Settings {
     dynprompt: s.num('DYNPROMPT', 1) !== 0,
     dynpiformat: s.num('DYNPIFORMAT', 0) !== 0,
     dynpicoords: s.num('DYNPICOORDS', 0) !== 0,
+    typedSize: s.num('TYPEDCOORDS', 0) !== 0,
+    typedRect: s.num('TYPEDRECT', 1) !== 0,
     dyndigrip: s.num('DYNDIGRIP', 31),
     dyndivis: s.num('DYNDIVIS', 1),
     osnaphatch: s.num('OSNAPHATCH', 0) !== 0,

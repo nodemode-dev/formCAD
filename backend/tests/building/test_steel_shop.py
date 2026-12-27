@@ -283,7 +283,7 @@ def test_a_shop_drawing_shows_the_cut_shape_the_heights_of_the_holes_and_the_leg
     s = M.add(h, beam((2500, 0), (2500, 3000), "UB254X146X31", cuts=[{"type": "angle", "end": "end", "web": 25}]))["id"]
     DT.autopilot(h, {"beam_column": "endplate"})
     K.number(h)
-    seen = D.member(h, s, 10)
+    seen = D._member(h, s, 10)[0]
     front = next(q for q in seen if q["k"] == "pg")["pts"]
     d, L = 251.4, np.linalg.norm(np.subtract(*DT.cut_axis(h, h["elements"][s])))
     assert min(abs(x - (L - d * math.tan(math.radians(25)))) + abs(y) for x, y in front) < 0.01

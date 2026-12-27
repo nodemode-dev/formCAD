@@ -70,6 +70,8 @@ function mount(ctx: AppContext): void {
     engineCommands: () => engine,
     refreshEngine: () => { void loadEngine(); },
     runEngine: (name) => { void line.run(name); },
+    settings: () => settings.hits(),
+    hasDoc: () => !!docStore.current(),
   });
 
   const layout = (p: Prefs): void => {

@@ -49,10 +49,16 @@ def jt(path, report, target, options):
     return bring.drawing(path, report, target, options)
 
 
+def shapes(path, report, target, options):
+    from app.interchange.brep import shapefile
+
+    return shapefile.drawing(path, report, target, options)
+
+
 READERS = {
     ".sat": acis, ".sab": acis, ".x_t": parasolid, ".xmt_txt": parasolid, ".x_b": parasolid, ".xmt_bin": parasolid,
     ".sldprt": solidworks, ".sldasm": solidworks, ".slddrw": solidworks, ".gh": grasshopper, ".ghx": grasshopper,
-    ".jt": jt, ".skp": sketchup, ".rvt": revit, ".rfa": revit, ".rte": revit,
+    ".jt": jt, ".skp": sketchup, ".rvt": revit, ".rfa": revit, ".rte": revit, ".brep": shapes, ".brp": shapes,
 }
 FORMATS = [
     (".sat", "ACIS text (needs the kernel)", "sat"), (".sab", "ACIS binary (needs the kernel)", "sat"),
@@ -61,5 +67,6 @@ FORMATS = [
     (".sldprt", "SolidWorks part (needs the kernel)", "solidworks"), (".sldasm", "SolidWorks assembly (needs the kernel)", "solidworks"),
     (".slddrw", "SolidWorks drawing", "solidworks"), (".gh", "Grasshopper definition", "graph"), (".ghx", "Grasshopper definition, XML", "graph"),
     (".jt", "JT model (solids need the kernel)", "jt"), (".skp", "SketchUp model", "mesh"), (".rvt", "Revit project", "mesh"), (".rfa", "Revit family", "mesh"), (".rte", "Revit template", "mesh"),
+    (".brep", "Kernel shape text (needs the kernel)", "brep"), (".brp", "Kernel shape text (needs the kernel)", "brep"),
 ]
 EXT = tuple(READERS)

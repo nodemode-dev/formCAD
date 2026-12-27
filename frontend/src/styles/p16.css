@@ -99,13 +99,23 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-2);
   align-items: center;
-  min-height: 22px;
+  height: 22px;
   padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--bim-depth, 0) * var(--space-3));
   cursor: pointer;
 }
 .bim-node:hover { background: var(--bg-hover); }
 .bim-node.is-on { background: var(--accent-soft); }
-.bim-node.is-group { cursor: default; color: var(--text-secondary); font-weight: 600; }
+.bim-node.is-group { color: var(--text-secondary); font-weight: 600; }
+.bim-node { grid-template-columns: 12px minmax(0, 1fr) auto; }
+.bim-node-fold { display: grid; place-items: center; visibility: hidden; }
+.bim-node.is-group .bim-node-fold { visibility: visible; }
+.bim-node.is-shut .bim-node-fold { transform: rotate(-90deg); }
+.bim-window { box-sizing: border-box; }
+.bim-panel .is-away { display: none; }
+.bim-toolopts { min-height: calc(var(--ctl-md) * 7); align-content: start; }
+.bim-card { display: grid; gap: 2px; min-height: calc(var(--ctl-sm) * 3); align-content: start; }
+.bim-card .u8-read output { white-space: normal; overflow-wrap: anywhere; }
+.bim-revs { height: 108px; }
 .bim-node-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bim-node-cls { color: var(--text-secondary); font-size: var(--fs-11); }
 

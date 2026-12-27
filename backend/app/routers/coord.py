@@ -49,7 +49,7 @@ def _handle(doc, h: dict, mid: str, tmp: list) -> str:
             raise HTTPException(400, "The building has no elements.")
         d = tempfile.mkdtemp(prefix="fc-clash-")
         path = os.path.join(d, "building.ifc")
-        export.write(export.payload(hb, path, "IFC4", "design", "", key=identity.of(doc.drawing)))
+        export.write({**export.payload(hb, path, "IFC4", "design", "", key=identity.of(doc.drawing)), "bounds": None})
         handle = bim.call("open", {"path": path})["model"]
         tmp.append((handle, d))
         return handle

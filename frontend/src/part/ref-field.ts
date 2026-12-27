@@ -131,6 +131,15 @@ export class RefSlotView {
     this.deps.change();
   }
 
+  drop(pid: number): boolean {
+    if (!this.items.some((i) => i.pid === pid)) return false;
+    this.items = this.items.filter((i) => i.pid !== pid);
+    this.dirty = true;
+    this.paint();
+    this.deps.change();
+    return true;
+  }
+
   private paint(): void {
     setText(this.hint, this.items.length && this.slot.multi ? String(this.items.length) : '');
     patchList<RefItem>(this.list, this.items, {

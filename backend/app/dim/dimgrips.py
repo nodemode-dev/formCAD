@@ -1,3 +1,5 @@
+import math
+
 LAYOUT = {
     "linear": ("d0", "d13", "d14"),
     "aligned": ("d0", "d13", "d14"),
@@ -34,7 +36,30 @@ def points(e):
     return out
 
 
+def _turn(e, gid, t):
+    """The arrow of a radius or diameter goes round its circle; the size it measures stays."""
+    far = [float(e.def_point[0]), float(e.def_point[1])]
+    tip = [float(e.p15[0]), float(e.p15[1])]
+    whole = e.dim_type == "diameter"
+    c = [(far[0] + tip[0]) / 2.0, (far[1] + tip[1]) / 2.0] if whole else far
+    r = math.dist(c, tip)
+    n = math.dist(c, t[:2])
+    if r < 1e-12 or n < 1e-12:
+        return False
+    s = -1.0 if gid == "d0" else 1.0
+    u = [s * (t[0] - c[0]) / n, s * (t[1] - c[1]) / n]
+    e.p15 = [c[0] + u[0] * r, c[1] + u[1] * r, 0.0]
+    if whole:
+        e.def_point = [c[0] - u[0] * r, c[1] - u[1] * r, 0.0]
+    return True
+
+
 def stretch(e, gid, t):
+    if e.dim_type in ("radius", "diameter") and e.p15 and (gid in ("d15", "text") or (gid == "d0" and e.dim_type == "diameter")):
+        if not _turn(e, gid, t):
+            return False
+        if gid != "text":
+            return True
     if gid == "text":
         e.text_point = [t[0], t[1], 0.0]
         e.text_moved = True

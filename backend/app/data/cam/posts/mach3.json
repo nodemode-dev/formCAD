@@ -59,7 +59,7 @@
   "header": [
    "({program})",
    "[(Generated {date})]",
-   "G90 G94 G17 G40 G49 G80 {units_code}"
+   "G90 G91.1 G94 G17 G40 G49 G80 {units_code}"
   ],
   "footer": [
    "M5",
@@ -70,6 +70,10 @@
    "M5",
    "T{tool} M6",
    "G43 H{h}"
+  ],
+  "approach": [
+   "G0 {zw}",
+   "G0 {xy}"
   ],
   "spindle_cw": "S{rpm} M3",
   "spindle_ccw": "S{rpm} M4",

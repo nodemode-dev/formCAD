@@ -493,11 +493,18 @@ def feature_users(d) -> dict:
 
     out: dict = {}
     for rec in store.records(d).values():
-        names = [str(r.get("name") or r.get("ref") or "") for r in plane_refs(rec)]
-        names += [v for k, v in (rec.get("params") or {}).items() if k in ("plane", "axis") and rec["type"] in ("mirror", "pattern") and isinstance(v, str)]
-        for name in names:
+        for name in names_used(rec):
             out.setdefault(name.casefold(), []).append(rec["label"])
     return out
+
+
+def names_used(rec) -> list:
+    names = [str(r.get("name") or r.get("ref") or "") for r in plane_refs(rec)]
+    return names + [v for k, v in (rec.get("params") or {}).items() if k in ("plane", "axis") and rec["type"] in ("mirror", "pattern") and isinstance(v, str)]
+
+
+def stood_on(rec) -> set:
+    return {n.casefold() for n in names_used(rec) if n}
 
 
 def rename_features(d, old, new) -> None:
@@ -566,7 +573,7 @@ def delete(d, name) -> dict:
     return {"removed": rec["name"]}
 
 
-def rebuild(d) -> dict:
+def rebuild(d, rescue=None) -> dict:
     r = Resolver(d)
     bad = []
     for rec in records(d):
@@ -574,8 +581,10 @@ def rebuild(d) -> dict:
             g = resolve(d, rec["kind"], rec["method"], rec["params"], r)
             status, msg = "ok", ""
         except (RefError, work.SolidError) as err:
-            g, status, msg = rec["geometry"], "error", str(err)
-            bad.append(rec["name"])
+            g, status, msg = rescue(rec) if rescue is not None else None, "ok", ""
+            if g is None:
+                g, status, msg = rec["geometry"], "error", str(err)
+                bad.append(rec["name"])
         if g != rec["geometry"] or status != rec["status"] or msg != rec["message"]:
             fixed = copy.deepcopy(rec)
             fixed.update(geometry=g, status=status, message=msg)

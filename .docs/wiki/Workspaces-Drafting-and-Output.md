@@ -2,9 +2,11 @@
 
 **Drafting.** The full 2D floor: draw, modify, arrays, hatch, text, dimensions with associativity, leaders and tables. Start with `line`, `circle`, `pline`; edit with `move`, `trim`, `offset`, `fillet`; annotate with `dimlinear`, `mtext`, `table`. Copy and paste between drawings (`copyclip`, `pasteclip`, `pasteblock`), change what lies on top (`draworder`), hide the rest (`isolateobjects`), pick what looks alike (`selectsimilar`), and remove duplicates (`overkill`). A sketch of 3,000 lines with 9,000 constraints changes in about a second.
 
-**Blocks and layouts.** `block` and `insert`, attributes (`attdef`, `attedit`), the Block Editor (`bedit`), external references (`xattach`), paper space (`layout`, `mview`, `pagesetup`).
+**Your own axes and filters.** `ucs` moves and turns the coordinate system that typed points use, `filter` picks by several conditions, `spell` checks texts, `laytrans` moves objects to the layers of another standard, `help` explains a command.
 
-**Plotting.** `plot` to PDF with layers and searchable text, PNG (`pngout`) and SVG (`svgout`); plot styles through `stylesmanager`. Sheet sets (`sheetset`, `sheetlist`, `sheetpublish`, `sheetpackage`) number, publish and pack the layouts of many drawings.
+**Blocks and layouts.** Dynamic blocks change with cyan grips or in Properties. `block` and `insert`, attributes (`attdef`, `attedit`), the Block Editor (`bedit`), external references (`xattach`), paper space (`layout`, `mview`, `pagesetup`).
+
+**Plotting.** `plot` to PDF with layers and searchable text, PNG (`pngout`) and SVG (`svgout`); plot styles through `stylesmanager`, which reads and writes .ctb and .stb files. `etransmit` packs a drawing with everything it uses. `filelosses` says what each kind of file would leave out. Sheet sets (`sheetset`, `sheetlist`, `sheetpublish`, `sheetpackage`) number, publish and pack the layouts of many drawings.
 
 **Underlays and standards.** Attach pictures and PDF pages (`imageattach`, `pdfattach`), snap to a PDF's lines, or turn a page into objects (`pdfimport`). Check drawings against your office's layers and styles (`standards`, `standardsbatch`).
 

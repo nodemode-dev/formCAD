@@ -4,6 +4,8 @@ import type { Palette } from './kit';
 import type { Vec3 } from './types';
 
 const SIZE = 124;
+const SMALL = 88;
+const NARROW = 480;
 const MARGIN = 10;
 const MID = 1.2;
 const EDGE = 0.4;
@@ -101,7 +103,8 @@ export class ViewCube {
   top = 0;
 
   rect(w: number): { x: number; y: number; size: number } {
-    return { x: w - SIZE - MARGIN, y: this.top + MARGIN, size: SIZE };
+    const size = w < NARROW ? SMALL : SIZE;
+    return { x: w - size - MARGIN, y: this.top + MARGIN, size };
   }
 
   contains(px: number, py: number, w: number): boolean {

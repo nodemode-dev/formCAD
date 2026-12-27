@@ -13,7 +13,37 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  seen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      fresh: ${{ steps.look.outputs.fresh }}
+    steps:
+      - name: Whether exactly these files passed before
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fresh=true
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) || tree=
+            if [ -n "$tree" ]; then
+              export tree
+              hit=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&per_page=100" --jq '[.workflow_runs[] | select(.head_commit.tree_id == env.tree and .head_repository.full_name == env.GITHUB_REPOSITORY) | .html_url] | first // ""') || hit=
+              if [ -n "$hit" ]; then
+                fresh=false
+                echo "The same files passed in $hit, so the tests are not run again." | tee -a "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+          fi
+          echo "fresh=$fresh" >> "$GITHUB_OUTPUT"
+
   frontend:
+    needs: seen
+    if: needs.seen.outputs.fresh == 'true' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -32,6 +62,8 @@ jobs:
       - run: npm run build
 
   backend:
+    needs: seen
+    if: needs.seen.outputs.fresh == 'true' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -61,10 +93,19 @@ jobs:
           curl -sf http://127.0.0.1:8290/api/health
 
   scripts:
+    needs: seen
+    if: needs.seen.outputs.fresh == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python faults (ruff, rules in ruff.toml)
+        run: |
+          pip install ruff==0.16.9
+          ruff check --output-format github
       - name: Shell syntax and executable bits
         run: |
           status=0
@@ -97,6 +138,8 @@ jobs:
           PY
 
   shell:
+    needs: seen
+    if: needs.seen.outputs.fresh == 'true' || github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
@@ -121,9 +164,28 @@ jobs:
         working-directory: src-tauri
         run: cargo check --locked
 
-  test:
+  linux:
+    name: linux (${{ matrix.part }})
+    needs: seen
+    if: needs.seen.outputs.fresh == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {part: interface logic and scripts, layer: unit, args: ''}
+          - {part: engine automation, layer: engine, args: "--ignore-glob='tests/a[!u]*' --ignore-glob='tests/[b-z]*'"}
+          - {part: engine a-l, layer: engine, args: "--ignore-glob='tests/au*' --ignore-glob='tests/[m-z]*'"}
+          - {part: engine m-z, layer: engine, args: "--ignore-glob='tests/[a-l]*'"}
+          - {part: workers manufacture, layer: workers, args: "--ignore-glob='tests/[a-l]*' --ignore-glob='tests/m[!a]*' --ignore-glob='tests/[n-z]*'"}
+          - {part: workers other, layer: workers, args: "--ignore-glob='tests/ma*'"}
+          - {part: browser a-c, layer: browser, args: "--reruns 1 --ignore-glob='e2e/test_[d-z]*'"}
+          - {part: browser d-e, layer: browser, args: "--reruns 1 --ignore-glob='e2e/test_[a-c]*' --ignore-glob='e2e/test_[f-z]*'"}
+          - {part: browser f-m, layer: browser, args: "--reruns 1 --ignore-glob='e2e/test_[a-e]*' --ignore-glob='e2e/test_[n-z]*'"}
+          - {part: browser n-r, layer: browser, args: "--reruns 1 --ignore-glob='e2e/test_[a-m]*' --ignore-glob='e2e/test_[s-z]*'"}
+          - {part: browser s, layer: browser, args: "--reruns 1 --ignore-glob='e2e/test_[a-r]*' --ignore-glob='e2e/test_[t-z]*'"}
+          - {part: browser t-z, layer: browser, args: "--reruns 1 --ignore-glob='e2e/test_[a-s]*'"}
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Linux packages
@@ -146,56 +208,70 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install the engine, the frontend, the development workers and the test tools
-        id: tools
+      - name: Install the engine and the test tools
         env:
           FORMCAD_LOCKED: 1
         run: |
           setup/install_backend
+          source setup/lib.sh
+          fc_venv
+          pip install -r backend/requirements-test.txt
+      - name: Install the frontend and the development workers
+        if: matrix.layer != 'engine'
+        env:
+          FORMCAD_LOCKED: 1
+        run: |
           setup/install_frontend
           setup/install_kernel
           setup/install_mesher
           setup/install_bim
+      - name: Install the browser
+        if: matrix.layer == 'browser'
+        run: |
           source setup/lib.sh
           fc_venv
-          pip install -r backend/requirements-test.txt
           python -m playwright install --with-deps chromium
       - name: Third-party notices cover what ships
+        if: matrix.layer == 'unit'
         run: python3 setup/notices.py --check
-      - name: Interface logic
-        timeout-minutes: 3
-        run: ./formCAD test unit
-      - name: Engine, areas a to h
-        timeout-minutes: 7
-        run: ./formCAD test engine --ignore-glob='tests/[i-z]*'
-      - name: Engine, areas i to z
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
-        timeout-minutes: 7
-        run: ./formCAD test engine --ignore-glob='tests/[a-h]*'
-      - name: Kernel, mesher and BIM workers
+      - name: Tests
         timeout-minutes: 7
         env:
-          FORMCAD_TEST_WORKERS: required
-        run: ./formCAD test workers
+          FORMCAD_TEST_WORKERS: ${{ matrix.layer == 'workers' && 'required' || '' }}
+        run: ./formCAD test ${{ matrix.layer }} ${{ matrix.args }}
       - name: Setup scripts
-        timeout-minutes: 3
+        if: matrix.layer == 'unit'
+        timeout-minutes: 5
         run: ./formCAD test scripts
-      - name: The app in a browser, tests a to p
-        timeout-minutes: 7
-        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[q-z]*'
-      - name: The app in a browser, tests q to z
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
-        timeout-minutes: 7
-        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[a-p]*'
+
+  test:
+    needs: [seen, frontend, backend, scripts, shell, linux, engine-systems, engine-freeze]
+    if: always() && needs.seen.outputs.fresh != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
 
   engine-systems:
-    needs: [backend]
+    name: engine-systems (${{ matrix.os }}, ${{ matrix.part }})
+    needs: seen
+    if: needs.seen.outputs.fresh == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        include:
+          - {os: macos-latest, part: automation and a-l}
+          - {os: macos-latest, part: core and m-z}
+          - {os: windows-latest, part: automation}
+          - {os: windows-latest, part: core and a-l}
+          - {os: windows-latest, part: m-z}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
@@ -226,28 +302,46 @@ jobs:
           for word in "${FC_NOTES[@]}"; do case "$word" in *[!A-Za-z0-9._-]*) printf '::error::not a clean package name: %q\n' "$word"; exit 1 ;; esac; done
           printf '%s words for PyInstaller\n' "${#FC_NOTES[@]}"
           [ "${#FC_NOTES[@]}" -gt 20 ]
-      - name: Engine, core and automation
+      - name: Engine, automation
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(matrix.part, 'automation') }}
         timeout-minutes: 7
         run: |
           source setup/lib.sh
           fc_venv
           cd backend
-          python -m pytest tests/core tests/automation -m "$LAYER" $STUCK
+          python -m pytest tests/automation -m "$LAYER" $STUCK
+      - name: Engine, core
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(matrix.part, 'core') }}
+        timeout-minutes: 7
+        run: |
+          source setup/lib.sh
+          fc_venv
+          cd backend
+          python -m pytest tests/core -m "$LAYER" $STUCK
       - name: What the sandbox of macOS refused
         if: ${{ failure() && runner.os == 'macOS' }}
         timeout-minutes: 3
         run: sudo log show --last 8m --style compact --predicate 'eventMessage CONTAINS "deny(1)"' | grep -i python | tail -80 || true
-      - name: Engine, everything else
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Engine, other areas a to l
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(matrix.part, 'a-l') }}
         timeout-minutes: 7
         run: |
           source setup/lib.sh
           fc_venv
           cd backend
-          python -m pytest tests --ignore=tests/core --ignore=tests/automation -m "$LAYER" $STUCK
+          python -m pytest tests --ignore=tests/core --ignore=tests/automation --ignore-glob='tests/[m-z]*' -m "$LAYER" $STUCK
+      - name: Engine, areas m to z
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(matrix.part, 'm-z') }}
+        timeout-minutes: 7
+        run: |
+          source setup/lib.sh
+          fc_venv
+          cd backend
+          python -m pytest tests --ignore-glob='tests/[a-l]*' -m "$LAYER" $STUCK
 
   engine-freeze:
-    needs: [frontend, backend]
+    needs: seen
+    if: needs.seen.outputs.fresh == 'true'
     strategy:
       fail-fast: false
       matrix:

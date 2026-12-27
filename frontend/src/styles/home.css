@@ -56,6 +56,9 @@ html[dir='rtl'] :is(.cv-home-nav-hide, .cv-home-nav-show, .cv-home-resizer) { sc
 .cv-home-formats { display: flex; flex-wrap: wrap; gap: 6px; }
 .cv-home-format { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-10); letter-spacing: 0.04em; }
 .cv-home-format.is-waiting { visibility: hidden; }
+.cv-home-units { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
+.cv-home-units .cv-seg button { height: var(--ctl-md); min-width: 92px; color: var(--text-secondary); font: inherit; font-size: var(--fs-12); }
+.cv-home-units .cv-seg button.is-active { color: var(--accent-ink); font-weight: 600; }
 .cv-key { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 var(--space-1); border: 1px solid var(--line-2); border-radius: 5px; background: var(--surface-1); color: var(--text-secondary); font: inherit; font-family: var(--font-mono); font-size: var(--fs-11); }
 
 .cv-home-section { margin-top: 36px; }

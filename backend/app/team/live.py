@@ -6,6 +6,7 @@ import secrets
 import threading
 import time
 
+from app import __version__
 from app.doc import events
 from app.doc.service import DocumentFault, service
 from app.doc.undo import UndoManager
@@ -20,6 +21,9 @@ CHECK_EVERY = 3.0
 CHECK_MAX = 20000
 PING_EVERY = 5.0
 MAX_NOTES = 50
+REOPENED = 256
+VERSIONS = "%s runs %s and this computer FormCAD %s. Install the same version on both, or one of them may not know what the other draws."
+SILENT = {"ping_interval": 5, "ping_timeout": 10}
 MAX_SHOWN = 200
 SOCKET_ERRORS = (OSError, TimeoutError, EOFError)
 sessions: dict = {}
@@ -32,7 +36,20 @@ def link_of(d) -> dict | None:
         return None
     if t.get("cert"):
         wire.know(t["url"], t["cert"])
-    return t
+    now = wire.current(t["url"])
+    return t if now == t["url"] else {**t, "url": now}
+
+
+def rejoined(url: str) -> None:
+    """After joining again: drawings shared under the server's old address go on at the new one, and those it had refused try again."""
+    for s in list(sessions.values()):
+        now = wire.current(s.url)
+        if now != s.url:
+            s.url = now
+            with s.doc.lock:
+                s.doc.drawing.header[shared.LINK] = s.plain()
+        if s.url == url and s.state == "refused" and not s.stopped.is_set():
+            s.again()
 
 
 def _places_file() -> str:
@@ -117,6 +134,11 @@ class Session:
         self.sizes: collections.deque = collections.deque(maxlen=500)
         self.threads: list = []
         self.replaced: list = []
+        self.reopened = not link.get("fresh") and bool(link.get("origin") and "queue" in link)
+        self.heard: dict = {}
+        self.met: set = set()
+        self.host_app = __version__
+        self.acked = 0
 
     def attach(self) -> None:
         d = self.doc.drawing
@@ -125,6 +147,8 @@ class Session:
         self.doc.live = self.co
         self.doc.undo = UndoManager()
         shared.seat(d, self.co.slot, self.co.origin)
+        if self.reopened:
+            d.next_handle += REOPENED
 
     def plain(self) -> dict:
         return {"url": self.url, "doc": self.remote, "name": self.name, "user": self.user, "uid": self.uid, "cid": self.cid, "role": self.role, **({"cert": self.cert} if self.cert else {})}
@@ -134,9 +158,17 @@ class Session:
         return {**self.plain(), "slot": co.slot, "origin": co.origin, "rev": co.rev, "seq": co.seq, "queue": [c.row() for c in co.pending]}
 
     def start(self) -> None:
-        self.threads = [threading.Thread(target=self._reader, name="team-live-in", daemon=True), threading.Thread(target=self._writer, name="team-live-out", daemon=True)]
+        self.threads = [threading.Thread(target=self._reader, name="team-live-in", daemon=True), threading.Thread(target=self._writer, name="team-live-out", daemon=True), threading.Thread(target=self._beat, name="team-live-beat", daemon=True)]
         for t in self.threads:
             t.start()
+
+    def again(self) -> None:
+        if self.threads[0].is_alive():
+            return
+        self.replaced = []
+        self._set("connecting")
+        self.threads[0] = threading.Thread(target=self._reader, name="team-live-in", daemon=True)
+        self.threads[0].start()
 
     def stop(self) -> None:
         self.stopped.set()
@@ -169,7 +201,7 @@ class Session:
 
         ssl = wire.verify(self.url) if self.url.startswith("https://") else None
         address = "ws" + self.url[4:] + "/live/docs/" + self.remote + "/socket"
-        kw = {"ssl": ssl} if ssl is not None else {}
+        kw = {**SILENT, **({"ssl": ssl} if ssl is not None else {})}
         return connect(address, additional_headers=wire.headers(self.url), open_timeout=8, close_timeout=2, max_size=8 * 1024 * 1024, proxy=None, **kw)
 
     def _reader(self) -> None:
@@ -180,7 +212,7 @@ class Session:
             try:
                 ws = self._connect()
                 self.ws = ws
-                ws.send(json.dumps({"t": "hello", "proto": PROTO, "cid": self.cid, "since": self.co.rev}))
+                ws.send(json.dumps({"t": "hello", "proto": PROTO, "app": __version__, "cid": self.cid, "since": self.co.rev}))
                 self._listen(ws)
             except ConnectionClosed as err:
                 code = err.rcvd.code if err.rcvd is not None else 0
@@ -200,7 +232,13 @@ class Session:
                 if err.status in (401, 403):
                     self._set("refused", str(err))
                     return
-            except (InvalidHandshake, *SOCKET_ERRORS):
+            except InvalidHandshake:
+                said = self._turned_away()
+                if said:
+                    self._offline()
+                    self._set("refused", said + " Your changes stay in this copy. Join the team server again to go on.")
+                    return
+            except SOCKET_ERRORS:
                 pass
             except Exception as err:
                 self.fails += 1
@@ -283,13 +321,32 @@ class Session:
                 self._fetch_log()
                 return
             at = r["rev"]
-            if r.get("own") or r.get("cid") == self.cid:
+            if r.get("own") or r.get("cid") == self.cid and self._still_waits(r):
                 items.append({"own": True, "rev": r["rev"], "seq": r["seq"]})
             else:
                 items.append({"rev": r["rev"], "who": r["who"] + ("'s agent" if r.get("agent") else ""), "ops": r["ops"]})
                 if r.get("blobs"):
                     self._fetch_blobs(r["blobs"])
         self._receive(items, refused)
+
+    def _still_waits(self, row: dict) -> bool:
+        """Whether this copy still holds the change the host has from it. A file saved before the change was made, and opened after a crash, does not: it takes the change like anyone else's."""
+        if not self.reopened:
+            return True
+        c = next((c for c in list(self.co.pending) if c.seq == row["seq"]), None)
+        return c is not None and json.loads(shared.outward(c.text)) == row["ops"]
+
+    def _renumber(self, acked: int) -> None:
+        """Changes made in a reopened file count on from the last one the host has, also where that one is missing in the file."""
+        co = self.co
+        with self.doc.lock:
+            top = max([co.seq, acked, *(c.seq for c in co.pending)])
+            if any(c.seq <= acked for c in co.pending):
+                for c in co.pending:
+                    top += 1
+                    c.seq = top
+            co.seq = top
+        self.reopened = False
 
     def _receive(self, items: list, refused: list) -> None:
         if not items and not refused:
@@ -323,6 +380,11 @@ class Session:
         if kind == "welcome":
             if m.get("proto") != PROTO:
                 raise TeamError("The host runs another version of FormCAD.", 403)
+            self.acked = int(m.get("acked") or 0)
+            theirs = str(m.get("app") or "")[:20]
+            if theirs != self.host_app and theirs != __version__:
+                self.note(VERSIONS % ("The host", "FormCAD " + theirs if theirs else "an older FormCAD", __version__), "warn")
+            self.host_app = theirs
             self.role = m["role"]
             co.viewer = m["role"] != "editor"
             self.name = m["name"]
@@ -339,14 +401,19 @@ class Session:
             self.live = True
             co.online = True
             self.sent_at.clear()
-            with self.doc.lock:
-                co.seq = max(co.seq, *(c.seq for c in co.pending), 0) if co.pending else co.seq
+            self._renumber(self.acked)
             self._set("live")
             self.shown = None
             co.wake.set()
         elif kind == "peers":
             self._peers([p for p in m["peers"] if p["cid"] != self.cid])
         elif kind == "p":
+            a = m["p"].get("agent")
+            if a:
+                was = self.heard.get(m["cid"])
+                if was is None or was[0] != a["t"]:
+                    was = self.heard[m["cid"]] = (a["t"], round(time.time(), 1))
+                a["t"] = was[1]
             self.seen[m["cid"]] = m["p"]
             self.tell("p", cid=m["cid"], p=m["p"])
         elif kind == "holds":
@@ -374,6 +441,11 @@ class Session:
             self.tell("versions")
 
     def _peers(self, rows: list) -> None:
+        for p in rows if self.host_app == __version__ else ():
+            if p["cid"] not in self.met:
+                self.met.add(p["cid"])
+                if p.get("app") != __version__:
+                    self.note(VERSIONS % (p["name"], "FormCAD " + p["app"] if p.get("app") else "an older FormCAD", __version__), "warn")
         self.peers = {p["cid"]: p for p in rows}
         self.seen = {k: v for k, v in self.seen.items() if k in self.peers}
         self.shown = None
@@ -392,6 +464,10 @@ class Session:
         rev, acked = int(r.headers["X-Rev"]), int(r.headers["X-Acked"])
         d.blobs.update(self.doc.drawing.blobs)
         self._fetch_blobs(blob_names(d), d)
+        if self.reopened:
+            unsure = [c for c in self.co.pending if c.seq <= acked]
+            if unsure:
+                self.note("The host may have %d of your older changes already, so they are not sent again.%s" % (len(unsure), self.rescue([])), "warn")
         with self.doc.lock:
             self.co.pending = [c for c in self.co.pending if c.seq > acked]
             self.co.seq = max(self.co.seq, acked)
@@ -436,7 +512,6 @@ class Session:
 
     def _writer(self) -> None:
         co = self.co
-        pinged = 0.0
         while not self.stopped.is_set():
             co.wake.wait(0.05 if self.peers and self.live else 0.4)
             co.wake.clear()
@@ -448,20 +523,34 @@ class Session:
                 if self.peers:
                     self._send_presence(ws)
                     self._send_holds(ws)
-                now = time.monotonic()
-                if now - pinged > PING_EVERY:
-                    pinged = now
-                    ws.send('{"t":"ping"}')
                 if not co.pending:
                     if co.mixed:
                         co.settle()
-                    self._send_check(ws, now)
+                    self._send_check(ws, time.monotonic())
             except TeamError as err:
                 if err.status not in (409, 503):
                     self.note(str(err), "warn")
                 self._drop(ws)
             except Exception:
                 self._drop(ws)
+
+    def _beat(self) -> None:
+        """Goes on while a large change is on its way, so the host does not take this computer for gone."""
+        while not self.stopped.wait(PING_EVERY):
+            ws = self.ws
+            if self.live and ws is not None:
+                try:
+                    ws.send('{"t":"ping"}')
+                except Exception:
+                    self._drop(ws)
+
+    def _turned_away(self) -> str:
+        """Why the host does not open the connection; nothing where it only cannot be reached."""
+        try:
+            rows = wire.request(self.url, "GET", "/live/docs")["docs"]
+        except TeamError as err:
+            return str(err) if err.status in (401, 403) else ""
+        return "" if any(r["id"] == self.remote for r in rows) else "The host does not share this drawing any more."
 
     def _drop(self, ws) -> None:
         self.live = False

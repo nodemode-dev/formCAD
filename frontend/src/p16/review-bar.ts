@@ -1,15 +1,19 @@
 import { el, setClass, setDisabled, setText, setValue } from '../ui/dom';
 import { t } from '../ui/i18n';
+import { RowMore } from '../ui/row-more';
 import { toast } from '../ui/toast';
 import { docUrl, req, text } from '../u8/net';
 import { inkOf, MARK_COLOURS } from './review-draw';
 import { iconButton, labelOf, pagesOf, pickHand, step, TOOLS, useTool } from './review-kit';
 import { changePicked, keep, kept, lookOf, picks, rememberLook } from './review-marks';
+import { showSide, sideShown } from './review-side-shown';
 import type { Style } from './review-math';
 import { scaleOf } from './review-type';
 import { reviewView, ropts } from './review-view';
 import { twin } from './review-twin';
 import { printSet, saveInto, saveSet } from './review-out';
+import { OWN, ownStamp } from './review-stamp';
+import { grabWords } from './review-words';
 import { bim, type Json } from './store';
 
 const PAPER = 96 / 25.4;
@@ -27,6 +31,7 @@ function chooser(label: string, rows: Array<readonly [string, string]>, run: (v:
   s.setAttribute('aria-label', t(label));
   s.addEventListener('change', () => { run(s.value); reviewView.focus(); });
   const room = el('<span class="rvw-opt"></span>');
+  room.dataset.label = t(label);
   room.append(s);
   host.append(room);
   return s;
@@ -61,7 +66,7 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
   tools.setAttribute('aria-label', t('Markup tools'));
   const z = (): typeof reviewView.zoom => reviewView.zoom;
 
-  const side = iconButton('panelProps', 'Thumbnails, bookmarks and search', () => { keep({ sideOpen: !kept.sideOpen }); bim.emit(); });
+  const side = iconButton('panelProps', 'Thumbnails, bookmarks and search', () => { showSide(!sideShown()); bim.emit(); });
   const prev = iconButton('chevronLeft', 'Previous sheet', () => step(-1), 'Page Up'), next = iconButton('chevronRight', 'Next sheet', () => step(1), 'Page Down');
   const go = el<HTMLInputElement>('<input class="cv-input rvw-go" type="text" spellcheck="false" autocomplete="off">');
   go.setAttribute('aria-label', t('Go to sheet number'));
@@ -82,7 +87,8 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
   const pair = iconButton('dwViews', 'Two sheets side by side', () => twin.toggle());
   const list = iconButton('viewList', 'Markup list', () => { keep({ list: !kept.list }); bim.emit(); });
   const into = iconButton('save', 'Save the markups into the PDF', () => void saveInto()), save = iconButton('saveAs', 'Save a PDF with the markups as...', () => void saveSet(false)), flat = iconButton('smFlat', 'Save flattened PDF...', () => void saveSet(true)), print = iconButton('print', 'Print the sheets...', () => void printSet());
-  top.append(side, sep(), prev, go, of, next, sep(), iconButton('zoomOut', 'Zoom out', () => z().by(1 / 1.4), '-'), pct, iconButton('zoomIn', 'Zoom in', () => z().by(1.4), '+'), fitPage, fitWide, sep(), pointer, hand, sep(), pair, list, el('<span class="rvw-grow"></span>'));
+  const away = iconButton('zoomOut', 'Zoom out', () => z().by(1 / 1.4), '-'), near1 = iconButton('zoomIn', 'Zoom in', () => z().by(1.4), '+');
+  top.append(side, sep(), prev, go, of, next, sep(), away, pct, near1, fitPage, fitWide, sep(), pointer, hand, sep(), pair, list, el('<span class="rvw-grow"></span>'));
 
   const btns = new Map<string, HTMLButtonElement>();
   let group = '';
@@ -114,8 +120,13 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
   const size = chooser('Text height', SIZES.map((w) => [String(w), `${w} mm`]), (v) => restyle({ font_size: Number(v) }), top);
   const seen = chooser('Opacity', SEEN.map((w) => [String(w), `${Math.round(w * 100)}%`]), (v) => restyle({ opacity: Number(v) }), top);
   const fill = chooser('Fill', [['', t('No fill')], ...MARK_COLOURS.map((c) => [c, t(COLOUR_NAME[c])] as const)], (v) => restyle({ fill: v }), top);
-  const stamp = chooser('Stamp', [], (v) => { ropts.stamp = v; if (picks.marks().every((m) => m.kind === 'stamp') && picks.ids().length) void changePicked({ text: v, custom: true }); }, top);
+  const stamp = chooser('Stamp', [], (v) => {
+    if (v === OWN) { void ownStamp().then((made) => { if (made) ropts.stamp = made; bim.emit(); }); return; }
+    ropts.stamp = v; if (picks.marks().every((m) => m.kind === 'stamp') && picks.ids().length) void changePicked({ text: v, custom: true }); }, top);
   top.append(sep(), into, save, flat, print);
+  const room = (s: HTMLSelectElement): HTMLElement => s.closest<HTMLElement>('.rvw-opt') ?? s;
+  const upper = new RowMore(top, { items: [room(seen), room(fill), room(width), room(size), room(stamp), print, flat, save, pair, inks, list, fitWide, hand, pointer, into, near1, pct, away, fitPage], lines: '.rvw-sep' });
+  const lower = new RowMore(tools, { items: [stay, ...[...btns.values()].reverse()], lines: '.rvw-sep', stays: (n) => n.classList.contains('is-on') });
 
   const near = (s: HTMLSelectElement, v: number): void => { const rows = [...s.options].map((o) => Number(o.value)), best = rows.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), rows[0]); setValue(s, String(best)); };
   const hide = (s: HTMLSelectElement, gone: boolean): void => setClass(s.closest('.rvw-opt'), 'is-gone', gone);
@@ -143,7 +154,7 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
       setText(of, on ? `${at + 1} / ${pages.length}` : '');
       setDisabled(prev, at <= 0);
       setDisabled(next, at < 0 || at >= pages.length - 1);
-      setClass(side, 'is-on', kept.sideOpen);
+      setClass(side, 'is-on', sideShown());
       setClass(list, 'is-on', kept.list);
       setClass(pair, 'is-on', twin.on);
       setClass(hand, 'is-on', reviewView.hand && !bim.rtool);
@@ -159,8 +170,7 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
       near(size, Number(s.now.font_size ?? 5));
       near(seen, Number(s.now.opacity ?? 1));
       setValue(fill, String(s.now.fill ?? ''));
-      const stamps = (bim.review?.stamps ?? []) as string[];
-      if (stamp.options.length !== stamps.length) { stamp.replaceChildren(...stamps.map((x) => new Option(t(x), x))); stamp.value = ropts.stamp; }
+      grabWords(stamp, [...((bim.review?.stamps ?? []) as string[]).map((x) => [x, t(x)] as const), ...(kept.stamps ?? []).map((x) => [x, x.split('\n')[0]] as const), [OWN, t('Own stamp...')]], ropts.stamp);
       hide(stamp, s.kind !== 'stamp');
       hide(fill, !['rect', 'cloud', 'ellipse', 'polygon', 'textbox'].includes(s.kind));
       hide(size, !['text', 'textbox', 'callout', 'dimension', 'area', 'perimeter', 'angle', 'volume'].includes(s.kind));
@@ -168,6 +178,8 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
       paintScale();
       zoomed();
       reviewView.zoom.moved = () => { zoomed(); twin.follow(); };
+      upper.fit();
+      lower.fit();
     },
   };
 }

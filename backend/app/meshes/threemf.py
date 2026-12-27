@@ -54,7 +54,8 @@ def hex_color(rgb):
     return "#%02X%02X%02X" % tuple(max(0, min(255, round(float(x) * 255.0))) for x in rgb)
 
 
-def write_3mf(parts: list, unit: str = "millimeter", title: str = "FormCAD") -> bytes:
+def write_3mf(parts: list, unit: str = "millimeter", title: str = "FormCAD", builds: list | None = None, description: str = "") -> bytes:
+    """builds places the parts: (index of the part, 4 by 4 matrix in mm, part number). Without it each part is built once where it is."""
     if unit not in UNIT_MM:
         raise MeshError("The 3MF unit is micron, millimeter, centimeter, inch, foot or meter.")
     palette, pictures, plans = [], {}, []
@@ -82,7 +83,7 @@ def write_3mf(parts: list, unit: str = "millimeter", title: str = "FormCAD") -> 
     out = io.StringIO()
     out.write('<?xml version="1.0" encoding="UTF-8"?>\n')
     out.write('<model unit="%s" xml:lang="en-US" xmlns="%s" xmlns:m="%s">\n' % (unit, CORE_NS, MATERIAL_NS))
-    out.write('<metadata name="Title">%s</metadata>\n<metadata name="Application">FormCAD</metadata>\n<resources>\n' % escape(title))
+    out.write('<metadata name="Title">%s</metadata>\n<metadata name="Application">FormCAD</metadata>\n%s<resources>\n' % (escape(title), '<metadata name="Description">%s</metadata>\n' % escape(description) if description else ""))
     pid = 1
     if palette:
         out.write('<basematerials id="1">\n')
@@ -100,6 +101,7 @@ def write_3mf(parts: list, unit: str = "millimeter", title: str = "FormCAD") -> 
     for p, (rest, wear) in zip(parts, plans):
         m = p["mesh"]
         if not len(m.t):
+            ids.append(None)
             continue
         worn = np.zeros((len(m.t), 4), dtype=np.int64)
         for g, color in wear:
@@ -126,10 +128,16 @@ def write_3mf(parts: list, unit: str = "millimeter", title: str = "FormCAD") -> 
         out.write("</triangles></mesh></object>\n")
         ids.append(pid)
         pid += 1
-    if not ids:
+    if not any(ids):
         raise MeshError("There are no triangles to write.")
     out.write("</resources>\n<build>\n")
-    out.write("".join('<item objectid="%d"/>\n' % i for i in ids))
+    if builds is None:
+        out.write("".join('<item objectid="%d"/>\n' % i for i in ids if i))
+    else:
+        for i, m, number in builds:
+            if ids[i]:
+                nums = [*np.asarray(m)[:3, :3].T.reshape(-1), *(np.asarray(m)[:3, 3] * scale)]
+                out.write('<item objectid="%d" transform="%s" partnumber=%s/>\n' % (ids[i], " ".join("%.9g" % x for x in nums), quoteattr(number)))
     out.write("</build>\n</model>\n")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:

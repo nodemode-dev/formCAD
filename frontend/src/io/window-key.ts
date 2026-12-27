@@ -1,4 +1,4 @@
-import { WEB } from '../web/host';
+import { WEB, webEngineGone } from '../web/host';
 import { adoptToken, token } from './api';
 import { whileOpen } from './closing';
 
@@ -51,6 +51,38 @@ async function load(): Promise<void> {
   }
 }
 
+export type Renewal = 'none' | 'same' | 'new';
+
+let away = false;
+
+/** While the engine is gone nothing may change, so a change is refused here before it leaves the page. */
+export function engineAway(on: boolean): void { away = on; }
+
+/** After the connection broke: whether the engine answers, and whether it is another one, which needs a new token and key. */
+export async function renewKey(): Promise<Renewal> {
+  if (WEB) return webEngineGone() ? 'none' : 'same';
+  const ctl = new AbortController();
+  const timer = window.setTimeout(() => ctl.abort(), 2500);
+  try {
+    const res = await plain('/api/window/key', { headers: { ...tokenHeaders(), ...(key ? { [HEADER]: key } : {}) }, signal: ctl.signal });
+    if (res.ok) {
+      const said = await res.json().catch(() => null) as { held?: unknown; packaged?: unknown } | null;
+      if (!said || said.packaged === true && said.held !== true) return 'none';
+      if (said.held === true) return 'same';
+    } else {
+      if (res.status !== 401) return 'none';
+      const page = new DOMParser().parseFromString(await (await plain('/', { cache: 'no-store', signal: ctl.signal })).text(), 'text/html');
+      const served = page.querySelector<HTMLMetaElement>('meta[name="formcad-token"]')?.content;
+      if (!served) return 'none';
+      adoptToken(served);
+    }
+    const got = await claim();
+    if (!got.key) return 'none';
+    key = got.key;
+    return 'new';
+  } catch { return 'none'; } finally { window.clearTimeout(timer); }
+}
+
 interface Claim { key: string; detail: string; wait: number | null }
 
 async function claim(): Promise<Claim> {
@@ -96,6 +128,7 @@ if (inPage) {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (!ours(input)) return plain(input, init);
     await ready;
+    if (away && (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase() !== 'GET') throw new TypeError('The engine is not reachable');
     const send = (more: RequestInit | undefined): Promise<Response> => {
       if (!key) return plain(input, more);
       const headers = new Headers(more?.headers ?? (input instanceof Request ? input.headers : undefined));

@@ -7,10 +7,12 @@ from app.doc import blocktools as BT
 from app.doc.blocktools import EditError
 from app.doc.blockxf import clone_through, insert_matrices
 from app.doc.model import block_space
-from app.text.model import affine
+from app.text.model import affine, compose
 
 PARAM_TYPES = ("linear", "rotation", "flip", "visibility", "point", "lookup", "base")
 ACTION_TYPES = ("stretch", "move", "scale", "rotate", "flip", "array")
+MAX_COLUMNS = 1000
+CUSTOM = "Custom"
 
 
 def definition(rec):
@@ -198,7 +200,7 @@ def evaluate(d, source, values) -> list:
     for p in dyn["parameters"]:
         if p["type"] == "visibility":
             want = str(values.get(p["name"], dfl[p["name"]])).casefold()
-            union = set()
+            union = {int(h) for h in p.get("all", [])}
             keep = set()
             for st in p["states"]:
                 mem = {int(h) for h in st.get("members", [])}
@@ -206,6 +208,8 @@ def evaluate(d, source, values) -> list:
                 if st["name"].casefold() == want:
                     keep = mem
             hidden |= union - keep
+            for h in keep & set(clones):
+                clones[h].visible = True
     for h in hidden:
         clones.pop(h, None)
         if h in order:
@@ -256,19 +260,24 @@ def evaluate(d, source, values) -> list:
                     if out is not None:
                         clones[h] = out
         elif t == "array":
-            cols = max(1, int(a.get("columns", 1)))
             rows = max(1, int(a.get("rows", 1)))
             cd = float(a.get("column_distance", 0.0))
             rd = float(a.get("row_distance", 0.0))
-            if p["type"] == "linear":
-                cd += (float(val) - float(dv)) * factor
+            ux, uy = (1.0, 0.0)
+            if p["type"] == "linear" and "columns" not in a and cd > 0:
+                cols = min(MAX_COLUMNS, int(math.floor(float(val) * factor / cd + 1e-9)) + 1)
+                ux, uy = _dir(p)
+            else:
+                cols = max(1, int(a.get("columns", 1)))
+                if p["type"] == "linear":
+                    cd += (float(val) - float(dv)) * factor
             for r in range(rows):
                 for c in range(cols):
                     if r == 0 and c == 0:
                         continue
                     for h in members:
                         cp = clones[h].copy_as_new()
-                        cp.move_by([c * cd, r * rd, 0.0])
+                        cp.move_by([c * cd * ux - r * rd * uy, c * cd * uy + r * rd * ux, 0.0])
                         extra_copies.append(cp)
     return [clones[h] for h in order if h in clones] + extra_copies
 
@@ -418,16 +427,26 @@ def check_value(p, v):
     raise EditError("%s cannot be set." % p["name"])
 
 
-def set_property(doc, handle, name, value) -> dict:
-    d = doc.drawing
-    ins = d.get(int(handle))
-    if ins is None or ins.kind != "insert":
-        raise EditError("Select a block reference.")
-    if d.layer_locked(ins.layer):
-        raise EditError("The object is on a locked layer.")
+def _same_value(a, b) -> bool:
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(a - b) < 1e-9
+    return a == b
+
+
+def _looked_up(dyn, vals) -> None:
+    """A lookup shows the row that fits the other values, or Custom."""
+    for p in dyn["parameters"]:
+        if p["type"] != "lookup":
+            continue
+        fits = [r["label"] for r in p["rows"] if r.get("values") and all(_p(dyn, k) is None or _same_value(vals[_p(dyn, k)["name"]], check_value(_p(dyn, k), v)) for k, v in r["values"].items())]
+        if any(r.get("values") for r in p["rows"]) and vals[p["name"]] not in fits:
+            vals[p["name"]] = fits[0] if fits else CUSTOM
+
+
+def changed_values(d, ins, name, value):
+    """The source block, its dynamic data and all values after one of them is set."""
     src = _source(d, ins)
-    rec = d.table_get("blocks", src)
-    dyn = definition(rec)
+    dyn = definition(d.table_get("blocks", src))
     if dyn is None:
         raise EditError("This block reference has no dynamic properties.")
     p = _p(dyn, name)
@@ -441,7 +460,51 @@ def set_property(doc, handle, name, value) -> dict:
             q = _p(dyn, k)
             if q is not None:
                 vals[q["name"]] = check_value(q, v)
-    return _apply(doc, ins, src, dyn, vals)
+    _looked_up(dyn, vals)
+    return src, dyn, vals
+
+
+def set_property(doc, handle, name, value) -> dict:
+    d = doc.drawing
+    ins = d.get(int(handle))
+    if ins is None or ins.kind != "insert":
+        raise EditError("Select a block reference.")
+    if d.layer_locked(ins.layer):
+        raise EditError("The object is on a locked layer.")
+    return _apply(doc, ins, *changed_values(d, ins, name, value))
+
+
+def reset(doc, handle) -> bool:
+    """Puts a reference back to the block as it was drawn."""
+    d = doc.drawing
+    ins = d.get(int(handle))
+    if ins is None or ins.kind != "insert":
+        raise EditError("Select a block reference.")
+    src = _source(d, ins)
+    dyn = definition(d.table_get("blocks", src))
+    if dyn is None or d.layer_locked(ins.layer) or ins.block.casefold() == src.casefold():
+        return False
+    _apply(doc, ins, src, dyn, defaults(dyn))
+    return True
+
+
+def picture(d, handle, vals_of) -> list:
+    """The objects a reference would show with other values, in drawing coordinates."""
+    ins = d.get(int(handle))
+    src, _dyn, vals = vals_of
+    m = insert_matrices(ins, d.table_get("blocks", src))[0]
+    out = []
+    for e in evaluate(d, src, vals):
+        c = clone_through(e, m)
+        if c is None:
+            continue
+        if c.layer == "0":
+            c.layer = ins.layer
+        if c.color == 0:
+            c.color = ins.color
+        c.owner = ins.owner
+        out.append(c)
+    return out
 
 
 def _apply(doc, ins, src, dyn, vals) -> dict:
@@ -457,6 +520,28 @@ def _apply(doc, ins, src, dyn, vals) -> dict:
     return {"handle": ins.handle, "block": ent.block, "values": vals}
 
 
+def _carried(dyn, vals, p):
+    """What later flips and turns of the whole shape do to the grip of a parameter."""
+    actions = dyn.get("actions", [])
+    own = [i for i, a in enumerate(actions) if str(a["param"]).casefold() == p["name"].casefold()]
+    mine = {int(h) for i in own for h in actions[i].get("members", [])}
+    dfl = defaults(dyn)
+    m = affine(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    for i, a in enumerate(actions):
+        q = _p(dyn, a["param"])
+        if q is p or a["type"] not in ("flip", "rotate") or (own and i < own[-1]):
+            continue
+        members = {int(h) for h in a.get("members", [])}
+        if members and not (mine and mine <= members):
+            continue
+        b0 = a.get("base") or q.get("base") or [0.0, 0.0]
+        if a["type"] == "flip" and int(vals[q["name"]]) != int(dfl[q["name"]]):
+            m = compose(_mat_flip(q.get("axis") or [0.0, 1.0], b0), m)
+        elif a["type"] == "rotate" and q["type"] == "rotation":
+            m = compose(_mat_rotate(math.radians(float(vals[q["name"]]) - float(dfl[q["name"]])), b0), m)
+    return m
+
+
 def custom_grips(d, handle) -> list:
     ins = d.get(int(handle))
     if ins is None or ins.kind != "insert":
@@ -467,7 +552,8 @@ def custom_grips(d, handle) -> list:
     if dyn is None:
         return []
     vals = values_of(d, ins, dyn)
-    m = insert_matrices(ins, d.table_get("blocks", ins.block) or rec)[0]
+    whole = insert_matrices(ins, d.table_get("blocks", ins.block) or rec)[0]
+    m = whole
     out = []
 
     def world(p):
@@ -475,11 +561,12 @@ def custom_grips(d, handle) -> list:
 
     for p in dyn["parameters"]:
         t = p["type"]
+        m = compose(whole, _carried(dyn, vals, p))
         if t == "linear":
             ux, uy = _dir(p)
             v = float(vals[p["name"]])
             pt = [p["base"][0] + ux * v, p["base"][1] + uy * v]
-            out.append({"id": p["name"], "kind": "distance", "param": p["name"], "p": world(pt), "value": v})
+            out.append({"id": p["name"], "kind": "distance", "param": p["name"], "p": world(pt), "value": v, "from": world(p["base"])})
         elif t == "point":
             v = vals[p["name"]]
             out.append({"id": p["name"], "kind": "position", "param": p["name"], "p": world(v), "value": list(v)})
@@ -487,7 +574,7 @@ def custom_grips(d, handle) -> list:
             b = p.get("base") or [0.0, 0.0]
             r = float(p.get("radius", 10.0))
             a = math.radians(float(vals[p["name"]]))
-            out.append({"id": p["name"], "kind": "rotation", "param": p["name"], "p": world([b[0] + r * math.cos(a), b[1] + r * math.sin(a)]), "value": vals[p["name"]]})
+            out.append({"id": p["name"], "kind": "rotation", "param": p["name"], "p": world([b[0] + r * math.cos(a), b[1] + r * math.sin(a)]), "value": vals[p["name"]], "from": world(b)})
         elif t in ("flip", "visibility", "lookup"):
             b = p.get("base") or p.get("point") or [0.0, 0.0]
             out.append({"id": p["name"], "kind": "flip" if t == "flip" else "state", "param": p["name"], "p": world(b), "value": vals[p["name"]]})
@@ -495,7 +582,11 @@ def custom_grips(d, handle) -> list:
 
 
 def drag_grip(doc, handle, grip_id, point) -> dict:
-    d = doc.drawing
+    return set_property(doc, handle, *drag_value(doc.drawing, handle, grip_id, point))
+
+
+def drag_value(d, handle, grip_id, point) -> tuple:
+    """The property that a grip drives and the value it takes at a point."""
     ins = d.get(int(handle))
     grips = custom_grips(d, handle)
     g = next((x for x in grips if x["id"].casefold() == str(grip_id).casefold()), None)
@@ -505,23 +596,23 @@ def drag_grip(doc, handle, grip_id, point) -> dict:
     dyn = definition(d.table_get("blocks", src))
     p = _p(dyn, g["param"])
     rec = d.table_get("blocks", ins.block)
-    inv = BT.inverse(insert_matrices(ins, rec)[0])
+    inv = BT.inverse(compose(insert_matrices(ins, rec)[0], _carried(dyn, values_of(d, ins, dyn), p)))
     bx = inv[0] * point[0] + inv[2] * point[1] + inv[4]
     by = inv[1] * point[0] + inv[3] * point[1] + inv[5]
     if g["kind"] == "distance":
         ux, uy = _dir(p)
         v = (bx - p["base"][0]) * ux + (by - p["base"][1]) * uy
-        v = snap_value(p, v)
-        return set_property(doc, handle, p["name"], v)
+        return p["name"], snap_value(p, v if p.get("min") is not None else max(v, 0.0))
     if g["kind"] == "position":
-        return set_property(doc, handle, p["name"], [bx, by])
+        return p["name"], [bx, by]
     if g["kind"] == "rotation":
         b = p.get("base") or [0.0, 0.0]
         v = math.degrees(math.atan2(by - b[1], bx - b[0])) % 360.0
-        return set_property(doc, handle, p["name"], snap_value(p, v))
+        return p["name"], snap_value(p, v)
     vals = values_of(d, ins, dyn)
     if p["type"] == "flip":
-        return set_property(doc, handle, p["name"], 0 if int(vals[p["name"]]) else 1)
+        return p["name"], 0 if int(vals[p["name"]]) else 1
     names = [s["name"] for s in p["states"]] if p["type"] == "visibility" else [r["label"] for r in p["rows"]]
-    cur = [n.casefold() for n in names].index(str(vals[p["name"]]).casefold())
-    return set_property(doc, handle, p["name"], names[(cur + 1) % len(names)])
+    low = [n.casefold() for n in names]
+    now = str(vals[p["name"]]).casefold()
+    return p["name"], names[(low.index(now) + 1) % len(names)] if now in low else names[0]

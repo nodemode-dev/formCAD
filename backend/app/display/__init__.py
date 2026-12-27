@@ -1,5 +1,6 @@
 import json
 
+from app.display import wire
 from app.display.resolve import Context
 from app.display.state import session_values, space_key, state_for
 from app.doc.fastcopy import no_collect
@@ -14,7 +15,8 @@ def _flag(v):
     return "true" if v else "false"
 
 
-def build(doc, since=None, space="model"):
+def build(doc, since=None, space="model", packed=False):
+    """The scene as JSON, or as numbers (see `wire`) when the caller reads that and the scene is large."""
     key = space_key(doc, space)
     if key is None:
         key = space_key(doc, doc.tab)
@@ -30,13 +32,16 @@ def build(doc, since=None, space="model"):
     ext = json.dumps(state.ext) if state.ext else "null"
     shown = key.split(":", 1)[1] if ":" in key else "model"
     trd = session_values_flag("TRANSPARENCYDISPLAY")
-    head = '{"rev":%d,"full":%s,"space":%s,"removed":%s,"items":[' % (doc.rev, _flag(full), json.dumps(shown), json.dumps(removed))
-    tail = '],"layers":%s,"extents":%s,"lwdisplay":%s,"trdisplay":%s' % (layers, ext, _flag(ctx.lwdisplay), _flag(trd))
+    head = '"rev":%d,"full":%s,"space":%s,"removed":%s' % (doc.rev, _flag(full), json.dumps(shown), json.dumps(removed))
+    tail = ',"layers":%s,"extents":%s,"lwdisplay":%s,"trdisplay":%s' % (layers, ext, _flag(ctx.lwdisplay), _flag(trd))
     if key.startswith("layout:"):
         from app.display import layout_view
 
         tail += ',"layout":' + layout_view.build_json(doc, key)
-    return (head + ",".join(items) + tail + "}").encode("utf-8")
+    if packed and len(items) >= wire.WORTH:
+        with no_collect():
+            return wire.pack(items, ",%s%s" % (head, tail))
+    return ("{%s,\"items\":[%s]%s}" % (head, ",".join([en.js for en in items]), tail)).encode("utf-8")
 
 
 def session_values_flag(name):

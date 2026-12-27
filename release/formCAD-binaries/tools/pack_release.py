@@ -6,6 +6,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import component_list
 import fcbin
 
 HERE = Path(__file__).resolve().parent.parent
@@ -70,11 +71,24 @@ def finish(args, record, out, made):
         if lock.resolve() != (out / "requirements.lock").resolve():
             shutil.copyfile(lock, out / "requirements.lock")
         made.append(out / "requirements.lock")
-    sums = "".join(f"{fcbin.sha256_file(p)}  {p.name}\n" for p in sorted(made, key=lambda p: p.name))
-    (out / "SHA256SUMS").write_text(sums, encoding="utf-8")
-    notes = release_notes(kind, record, [p.name for p in made])
+    app_copy = out / f"app-{kind['record']}"
+    write_app_record(kind, record, app_copy)
+    made.append(app_copy)
+    for path in sorted(out.glob("*.cdx.json")):
+        bom = fcbin.load(path)
+        if kind.get("libraries"):
+            component_list.complete(bom, record, library_table(kind), "Apache-2.0")
+            fcbin.dump(path, bom)
+        made.append(path)
+    sums = {p.name: fcbin.sha256_file(p) for p in sorted(made, key=lambda p: p.name)}
+    (out / "SHA256SUMS").write_text("".join(f"{digest}  {name}\n" for name, digest in sums.items()), encoding="utf-8")
+    notes = release_notes(kind, record, sums)
     (out / "RELEASE_NOTES.md").write_text(notes, encoding="utf-8")
     print(f"wrote SHA256SUMS ({len(made)} entries) and RELEASE_NOTES.md in {out}")
+
+
+def library_table(kind):
+    return fcbin.load(HERE / kind.get("home", "templates") / kind["libraries"])
 
 
 def build_source_asset(args, record, out):
@@ -153,17 +167,47 @@ def build_web_asset(args, record, out):
     return archive
 
 
+SYSTEMS = {
+    "aarch64-apple-darwin": "macOS on Apple silicon",
+    "x86_64-apple-darwin": "macOS on Intel",
+    "x86_64-unknown-linux-gnu": "Linux, 64-bit Intel or AMD",
+    "x86_64-pc-windows-msvc": "Windows, 64-bit Intel or AMD",
+}
+
+
+def asset_purpose(kind, record, name):
+    for triple, target in record["targets"].items():
+        if name == target.get("archive"):
+            return f"the program for {SYSTEMS[triple]}"
+    if name == kind["source_asset"].format(release=record["release"]):
+        return "source code of the parts whose licence asks for it"
+    if name.endswith(".cdx.json"):
+        return "parts list (CycloneDX) with licences and hashes"
+    if name.startswith("app-"):
+        return "the file list FormCAD ships and checks against"
+    if name == kind["record"]:
+        return "the full release record: every file, its hash and where its source is"
+    if name == "requirements.lock":
+        return "the pinned Python packages of the build"
+    return "the part for FormCAD in a browser" if kind.get("web") else "release file"
+
+
 def release_notes(kind, record, assets):
     tag = f"{kind['tag']}-{record['release']}"
     lines = [
         f"# {kind.get('title', kind['program'])} {record['release']}",
         "",
+        "A separate program that FormCAD downloads when you ask for it and checks file by file. You need nothing from this page unless you install it by hand or want the source.",
+        "",
         f"Tag `{tag}`. Licence: {record['licence']}.",
         "",
-        "## Assets",
-        "",
     ]
-    lines += [f"- `{a}`" for a in sorted(assets)]
+    changes = HERE / "notes" / f"{tag}.md"
+    if changes.is_file():
+        lines += ["## What changed", "", changes.read_text(encoding="utf-8").strip(), ""]
+    lines += ["## Assets", ""]
+    hashes = assets if isinstance(assets, dict) else {}
+    lines += [f"- `{a}`: {asset_purpose(kind, record, a)}" + (f", sha256 `{hashes[a]}`" if a in hashes else "") for a in sorted(assets)]
     source = [
         "## Source and written offer",
         "",
@@ -181,7 +225,7 @@ def release_notes(kind, record, assets):
         "",
         "## Verify",
         "",
-        "Check `SHA256SUMS` with `sha256sum -c SHA256SUMS`. FormCAD checks every file of an archive against its shipped record before it places anything.",
+        "Check the files you downloaded with `sha256sum --ignore-missing -c SHA256SUMS`; the list names every file of this release. When the `formcad-sign` workflow has run for this tag, `gh attestation verify SHA256SUMS --repo nodemode-dev/formai-binaries` proves that the list was signed there. FormCAD checks every file of an archive against its shipped record before it places anything.",
         "",
         *source,
         "",
@@ -194,8 +238,11 @@ def release_notes(kind, record, assets):
 
 
 def app_record(args):
-    kind = fcbin.spec_of(args.kind)
-    record = fcbin.load(args.record)
+    rows = write_app_record(fcbin.spec_of(args.kind), fcbin.load(args.record), args.out)
+    print(f"wrote {args.out} with {rows} file rows")
+
+
+def write_app_record(kind, record, out):
     flat = {
         "schema": 1,
         "program": kind["program"],
@@ -218,8 +265,8 @@ def app_record(args):
     web = record.get("web")
     if web:
         flat["web"] = {"url": f"{REPO}/releases/download/{kind['tag']}-{{release}}/{kind['web']['asset']}", **{k: web[k] for k in ("folder", "sha256", "bytes", "licence")}}
-    fcbin.dump(args.out, flat)
-    print(f"wrote {args.out} with {len(flat['files'])} file rows")
+    fcbin.dump(out, flat)
+    return len(flat["files"])
 
 
 def check(args):
@@ -231,8 +278,17 @@ def check(args):
         sums[name] = digest
     bad = []
     for name, digest in sums.items():
-        if fcbin.sha256_file(out / name) != digest:
+        if not (out / name).is_file():
+            bad.append(f"{name} is listed and missing")
+        elif fcbin.sha256_file(out / name) != digest:
             bad.append(name)
+    for path in sorted(p for p in out.iterdir() if p.is_file() and not p.name.startswith(".")):
+        if path.name not in sums and path.name not in ("SHA256SUMS", "RELEASE_NOTES.md"):
+            bad.append(f"{path.name} is not in SHA256SUMS")
+        if path.name.endswith(".cdx.json"):
+            bad += [f"{path.name}: {gap}" for gap in component_list.gaps(fcbin.load(path))]
+            if fcbin.spec_of(args.kind).get("libraries"):
+                bad += [f"no licence row for {rel}" for rel in component_list.works(record, library_table(fcbin.spec_of(args.kind)))[1]]
     for triple, target in record["targets"].items():
         archive = out / target["archive"]
         if not archive.is_file():

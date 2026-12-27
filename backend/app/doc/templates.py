@@ -1,5 +1,6 @@
 from app.doc import tables as T
 from app.doc.model import Drawing
+from app.sysvars import registry as sv
 
 KINDS = ("drawing", "part", "assembly", "surface", "form", "graph", "ecad", "bim")
 
@@ -30,7 +31,10 @@ TEMPLATES = {
 
 
 def lookup(template: str):
-    return TEMPLATES.get((template or "").strip().lower())
+    name = (template or "").strip().lower()
+    if name:
+        return TEMPLATES.get(name)
+    return {"label": "Blank", "kind": "drawing", "metric": bool(sv.session_value("MEASUREINIT")), "limits": (), "prefix": "Drawing"}
 
 
 FILE_EXT = (".fcad", ".dwt", ".dxf")
@@ -124,6 +128,11 @@ def listing() -> list:
 
 
 def apply(drawing: Drawing, spec: dict) -> None:
+    for start, name in (("AUNITSINIT", "AUNITS"), ("LUPRECINIT", "LUPREC")):
+        if sv.chosen(start):
+            drawing.header[name] = int(sv.session_value(start))
+    if not spec["limits"]:
+        return
     drawing.header["LIMMIN"] = [0.0, 0.0]
     drawing.header["LIMMAX"] = [float(spec["limits"][0]), float(spec["limits"][1])]
     width, height = spec["sheet"]

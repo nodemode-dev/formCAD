@@ -1,6 +1,6 @@
 import math
 
-from app.cmd import prompts
+from app.cmd import prompts, ucs
 from app.cmd.prompts import Input, InputError
 from app.lisp.types import Cons, EName, LispError, PickSet, point_of
 
@@ -113,6 +113,8 @@ def run_command(L, args: list):
                 feed_text(runner, point_text(pt))
             elif type(a.a) is EName:
                 where = point_of(a.d.a) if type(a.d) is Cons else None
+                if where is not None:
+                    where = ucs.current(runner.doc).to_world(where)
                 pick_entity(runner, a.a.handle, where)
             else:
                 raise LispError("bad argument type: command argument")

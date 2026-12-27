@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.bim import store as bstore
-from app.building import annotate, cutting, edges, export, holding, identity, massing, objects, placing, rooms, service, solids, stairrules, walls
+from app.building import annotate, cutting, edges, export, holding, identity, massing, objects, params, placing, ramps, rooms, service, solids, stairrules, walls
 from app.building import model as M
 from app.building.model import BuildingError
 from app.core.outputs import OutputRefused, checked
@@ -113,12 +113,23 @@ def get_building(doc_id: str) -> dict:
 @router.post("/docs/{doc_id}/building/storeys")
 def add_storey(doc_id: str, body: Body) -> dict:
     v = body.model_extra or {}
-    return edit(doc_id, "BSTOREY", lambda h, d: M.add_storey(h, v.get("name", ""), v.get("elevation"), v.get("height", 3000.0)))
+
+    def run(h, d):
+        params.names(v, ("name", "elevation", "height"), "a storey")
+        return M.add_storey(h, v.get("name", ""), v.get("elevation"), v.get("height", 3000.0))
+
+    return edit(doc_id, "BSTOREY", run)
 
 
 @router.patch("/docs/{doc_id}/building/storeys/{sid}")
 def edit_storey(doc_id: str, sid: str, body: Body) -> dict:
-    return edit(doc_id, "BSTOREY", lambda h, d: M.edit_storey(h, sid, body.model_extra or {}))
+    v = body.model_extra or {}
+
+    def run(h, d):
+        params.names(v, ("name", "elevation", "height", "follow"), "a storey")
+        return M.edit_storey(h, sid, v)
+
+    return edit(doc_id, "BSTOREY", run)
 
 
 @router.delete("/docs/{doc_id}/building/storeys/{sid}")
@@ -129,7 +140,12 @@ def remove_storey(doc_id: str, sid: str) -> dict:
 @router.post("/docs/{doc_id}/building/grids")
 def add_grid(doc_id: str, body: Body) -> dict:
     v = body.model_extra or {}
-    return edit(doc_id, "BGRID", lambda h, d: M.add_grid(h, v.get("name", ""), v.get("axis", "x"), v.get("offset", 0.0), v.get("start"), v.get("end")))
+
+    def run(h, d):
+        params.names(v, ("name", "axis", "offset", "start", "end"), "a grid line")
+        return M.add_grid(h, v.get("name", ""), v.get("axis", "x"), v.get("offset", 0.0), v.get("start"), v.get("end"))
+
+    return edit(doc_id, "BGRID", run)
 
 
 @router.delete("/docs/{doc_id}/building/grids/{gid}")
@@ -146,10 +162,25 @@ def remove_grid(doc_id: str, gid: str) -> dict:
 
 @router.post("/docs/{doc_id}/building/elements")
 def add_element(doc_id: str, body: Body) -> dict:
-    return edit(doc_id, "BELEMENT", lambda h, d: _stair_told(h, M.add(h, placing.resolve(h, dict(body.model_extra or {})))))
+    return edit(doc_id, "BELEMENT", lambda h, d: _stair_told(h, _made(h, body.model_extra or {})))
+
+
+def _made(h: dict, raw: dict) -> dict:
+    if not isinstance(raw, dict):
+        raise BuildingError("An element is given as names and values.")
+    params.check(raw.get("kind"), raw)
+    return M.add(h, placing.resolve(h, dict(raw)))
+
+
+def _changed(h: dict, eid: str, values: dict) -> dict:
+    params.check(M.get(h, eid)["kind"], values)
+    return M.edit(h, eid, values)
 
 
 def _stair_told(h: dict, e: dict) -> dict:
+    if e["kind"] == "ramp":
+        for line in ramps.warnings(e):
+            holding.say(h, "Ramp %s: %s" % (e["id"], line))
     if e["kind"] == "stair":
         for line in stairrules.steps(h, e):
             holding.say(h, "Stair %s: %s" % (e["id"], line))
@@ -161,12 +192,12 @@ def add_batch(doc_id: str, body: Body) -> dict:
     items = (body.model_extra or {}).get("elements") or []
     if not isinstance(items, list) or not items or len(items) > 2000:
         raise HTTPException(400, "Give elements, a list of 1 to 2000 element records.")
-    return edit(doc_id, "BELEMENT", lambda h, d: [M.add(h, placing.resolve(h, dict(r)))["id"] for r in items])
+    return edit(doc_id, "BELEMENT", lambda h, d: [_made(h, r)["id"] for r in items])
 
 
 @router.patch("/docs/{doc_id}/building/elements/{eid}")
 def edit_element(doc_id: str, eid: str, body: Body) -> dict:
-    return edit(doc_id, "BEDIT", lambda h, d: _stair_told(h, M.edit(h, eid, body.model_extra or {})))
+    return edit(doc_id, "BEDIT", lambda h, d: _stair_told(h, _changed(h, eid, body.model_extra or {})))
 
 
 @router.post("/docs/{doc_id}/building/from-walls")
@@ -381,6 +412,9 @@ def check(doc_id: str) -> dict:
                 problems.append({"id": e["id"], "problem": "not on a storey"})
             if e["kind"] == "space" and e.get("loose"):
                 problems.append({"id": e["id"], "problem": "the walls around this room do not close, or another room has them"})
+        for e in h["elements"].values():
+            if e["kind"] == "ramp" and M.visible(h, e):
+                problems += [{"id": e["id"], "problem": line, "stair": True} for line in ramps.warnings(e)]
         stairs = [e for e in h["elements"].values() if e["kind"] == "stair" and M.visible(h, e)]
         sh = solids.Shapes(h) if stairs else None
         for e in stairs:
@@ -403,7 +437,11 @@ def snap_features(doc_id: str, storey: str = "") -> dict:
             if not M.visible(h, e) or (storey and e.get("storey") != storey):
                 continue
             k = e["kind"]
-            if k in ("wall", "beam", "curtain") and e.get("start") and e.get("end"):
+            if k == "ramp":
+                lay = ramps.layout(e, 0.0)
+                pts += [{"at": [float(p[0]), float(p[1])], "kind": "corner", "id": e["id"]} for ring, _z in lay["landings"] for p in ring]
+                pts += [{"at": [float(p[0]), float(p[1])], "kind": "end", "id": e["id"]} for p in (e["start"], lay["end"])]
+            if k in ("wall", "beam", "curtain", "separator") and e.get("start") and e.get("end"):
                 a, b = [float(v) for v in e["start"][:2]], [float(v) for v in e["end"][:2]]
                 pts += [{"at": a, "kind": "end", "id": e["id"]}, {"at": b, "kind": "end", "id": e["id"]}]
                 line = walls.axis(e) if k == "wall" else [a, b]

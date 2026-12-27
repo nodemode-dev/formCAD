@@ -19,6 +19,7 @@ const FIELDS: Record<string, ReadonlyArray<readonly [string, string]>> = {
   railing: [['height', 'Height (mm)'], ['spacing', 'Post spacing (mm)']], curtain: [['height', 'Height (mm)'], ['cols', 'Panels across'], ['rows', 'Panels up']], dormer: [['width', 'Width (mm)'], ['height', 'Front height (mm)'], ['slope', 'Slope (degrees)']],
   object: [['rotation', 'Rotation (degrees)']], space: [['height', 'Height (mm)']],
 };
+const FACTS: ReadonlyArray<readonly [string, string, string]> = [['storey', 'Storey', ''], ['rooms', 'Rooms', ''], ['layer_list', 'Layers', ''], ['length_m', 'Length', 'm'], ['area_m2', 'Area', 'm²'], ['gross_area_m2', 'Area with openings', 'm²'], ['volume_m3', 'Volume', 'm³'], ['weight_kg', 'Weight', 'kg']];
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag: string, attrs: Record<string, string>): SVGElement => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
 const enc = encodeURIComponent;
@@ -29,7 +30,7 @@ export function elementPanel(): DockPanel {
     build(body) {
       body.classList.add('bim-panel');
       const id = (): string => (bim.pick?.model === 'B' ? bim.pick.guid : '');
-      const row = (): Json | undefined => ((bim.building?.elements ?? []) as Json[]).find((x) => x.id === id());
+      const row = (): Json | undefined => bim.element(id());
       const patch = (values: Json): void => { if (id()) void change('PATCH', `elements/${enc(id())}`, values).then(() => bim.loadProps()); };
 
       const top = section('Picked element');
@@ -37,7 +38,21 @@ export function elementPanel(): DockPanel {
       const type = selectCtl('Type', [['', 'No type']], () => { if (id()) void bim.build('POST', 'types/assign', { elements: [id()], type: type.get() }).then(() => bim.loadProps()); });
       const own = readout('Own values');
       const slot = el('<div class="bim-slot bim-pick-fields"></div>');
-      top.body.append(what.el, type.el, own.el, buttons(button('Use the type\'s values', () => { if (id()) void bim.build('POST', 'types/reset', { elements: [id()] }).then(() => bim.loadProps()); })), slot);
+      const back = buttons(button('Use the type\'s values', () => { if (id()) void bim.build('POST', 'types/reset', { elements: [id()] }).then(() => bim.loadProps()); }));
+      const card = el('<div class="bim-card"></div>');
+      const facts = FACTS.map(([key, label, unit]) => { const r = readout(label); setClass(r.el, 'is-gone', true); card.append(r.el); return { key, unit, r }; });
+      top.body.append(what.el, type.el, slot, card, own.el, back);
+      let factKey = '', factSeq = 0;
+      const loadFacts = async (): Promise<void> => {
+        const e = row(), key = e ? `${bim.docId}|${id()}|${bim.sum?.rev}` : '';
+        if (key === factKey || !body.offsetParent) return;
+        factKey = key;
+        const seq = ++factSeq;
+        const got = e ? await req<Json>('POST', docUrl(bim.docId, 'building/designer/preview'), { name: 'x', source: 'element', fields: facts.map((f) => ({ key: f.key })), filters: [{ key: 'id', op: '=', value: id() }] }).catch(() => null) : null;
+        if (seq !== factSeq) return;
+        const cells = (((got?.table ?? []) as Json[]).find((x) => x.type === 'row')?.cells ?? []) as unknown[];
+        facts.forEach((f, i) => { const v = cells[i]; f.r.set(v === null || v === undefined || v === '' ? '' : typeof v === 'number' ? `${Math.round(v * 1000) / 1000} ${f.unit}` : String(v)); setClass(f.r.el, 'is-gone', v === null || v === undefined || v === ''); });
+      };
 
       const mv = section('Move and copy');
       const joined = checkCtl('Keep walls joined', true, () => { tools.options.joined = joined.get(); });
@@ -149,7 +164,15 @@ export function elementPanel(): DockPanel {
       dr.body.append(buttons(button('Flip hinge side', () => patch({ swing: props('swing') === 'right' ? 'left' : 'right' })), button('Flip opening side', () => patch({ side: props('side') === 'right' ? 'left' : 'right' }))));
       const props = (k: string): unknown => ((bim.props?.psets as Json | undefined)?.FormCAD_Parameters as Json | undefined)?.[k];
 
-      body.append(top.root, mv.root, we.root, ed.root, fw.root, wl.root, rf.root, st.root, dr.root);
+      body.append(top.root, dr.root, st.root, rf.root, we.root, ed.root, mv.root, wl.root, fw.root);
+      let seen = '';
+      const bring = (): void => {
+        const g = body.closest<HTMLElement>('.cv-group'), col = body.closest<HTMLElement>('.cv-dock-column');
+        if (!g || !col || !g.offsetParent || col.contains(document.activeElement)) return;
+        const a = g.getBoundingClientRect(), b = col.getBoundingClientRect(), need = Math.min(a.height, top.root.offsetHeight + 40);
+        if (a.top + need > b.bottom) col.scrollTop += a.top + need - b.bottom;
+        else if (a.top < b.top && a.bottom - need < b.top) col.scrollTop -= b.top - a.top;
+      };
       const ctl = new Map<string, ReturnType<typeof numberCtl>>();
       let kind = '';
       let art0 = '';
@@ -164,7 +187,8 @@ export function elementPanel(): DockPanel {
       const paint = (): void => {
         const e = row();
         const k = String(e?.kind ?? '');
-        what.set(e ? `${e.name} · ${e.id}` : t('Pick an element of the building in the view.'));
+        what.set(e ? `${e.name} · ${e.id}${bim.picked().length > 1 ? ` · ${bim.picked().length} ${t('picked')}` : ''}` : t(bim.pick ? 'This element belongs to a linked model. Its values are under IFC properties.' : 'Pick an element of the building in the view.'));
+        for (const n of [type.el, card, own.el, back, mv.root]) setClass(n, 'is-gone', !e);
         if (k !== kind) {
           kind = k;
           ctl.clear();
@@ -190,6 +214,9 @@ export function elementPanel(): DockPanel {
         for (const c of [eside, eover]) setClass(c.el, 'is-gone', !ties);
         for (const [s, on] of [[wl, 'wall'], [rf, 'roof'], [st, 'stair'], [dr, 'door']] as const) setClass(s.root, 'is-gone', k !== on);
         void load();
+        void loadFacts();
+        if (k && seen !== id()) bring();
+        seen = k ? id() : '';
       };
       bim.onChange(paint);
       bim.onPick(paint);

@@ -12,6 +12,8 @@ export interface DockPanel {
   order?: number;
   grow?: boolean;
   home?: boolean;
+  /** Built at the start because it draws in the view before it is seen itself. */
+  eager?: boolean;
   build: (body: HTMLElement) => { show?: () => void } | void;
 }
 
@@ -28,6 +30,7 @@ interface Group {
   body: HTMLElement;
   api: { show?: () => void } | void;
   strip: HTMLButtonElement;
+  built?: boolean;
 }
 
 export const DOCK_MIN = 240;
@@ -274,7 +277,7 @@ export class Dock {
     setClass(root, 'is-grow', !!panel.grow);
     const group: Group = { panel, root, head, body, api: undefined, strip };
     this.groups.set(panel.id, group);
-    group.api = panel.build(body);
+    if (panel.eager) this.raise(group);
     head.addEventListener('click', (e) => {
       if (this.justMoved) { this.justMoved = false; e.preventDefault(); return; }
       this.fold(panel.id);
@@ -478,6 +481,7 @@ export class Dock {
   }
 
   private toggleFly(g: Group): void {
+    this.raise(g);
     const same = this.flyOpen?.g === g;
     this.closeFly();
     if (same) return;
@@ -512,7 +516,16 @@ export class Dock {
     setStyleVar(g.root, '--group-h', h > 0 ? `${h}px` : '');
     setHidden(g.body, folded);
     g.head.setAttribute('aria-expanded', String(!folded));
-    if (wake && !folded && g.api && g.api.show) g.api.show();
+    if (!wake || folded) return;
+    this.raise(g);
+    if (g.api && g.api.show) g.api.show();
+  }
+
+  /** A panel is built when it is first seen. */
+  private raise(g: Group): void {
+    if (g.built) return;
+    g.built = true;
+    g.api = g.panel.build(g.body);
   }
 
   private bindGrip(): void {

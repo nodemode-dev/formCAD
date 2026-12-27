@@ -7,7 +7,7 @@ import numpy as np
 
 from app.building import geometry as G
 from app.building import model as M
-from app.building import edges, rooms, solids, types, walls
+from app.building import edges, phases, ramps, rooms, roomtypes, solids, types, walls, worksets
 
 MODEL_ID = "B"
 CHANGES_MAGIC = 0x43494246
@@ -100,7 +100,9 @@ def summary(h: dict) -> dict:
             row["length_m"] = round(walls.length(e) / 1000.0, 3)
             row["thickness"] = e["thickness"]
             row["bulge"] = e.get("bulge") or 0.0
-        for k in ("type", "own", "loose", "zone", "roof", "shape"):
+        if e["kind"] == "separator":
+            row.update(start=e["start"], end=e["end"])
+        for k in ("type", "own", "loose", "zone", "roof", "shape", "phase", "demolished", "workset", "room", "room_type", "slant"):
             if e.get(k):
                 row[k] = e[k]
         if e.get("bound"):
@@ -110,7 +112,8 @@ def summary(h: dict) -> dict:
     for e in h["elements"].values():
         counts[e["kind"]] = counts.get(e["kind"], 0) + 1
     return {"storeys": h["storeys"], "grids": h["grids"], "elements": els, "counts": counts, "options": h["options"], "project": h.get("project"), "mappings": sorted((h.get("mappings") or {}).keys()), "visible": h.get("visible", True),
-            "object_names": ",".join(sorted(h.get("objects") or {})), "types": types.summary(h), "zones": list((h.get("zones") or {}).values())}
+            "object_names": ",".join(sorted(h.get("objects") or {})), "types": types.summary(h), "zones": list((h.get("zones") or {}).values()),
+            "phases": phases.summary(h), "worksets": worksets.summary(h), "room_types": roomtypes.summary(h)}
 
 
 def props(h: dict, eid: str) -> dict:
@@ -125,6 +128,9 @@ def props(h: dict, eid: str) -> dict:
         high = round(box[5] - box[2], 3) if box else high
     if e["kind"] == "space":
         q["FormCAD_Space"] = rooms.measure(h, e)
+    elif e["kind"] == "ramp":
+        got = ramps.report(h, e)
+        q["FormCAD_Ramp"] = {"Slope": got["slope"], "Flights": got["flights"], "Landings": got["landings"], "Length_m": round(got["length"] / 1000.0, 3)}
     elif e["kind"] == "wall":
         q["FormCAD_Wall"] = {"Length_m": round(walls.length(e) / 1000.0, 3), "Thickness_mm": e["thickness"], "Height_mm": high}
     try:

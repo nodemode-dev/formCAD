@@ -16,6 +16,7 @@ import './ui/u3-register';
 import './ui/output/register';
 import './ui/param/register';
 import './ui/auto/register';
+import './ui/typed/register';
 import './view3d/mount';
 import './view3d/nav-prefs';
 import './ui/guide/guide';
@@ -44,9 +45,10 @@ import './agent-dock';
 import './agent-window';
 import './ui/desktop-entry';
 import { startPlatform } from './ui/platform';
+import { sceneFirst } from './io/scene-first';
 import './io/android';
 
-if (!WEB) hideBrowserMenu();
+if (!WEB) { hideBrowserMenu(); window.fetch = sceneFirst(window.fetch.bind(window)); }
 if (import.meta.env.DEV) void import('./dev-hooks');
 startPlatform();
 startScale();

@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { isLengthKey, lengthOf, typedLabel } from '../../src/p16/lengths';
+import { numberCtl } from '../../src/p16/kit';
+
+const FOOT = 304.8, INCH = 25.4;
+
+describe('lengths typed for a building', () => {
+  it.each([
+    ["20'6\"", 20 * FOOT + 6 * INCH], ["20' 6\"", 20 * FOOT + 6 * INCH], ["20'-6 1/2\"", 20 * FOOT + 6.5 * INCH], ["20'6", 20 * FOOT + 6 * INCH], ["20'", 20 * FOOT], ['8 1/2"', 8.5 * INCH],
+    ['20’6”', 20 * FOOT + 6 * INCH], ["20'6''", 20 * FOOT + 6 * INCH], ['20 ft 6 in', 20 * FOOT + 6 * INCH], ['6.25 m', 6250], ['6,25m', 6250], ['6250', 6250], ['6250 mm', 6250],
+  ])('reads %s', (text, mm) => { expect(lengthOf(text)).toBeCloseTo(mm, 6); });
+
+  it('does not guess at what cannot be read', () => {
+    for (const x of ['', "20'x", "20'6/", 'abc', '1.2.3']) expect(lengthOf(x)).toBeNull();
+  });
+
+  it('takes every key of a length once a digit is there, and none before', () => {
+    let typed = '';
+    for (const k of "20' 6 1/2\"") { expect(isLengthKey(k, typed)).toBe(true); typed += k; }
+    for (const k of ["'", '"', 'm', ' ', '-', '/']) expect(isLengthKey(k, '')).toBe(false);
+  });
+
+  it('says in millimetres what feet and inches come to', () => {
+    expect(typedLabel("20'6\"")).toContain('= 6248.4 mm');
+    expect(typedLabel('5000')).toBe('5000 mm typed · Enter to place');
+  });
+
+  it('reads feet and inches in a field for millimetres or metres and shows the number it took', () => {
+    const type = (label: string, text: string): [number | null, string, number | null] => {
+      let told: number | null = null;
+      const c = numberCtl(label, 1, () => { told = c.get(); });
+      (c.input as HTMLInputElement).value = text;
+      c.input.dispatchEvent(new Event('change'));
+      return [c.get(), (c.input as HTMLInputElement).value, told];
+    };
+    expect(type('Height (mm)', "10'")).toEqual([3048, '3048', 3048]);
+    expect(type('Station (m)', "10'")).toEqual([3.048, '3.048', 3.048]);
+    expect(type('Level (mm)', '-1500')).toEqual([-1500, '-1500', -1500]);
+    expect(type('Rows', "10'")[0]).toBeNull();
+  });
+});

@@ -4,7 +4,7 @@ import { edgeInfo, type Area, type Args, type Drawing, type EdgeInfo } from './a
 import { Trial, type DirectTools, type Tool } from './manager';
 import { unitName } from './push';
 import { cornerOf, RoundStrip, type Corner } from './shapes';
-import { length as parse } from './units';
+import { length as parse, typed } from './units';
 import { fmt, niceStep } from './vec';
 
 interface Picked { body: number; edges: number[] }
@@ -166,7 +166,7 @@ abstract class EdgeTool implements Tool {
   }
 
   value(text: string): void {
-    const v = parse(text);
+    const v = typed(text);
     if (v === null || v <= 0) return;
     this.typing(text);
     if (this.live) void this.commit();

@@ -298,7 +298,7 @@ def flat_of(step, spec):
         return {"origin": pl["origin"], "normal": pl["normal"]}
     from app.bodies import planesource
 
-    g = planesource.record(step.d, spec)["geometry"]
+    g = planesource.held(step, spec)
     return {"origin": g["origin"], "normal": g["z"]}
 
 

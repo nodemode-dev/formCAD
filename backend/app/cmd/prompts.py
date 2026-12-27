@@ -1,9 +1,10 @@
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from app.cmd import units
+from app.cmd.ucs import WORLD
 from app.doc import geom
 
 
@@ -72,6 +73,13 @@ class Env:
     aprec: int = 0
     cursor_angle: float = 0.0
     tracking: Any = None
+    ucs: Any = None
+    value: Any = None
+
+    def length(self, text: str):
+        """A typed length, or the value of an expression with the names of parameters, such as w/2."""
+        v = units.parse_distance(text)
+        return v if v is not None or self.value is None else self.value(text)
 
 
 def format_prompt(p: Prompt) -> str:
@@ -169,22 +177,27 @@ def parse_point(text: str, env: Env):
     t = text.strip()
     if not t:
         return None
-    t = t.lstrip("*")
+    plane = env.ucs or WORLD
+    if t.startswith("*"):
+        plane = WORLD
+        t = t.lstrip("*")
     if t.startswith("#"):
         t = t[1:]
     relative = False
     if t.startswith("@"):
         relative = True
         t = t[1:]
-    t = t.lstrip("*")
-    origin = env.last if relative else [0.0, 0.0, 0.0]
+    if t.startswith("*"):
+        plane = WORLD
+        t = t.lstrip("*")
+    origin = env.last if relative else plane.to_world([0.0, 0.0])
     if t == "":
         return list(env.last) if relative else None
     if "<" in t:
         m = re.match(r"^(.*?)(<{1,3})(.*)$", t)
         if not m:
             return None
-        d = units.parse_distance(m.group(1))
+        d = env.length(m.group(1))
         if d is None:
             return None
         marks = len(m.group(2))
@@ -193,11 +206,12 @@ def parse_point(text: str, env: Env):
                 a = units.parse_angle(m.group(3), env.aunits)
                 if a is None:
                     return None
-                a = units.direction_from_angle(a, env.angbase, env.angdir)
+                a = units.direction_from_angle(a, env.angbase, env.angdir) + plane.angle
             elif marks == 2:
                 a = units.parse_angle(m.group(3), 0)
             else:
                 a = units.parse_angle(m.group(3), env.aunits)
+                a = None if a is None else a + plane.angle
         except ValueError as err:
             raise InputError(str(err))
         if a is None:
@@ -207,11 +221,12 @@ def parse_point(text: str, env: Env):
         parts = t.split(",")
         if len(parts) not in (2, 3):
             return None
-        vals = [units.parse_distance(p) for p in parts]
+        vals = [env.length(p) for p in parts]
         if any(v is None for v in vals):
             return None
         z = origin[2] + vals[2] if len(vals) == 3 and len(origin) > 2 else (vals[2] if len(vals) == 3 else 0.0)
-        return [origin[0] + vals[0], origin[1] + vals[1], z]
+        step = vals if plane.angle == 0.0 else plane.turn(vals)
+        return [origin[0] + step[0], origin[1] + step[1], z]
     return None
 
 
@@ -230,7 +245,9 @@ def _number_for(p: Prompt, text: str, env: Env):
             raise InputError(str(err))
         if a is None:
             return None
-        return units.direction_from_angle(a, env.angbase, env.angdir) if p.absolute_angle else (-a if env.angdir else a)
+        if p.absolute_angle:
+            return units.direction_from_angle(a, env.angbase, env.angdir) + (env.ucs.angle if env.ucs else 0.0)
+        return -a if env.angdir else a
     if "number" in p.accepts or "distance" in p.accepts:
         return units.parse_distance(text)
     return None
@@ -282,6 +299,14 @@ def resolve(p: Prompt, text: str, env: Env):
         kw = match_keyword(p.options, t)
         if kw:
             return ("input", Input("keyword", kw, text=t))
+    if numeric and env.value is not None and "text" not in p.accepts and not any(c in t for c in ",<@"):
+        n = env.value(t)
+        if n is not None and "angle" in p.accepts:
+            n = _number_for(p, "%.15g" % n, replace(env, aunits=0))
+        if n is not None and ("int" in p.accepts or p.integer):
+            n = int(n) if n == int(n) else None
+        if n is not None:
+            return ("input", Input("number", check_number(p, n), text=t))
     if "point" in p.accepts or "distance" in p.accepts or ("angle" in p.accepts):
         pt = parse_point(t, env)
         if pt is not None:
@@ -290,7 +315,7 @@ def resolve(p: Prompt, text: str, env: Env):
         mod = modifier_kind(t)
         if mod:
             return ("modifier", mod if not mod.startswith("<") else "angle", t)
-        b = units.parse_distance(t)
+        b = env.length(t)
         if b is not None:
             base = p.base or env.tracking
             if base is None:

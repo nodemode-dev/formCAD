@@ -1,0 +1,21 @@
+.rvw-side-tabs { flex-wrap: wrap; }
+.rvw-parts { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.rvw-parts > .bim-tab { flex: none; margin: 0 var(--space-1) var(--space-1); height: var(--ctl-sm); border-color: var(--line-2); }
+.rvw-parts-list.bim-list { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; overflow: hidden auto; border: 0; border-radius: 0; background: transparent; }
+.rvw-part { display: flex; align-items: center; gap: var(--space-2); min-height: var(--ctl-sm); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--rvw-level, 0) * var(--space-3)); cursor: pointer; }
+.rvw-part span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rvw-part.is-head { color: var(--text-secondary); font-size: var(--fs-11); cursor: default; }
+.rvw-part:not(.is-head):hover { background: var(--bg-hover); }
+.rvw-field { display: grid; gap: 2px; padding: var(--space-1) var(--space-2); }
+.rvw-field-name { padding: 0; border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-11); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.rvw-field-name:hover { color: var(--text-primary); }
+.rvw-field-in.cv-input { width: 100%; min-width: 0; }
+.rvw-field-in:is(input[type="checkbox"]) { justify-self: start; }
+.rvw-field em { color: var(--text-secondary); font-style: normal; }
+.rv-formfield { fill: var(--bim-select); fill-opacity: 0.07; stroke: var(--bim-select); stroke-opacity: 0.35; stroke-width: calc(var(--rv-px) * 1px); cursor: text; }
+.rv-formfield:hover { fill-opacity: 0.18; }
+.bim-page-svg:not(.is-idle) .rv-formfield { pointer-events: none; }
+.rv-pagelink.is-found { stroke: var(--bim-select); stroke-opacity: 0.35; stroke-width: calc(var(--rv-px) * 1px); }
+.rvw-pairs .is-changed .bim-meta { color: var(--text-primary); }
+.rvw-sealed { margin: 0 0 var(--space-2); line-height: 1.5; }
+.rvw-stamp-words { height: auto; resize: vertical; }

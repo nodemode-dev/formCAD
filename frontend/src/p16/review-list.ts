@@ -69,7 +69,7 @@ export function reviewList(): { root: HTMLElement; paint(): void } {
     setText(c[1], String(m.id).replace(/^\D+/, ''));
     (c[2] as HTMLElement).style.setProperty('--rv-ink', inkOf(m.colour));
     setText(c[2].lastElementChild, t(KIND_LABEL[String(m.kind)] ?? String(m.kind)));
-    setText(c[3], [m.subject, m.text].filter(Boolean).join(' · '));
+    setText(c[3], [m.check ? t('Look again') : '', m.subject, m.text].filter(Boolean).join(' · '));
     (c[3] as HTMLElement).title = String(m.text ?? '');
     setText(c[4], String(m.author ?? ''));
     setText(c[5], String(m.when ?? '').slice(0, 16).replace('T', ' '));

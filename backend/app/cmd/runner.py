@@ -5,25 +5,61 @@ import math
 import re
 from dataclasses import dataclass, replace
 
-from app.cmd import jig, registry, snaps
+from app.cmd import jig, registry, snaps, ucs, units
 from app.doc import curveops
-from app.cmd.context import CommandCancel, CommandError, CommandUndone, Context
+from app.cmd.context import CommandCancel, CommandError, CommandUndone
+from app.cmd.context import Context as PlainContext
 from app.cmd.prompts import Env, Input, InputError, Prompt, format_prompt, match_keyword, parse_point, point_to_input, resolve
 from app.doc import geom
 from app.doc.document import CommandFailed
 
+NO_NUMBER = re.compile(r"(?:could not convert string to float|invalid literal for int\(\) with base \d+): (.+)")
 HISTORY_MAX = 5000
 HISTORY_DROP = 1000
 STATE_HISTORY = 200
 MAX_FRAMES = 32
 SEL_WORDS = ("All", "Last", "Previous", "Window", "Crossing", "BOX", "Fence", "WPolygon", "CPolygon", "Add", "Remove", "Undo")
+QUOTED = re.compile(r'(?:^|[ \t])"[^"]+"(?=$|[ \t])')
+TOKEN = re.compile(r'(?:(?<=^)|(?<=[ \t]))(?:"([^"]+)"|([^ \t]*))(?=$|[ \t])')
 POLY_KINDS = ("fence", "wp", "cp")
 MAX_POLY_POINTS = 10000
 FILTER_AXES = {".x": "x", ".y": "y", ".z": "z", ".xy": "xy", ".xz": "xz", ".yz": "yz"}
 
 
+class Context(PlainContext):
+    """Shows points and directions in the coordinate system the user works in. Values stay in world coordinates."""
+
+    def fp(self, p) -> str:
+        q = ucs.current(self.doc).from_world(p)
+        return "%s,%s" % (self.fd(q[0]), self.fd(q[1]))
+
+    def fdir(self, rad: float) -> str:
+        """A direction, read from the X axis the user works in."""
+        return self.fa(rad - ucs.current(self.doc).angle)
+
+    def fsweep(self, rad: float) -> str:
+        """An angle between two directions, which no base direction changes."""
+        h = self.d.header
+        return units.format_angle(rad, int(h.get("AUNITS", 0)), int(h.get("AUPREC", 0)))
+
+    def complain(self, msg: str) -> None:
+        """A mistake that does not end the command; a running script says on which line it happened."""
+        sc = self.runner.script
+        self.say("Script %s, line %d: %s" % (sc.name, min(sc.index, len(sc.lines)), msg) if sc is not None and sc.executing else msg)
+
+    def local(self, p) -> list:
+        return ucs.current(self.doc).from_world(p)
+
+    def angle(self, msg, options=(), default=None, base=None, absolute=True, jig=None):
+        p = super().angle(msg, options, default, base, absolute, jig)
+        if absolute and isinstance(default, (int, float)):
+            p.default_text = self.fdir(default)
+        return p
+
+
 class Frame:
-    def __init__(self, kind: str, base=None, angle=None, label: str = ""):
+    def __init__(self, kind: str, base=None, angle=None, label: str = "", plane=ucs.WORLD):
+        self.plane = plane
         self.kind = kind
         self.pts: list = []
         self.base = base
@@ -63,9 +99,10 @@ class Frame:
             return False, None
         if k in FILTER_AXES:
             if len(self.pts) == 2:
-                a, b = self.pts
+                a, b = (self.plane.from_world(p) for p in self.pts)
                 axes = FILTER_AXES[k]
-                return True, [a[0] if "x" in axes else b[0], a[1] if "y" in axes else b[1], 0.0]
+                got = self.plane.to_world([a[0] if "x" in axes else b[0], a[1] if "y" in axes else b[1]])
+                return True, [got[0], got[1], 0.0]
             return False, None
         if k == "tt":
             return True, None
@@ -144,6 +181,7 @@ class CommandRunner:
         self.script = None
         self.recorder = None
         self.later: list = []
+        self.repeating = ""
 
     def rec(self, kind: str, *args) -> None:
         r = self.recorder
@@ -168,7 +206,20 @@ class CommandRunner:
         last = list(self.doc.lastpoint)
         if self.run and self.run.frames and self.run.frames[-1].kind == "from" and len(self.run.frames[-1].pts) == 1:
             last = list(self.run.frames[-1].pts[0])
-        return Env(last, int(h.get("AUNITS", 0)), float(h.get("ANGBASE", 0.0)), int(h.get("ANGDIR", 0)), int(h.get("LUNITS", 2)), int(h.get("LUPREC", 4)), int(h.get("AUPREC", 0)), angle, self.tracking)
+        plane = ucs.current(self.doc)
+        if angle == 0.0 and not (self.run and self.run.frames and self.run.frames[-1].angle is not None):
+            angle = plane.angle
+        return Env(last, int(h.get("AUNITS", 0)), float(h.get("ANGBASE", 0.0)), int(h.get("ANGDIR", 0)), int(h.get("LUNITS", 2)), int(h.get("LUPREC", 4)), int(h.get("AUPREC", 0)), angle, self.tracking, None if plane.world else plane, self._expression)
+
+    def _expression(self, text: str):
+        from app.param import store
+
+        if not text.strip() or len(text) > 500:
+            return None
+        try:
+            return float(store.Scope(self.doc.drawing).evaluate_text(text))
+        except ValueError:
+            return None
 
     def current_prompt(self):
         run = self.run
@@ -264,7 +315,11 @@ class CommandRunner:
             "dirty": doc.dirty,
             "selection": list(doc.selection),
             "picked": list(run.sel.selected) if run is not None and run.sel is not None else [],
+            "ucs": ucs.info(doc),
         }
+        shown = getattr(p, "dialog", None) if run is not None else None
+        if shown is not None:
+            out["dialog"] = shown
         if self.result is not None:
             out["result"] = self.result
         if self.script is not None:
@@ -635,6 +690,8 @@ class CommandRunner:
             from app.lisp import hooks
 
             return hooks.split_tokens(text)
+        if QUOTED.search(text):
+            return [m.group(1) if m.group(1) is not None else m.group(2) for m in TOKEN.finditer(text)]
         return re.split(r"[ \t]", text)
 
     def _idle(self, text: str) -> None:
@@ -670,21 +727,38 @@ class CommandRunner:
         if transparent:
             word = word[1:]
         spec = registry.resolve(word)
+        if spec is not None and not transparent and self._own_routine(word, spec, rest):
+            return
         if spec is None:
             from app.cmd import barred
             from app.lisp import hooks
 
             if not barred.lisp_refusal(self) and not transparent and hooks.lisp_command(self, word, rest):
                 return
+            from app.cmd import morevars
             from app.sysvars import known
 
             bare = word.upper()
-            if known(bare) and not word.startswith(("_", ".", "-")):
+            if (known(bare) or morevars.known(bare)) and not word.startswith(("_", ".", "-")):
                 self._launch("setvar", [bare] + rest, False)
                 return
-            self._fail("Unknown command: %s" % word.upper())
+            from app.cmd import typedhints
+
+            self._fail("Unknown command: %s%s" % (word.upper(), typedhints.hint(word)))
             return
         self._launch(spec.name, rest, transparent)
+
+    def _own_routine(self, word: str, spec, rest: list) -> bool:
+        """A loaded LISP command goes before a short name or one of the small extra commands of the same name."""
+        s = getattr(self.doc, "lisp_session", None)
+        if s is None or word.startswith(("_", ".", "-")) or s.user_command(word) is None:
+            return False
+        if word.lower() == spec.name and spec.fn.__module__.rpartition(".")[2] not in ("typedtools", "zz_typednames"):
+            return False
+        from app.cmd import barred
+        from app.lisp import hooks
+
+        return not barred.lisp_refusal(self) and hooks.lisp_command(self, word, rest)
 
     def _fail(self, msg: str) -> None:
         self.error = msg
@@ -868,13 +942,18 @@ class CommandRunner:
         """An error the engine defined itself is a refusal with a text for the user; anything else is a fault."""
         if type(err).__module__.startswith("app.") and str(err):
             return str(err)
-        tb = err.__traceback__
+        tb, asked = err.__traceback__, ""
         while tb is not None and tb.tb_next is not None:
+            asked = asked or repr(tb.tb_frame.f_locals.get("args") or "")
             tb = tb.tb_next
         given = tb.tb_frame.f_locals.get("args") if tb is not None else None
+        asked = asked or repr(given or "")
         if isinstance(err, KeyError) and err.args and isinstance(given, dict) and err.args[0] not in given:
             return "%s needs the value %s." % (spec.name.upper(), err.args[0])
         logging.getLogger("formcad.commands").error("%s stopped on a fault", spec.name.upper(), exc_info=err)
+        no_number = NO_NUMBER.match(str(err)) if isinstance(err, ValueError) else None
+        if no_number and no_number.group(1) in asked:
+            return "%s: %s is not a number. Nothing was changed." % (spec.name.upper(), no_number.group(1))
         return "Internal error in %s: %s" % (spec.name.upper(), err)
 
     def _finish(self, run: Run, status: str) -> None:
@@ -908,6 +987,12 @@ class CommandRunner:
         self.snap_override = None
         if run.spec.repeatable:
             self.last_cmd = run.spec.name
+        if self.repeating:
+            if status == "cancel" or (run.spec.name != self.repeating and run.spec.name != "multiple"):
+                self.repeating = ""
+            elif run.spec.name == self.repeating and run.prompt is not None:
+                again = self.repeating
+                self.later.append(lambda: self._launch(again, [], False))
         if step is not None:
             doc.selection = []
             doc.announce("edit")
@@ -1185,8 +1270,6 @@ class CommandRunner:
                 return
             env = self.env()
             try:
-                from app.cmd import units
-
                 a = units.parse_angle(text.strip().lstrip("<"), env.aunits)
             except ValueError as err:
                 self._fail(str(err))
@@ -1194,10 +1277,10 @@ class CommandRunner:
             if a is None:
                 self._fail("Invalid angle.")
                 return
-            ang = units.direction_from_angle(a, env.angbase, env.angdir)
+            ang = units.direction_from_angle(a, env.angbase, env.angdir) + (env.ucs.angle if env.ucs else 0.0)
             run.frames.append(Frame("angle", base, ang, text.strip().lstrip("<")))
             return
-        run.frames.append(Frame(kind, run.prompt.base))
+        run.frames.append(Frame(kind, run.prompt.base, plane=ucs.current(self.doc)))
 
     def _feed_frame(self, tok: str) -> None:
         run = self.run

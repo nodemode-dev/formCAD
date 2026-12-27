@@ -420,7 +420,7 @@ class Sketch:
         for i in beside:
             e = self.ents[i]
             o = e.off
-            if e.kind == "line" and (x[o + 2] - x[o]) * (was[o + 2] - was[o]) + (x[o + 3] - x[o + 1]) * (was[o + 3] - was[o + 1]) < (0.0 if every else 1e-18):
+            if e.kind == "line" and (x[o + 2] - x[o]) * (was[o + 2] - was[o]) + (x[o + 3] - x[o + 1]) * (was[o + 3] - was[o + 1]) < (1e-9 * ((was[o + 2] - was[o]) ** 2 + (was[o + 3] - was[o + 1]) ** 2) if every else 1e-18):
                 return False
         return True
 

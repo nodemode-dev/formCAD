@@ -25,6 +25,8 @@ def generate_inline(doc, ids):
             results[oid] = {"status": st["status"], "message": st["message"], "summary": {k: v for k, v in st["summary"].items() if k != "meta"}, "warnings": st["warnings"]}
         except CamError as err:
             results[oid] = {"status": "failed", "message": str(err)}
+    for oid, text in gen.compare_with_stock(doc, [o for o in ids if results[o]["status"] == "ok"]).items():
+        results[oid]["warnings"] = [text] + list(results[oid]["warnings"])
     return results
 
 

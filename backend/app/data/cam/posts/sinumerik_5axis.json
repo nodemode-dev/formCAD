@@ -1,0 +1,138 @@
+{
+ "id": "sinumerik_5axis",
+ "name": "Sinumerik-style 5-axis mill (TRAORI)",
+ "version": 1,
+ "extension": ".mpf",
+ "description": "Sinumerik-style program for five axes: TRAORI with the tool direction as A3, B3 and C3. The direction of the tool is written as a vector in the part, so the control turns its own rotary axes; the sign and order of the axes on your machine do not matter. Three-axis operations in the same program run with the table turned back to zero.",
+ "caps": {
+  "arcs": true,
+  "helix": true,
+  "cycles": [
+   "drill",
+   "dwell",
+   "peck",
+   "chip"
+  ],
+  "cycle_modal": true,
+  "cutter_comp": false,
+  "tool_length": false,
+  "tool_change": true,
+  "wcs": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "rotary": true,
+  "planes": true,
+  "line_numbers": false,
+  "feed_modal": true,
+  "laser": false
+ },
+ "number": {
+  "decimals": 3,
+  "arc_decimals": 4,
+  "trim": true
+ },
+ "axes": {
+  "x": "X",
+  "y": "Y",
+  "z": "Z",
+  "a": "A",
+  "b": "B",
+  "c": "C"
+ },
+ "wcs_codes": [
+  "G54",
+  "G55",
+  "G56",
+  "G57"
+ ],
+ "units_codes": {
+  "mm": "G710",
+  "in": "G700"
+ },
+ "templates": {
+  "header": [
+   "; {program}",
+   "[; Generated {date}]",
+   "G17 G40 G90 G94 {units_code}"
+  ],
+  "footer": [
+   "M5",
+   "M9",
+   "TRAFOOF",
+   "G0 SUPA Z0",
+   "M30"
+  ],
+  "tool_change": [
+   "M5",
+   "TRAFOOF",
+   "G0 SUPA Z0",
+   "T{tool} M6",
+   "D1"
+  ],
+  "approach": [
+   "{code}",
+   "[G0 {abc}]",
+   "G0 {xy}",
+   "G0 {zw}"
+  ],
+  "retract": [
+   "TRAFOOF",
+   "G0 SUPA Z0"
+  ],
+  "spindle_cw": "S{rpm} M3",
+  "spindle_ccw": "S{rpm} M4",
+  "spindle_off": "M5",
+  "coolant_flood": "M8",
+  "coolant_mist": "M7",
+  "coolant_off": "M9",
+  "rapid": "G0 {pos}",
+  "feed": "G1 {pos}[ F{f}]",
+  "arc_cw": "G2 {pos}[ I{i}][ J{j}][ K{k}][ F{f}]",
+  "arc_ccw": "G3 {pos}[ I{i}][ J{j}][ K{k}][ F{f}]",
+  "dwell": "G4 F{seconds}",
+  "cycle_drill": [
+   "F{cf}",
+   "MCALL CYCLE81({home},{top},{clear},{z})"
+  ],
+  "cycle_dwell": [
+   "F{cf}",
+   "MCALL CYCLE82({home},{top},{clear},{z},,{p})"
+  ],
+  "cycle_peck": [
+   "F{cf}",
+   "MCALL CYCLE83({home},{top},{clear},{z},,{first},,0,0,0,1,1)"
+  ],
+  "cycle_chip": [
+   "F{cf}",
+   "MCALL CYCLE83({home},{top},{clear},{z},,{first},,0,0,0,1,0)"
+  ],
+  "cycle_at": "G0 X{x} Y{y}",
+  "cycle_cancel": "MCALL",
+  "wcs": "{code}",
+  "comment": "; {text}",
+  "stop_optional": "M1",
+  "stop_hard": "M0",
+  "plane_xy": "G17",
+  "plane_zx": "G18",
+  "plane_yz": "G19",
+  "approach_tilted": [
+   "TRAORI",
+   "{code}",
+   "G0 {xy} {zw} {vec}"
+  ],
+  "rapid_tilted": "G0 {xyz} {vec}",
+  "feed_tilted": "G1 {xyz} {vec}[ F{f}]"
+ },
+ "vector": {
+  "words": [
+   "A3=",
+   "B3=",
+   "C3="
+  ],
+  "scale": 1.0,
+  "decimals": 6
+ }
+}

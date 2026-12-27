@@ -5,10 +5,10 @@ import math
 from ezdxf.math import OCS, Vec3
 
 from app.doc import scene_objs
-from app.interchange import dwgkept, mtextcolumns
+from app.interchange import dwgfit, dwgkept, dwgraw, mtextcolumns
 from app.interchange.dwgcodec import header as HD
 from app.interchange.dwgcodec import tables as TB
-from app.interchange.dwgcodec.bits import BitWriter
+from app.interchange.dwgcodec.bits import BitWriter, _text_encode
 from app.interchange.dwgcodec.dual import FIXED_TYPES
 
 VERSIONS = (2000, 2004, 2007, 2010, 2013, 2018)
@@ -786,9 +786,10 @@ class Builder:
             if code == 1000:
                 s = str(v)
                 if self.ver >= 2007:
-                    out += struct.pack("<H", len(s)) + s.encode("utf-16-le")
+                    b = s.encode("utf-16-le", "surrogatepass")
+                    out += struct.pack("<H", len(b) // 2) + b
                 else:
-                    b = s.encode("cp1252", "replace")[:255]
+                    b = _text_encode(s)[:255]
                     out += bytes([len(b)]) + struct.pack("<H", 30) + b
             elif code == 1002:
                 out.append(1 if str(v).strip() == "}" else 0)
@@ -964,6 +965,9 @@ class Builder:
         self.objects()
         self.link_inserts()
         self.prune()
+        for rec in self.recs.values():
+            if "raw_refs" in rec:
+                dwgraw.seal(rec)
         self.relocate_root()
         self.header()
         self.class_section()
@@ -1379,6 +1383,7 @@ class Builder:
         if name not in CLASSES and name not in NUM:
             self.kept_classes[name] = (str(c.get("cpp") or "AcDbEntity"), str(c.get("app") or ODBX), int(c.get("flags") or 0), True, 25, 0)
         r = self.entity(e, "PROXY_ENTITY" if proxy else name, owner)
+        r.update(self.look(dwgkept.stated(e)))
         dwgkept.fill(r, data, self.tnum(name) if proxy else 0)
         if data.get("sab"):
             self.g.acis[r["handle"]] = base64.b64decode(data["sab"])
@@ -1491,6 +1496,9 @@ class Builder:
             if w:
                 r["weights"] = w
             r["fit_points"] = []
+            app = self.names["appids"].get(dwgfit.APP)
+            if fit and app and (rows := dwgfit.tags(e, ctrl)):
+                r["eed"] = [*r["eed"], {"app": {"code": 5, "ref": app}, "data": self.eed_bytes(rows)}]
         elif len(fit) >= 2:
             r["scenario"] = 1 if self.ver >= 2013 else 2
             r["spline_flags"] = ((flags >> 7) & 0xFF) | 9 | (4 if flags & 1 else 0)
@@ -2374,8 +2382,12 @@ class Builder:
         if got is None:
             return None
         rec, cpp, src, name = got
-        if name in CARRY_SAME_ERA and _era(src or 2010) != _era(self.ver):
-            return None
+        bits = "raw_refs" in rec
+        if name in CARRY_SAME_ERA and _era(src or 2010) != _era(self.ver) or bits and src != self.ver:
+            self.g.skipped["%s, which only a DWG file of version %s can hold," % (name, src or 2010)] += 1
+            self.g.lost[dwgraw.kind_of(name)] += 1
+            return False
+        rec = dwgraw.closed(rec)
         self.carry_cpp[name] = cpp
         r = self.obj(name, o)
         for k, v in rec.items():
@@ -2384,7 +2396,9 @@ class Builder:
         from app.interchange.dwgcodec import common
 
         try:
-            common.encode_object(dict(r), self.ver, {r["type"]: {"dxf": name, "cpp": cpp, "entity": False}})
+            tried = dict(r)
+            dwgraw.seal(tried)
+            common.encode_object(tried, self.ver, {r["type"]: {"dxf": name, "cpp": cpp, "entity": False}})
         except Exception:
             self.ccount[name] -= 1
             return None
@@ -3256,6 +3270,8 @@ class Builder:
             return r
         styles = self.cell_styles(r["handle"])
         if not styles:
+            if desc == "formCAD":
+                return False
             raise ValueError("table style without cell styles")
         cf = {"override_flags": 0, "property_flags": 0, "value_data_type": 512, "value_unit_type": 0, "value_format": "", "rotation": 0.0,
               "block_scale": 1.0, "alignment": 1, "content_color": _tc(0), "text_style": 0, "text_height": rows[2]["text_height"]}
@@ -3289,20 +3305,22 @@ class Builder:
         flags = int(c.get(90, 0))
         nr, nc = int(c.get(91, 0)), int(c.get(92, 0))
         tflags = int(c.get(93, 0))
-        pre = []
+        pre, off = [], {}
         while c.peek() not in (141, None):
             k = c.peek()
             v = c.next()
             if k in (40, 41, 140):
                 pre.append(v)
-        tov = {}
+            elif k in (280, 281):
+                off[k] = int(v)
+        tov = {"title_suppressed": off.get(280, 1)} if tflags & 1 else {}
         vals = list(pre)
         for bit, key in ((0x8, "h_margin"), (0x10, "v_margin"), (0x400000, "data_height"), (0x100000, "title_height"),
                          (0x200000, "header_height")):
             if tflags & bit and vals:
                 tov[key] = float(vals.pop(0))
         keep = sum(b for b, k in ((0x8, "h_margin"), (0x10, "v_margin"), (0x100000, "title_height"), (0x200000, "header_height"),
-                                  (0x400000, "data_height")) if k in tov)
+                                  (0x400000, "data_height"), (0x1, "title_suppressed")) if k in tov) | tflags & 2
         if tflags & ~keep:
             self.g.skipped["ACAD_TABLE table overrides other than margins and heights"] += 1
         first = c.get(141)
@@ -3344,8 +3362,8 @@ class Builder:
         for _ in range(nr * nc):
             cells.append(self.old_cell(c, tt))
         r.update(table_style=style, flags=flags, direction=direction, col_widths=widths, row_heights=heights, cells=cells,
-                 has_table_overrides=1 if tov else 0, has_border_color=0, has_border_lineweight=0, has_border_visibility=0)
-        if tov:
+                 has_table_overrides=1 if keep else 0, has_border_color=0, has_border_lineweight=0, has_border_visibility=0)
+        if keep:
             r["table_override_flags"] = keep
             r.update(tov)
         return r
@@ -3771,7 +3789,7 @@ class Builder:
 PREVIEW_W, PREVIEW_H = 256, 192
 
 
-def _preview_paths(doc, limit=20000):
+def _preview_paths(doc, limit=6000):
     from ezdxf import path as P
 
     out = []
@@ -3790,6 +3808,10 @@ def _preview_paths(doc, limit=20000):
             if len(out) >= limit:
                 return
             t = e.dxftype()
+            if t in ("TEXT", "MTEXT", "POINT", "RAY", "XLINE"):
+                continue
+            if hasattr(e, "real"):
+                e = e.real(doc)
             try:
                 if t in ("INSERT", "DIMENSION", "MLINE", "ACAD_TABLE") and depth < 4:
                     walk(list(e.virtual_entities()), depth + 1, color(e, inherited))

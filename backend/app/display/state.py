@@ -5,7 +5,7 @@ from bisect import bisect_right
 LINE_HOOKS = []
 
 from app.cmd.grips import grips_of
-from app.display import acis_d, annot, arrays, attribs, constraint_marks, curves3d, dimensions, drawann_d, drawview_d, extra_d2, hatch_d, insert, kept_d, linesymbols, palette, scene_objs_d, shapes, viewport_frame, xref_clip
+from app.display import acis_d, annot, arrays, attribs, constraint_marks, curves3d, dimensions, drawann_d, drawview_d, extra_d2, flat, hatch_d, insert, kept_d, linesymbols, palette, scene_objs_d, shapes, viewport_frame, wire, xref_clip
 from app.display.resolve import Context
 from app.doc import annotation
 from app.sheetset import fields as sheet_fields
@@ -19,16 +19,42 @@ TEXT_KINDS = ("text", "mtext", "insert", "dimension", "attdef", "gdtframe", "dat
 
 
 class Entry:
-    __slots__ = ("h", "order", "bounds", "js", "rev", "layer", "deps")
+    """One object of the scene: as text, as a flat record of numbers, or as text with its long number runs in `pool`."""
 
-    def __init__(self, h, order, bounds, js, rev, layer, deps):
+    __slots__ = ("h", "order", "bounds", "text", "rev", "layer", "deps", "flat", "pool")
+
+    def __init__(self, h, order, bounds, js, rev, layer, deps, flat=None, pool=None):
         self.h = h
         self.order = order
         self.bounds = bounds
-        self.js = js
+        self.text = js
         self.rev = rev
         self.layer = layer
         self.deps = deps
+        self.flat = flat
+        self.pool = pool
+
+    @property
+    def js(self):
+        if self.flat is not None:
+            return flat.write(self.flat)
+        if self.pool is not None:
+            item = json.loads(self.text)
+            item["prims"] = wire.whole_prims(item["prims"], self.pool)
+            return _encode(item)
+        return self.text
+
+    @js.setter
+    def js(self, value):
+        self.text = value
+        self.flat = self.pool = None
+
+    def same(self, other):
+        if self.flat is not None or other.flat is not None:
+            return self.flat == other.flat
+        if self.pool is None or other.pool is None:
+            return self.pool is other.pool and self.text == other.text
+        return self.text == other.text and self.pool.tobytes() == other.pool.tobytes()
 
 
 def head_of(pp):
@@ -39,14 +65,21 @@ def head_of(pp):
     return head
 
 
-LINE_FMT = '{"h":%d,"kind":"line",%s,"order":%d,"geom":{"type":"line","p1":[%r,%r],"p2":[%r,%r]},"prims":[],"grips":[{"id":"start","p":[%r,%r],"kind":"end"},{"id":"mid","p":[%r,%r],"kind":"mid"},{"id":"end","p":[%r,%r],"kind":"end"}],"bounds":[%r,%r,%r,%r]}'
+def flat_entry(e, ctx, order, rev):
+    """A plain circle, arc or polyline as numbers; None when it carries more than that."""
+    if e.annotation_scales or ctx.marked:
+        return None
+    pp = ctx.props(e)
+    if pp.lt is not None and (linesymbols.symbols_of(ctx, pp.lt["name"]) is not None or e.kind == "lwpolyline" and e.linetype_gen):
+        return None
+    got = flat.read(e, head_of(pp), order)
+    return None if got is None else Entry(e.handle, order, got[1], None, rev, pp.layer.casefold(), None, got[0])
 
 
 def line_entry(e, ctx, order, rev):
     pp = ctx.props(e)
     s, t = e.start, e.end
     x0, y0, x1, y1 = float(s[0]), float(s[1]), float(t[0]), float(t[1])
-    mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
     if x0 > x1:
         bx0, bx1 = x1, x0
     else:
@@ -55,8 +88,9 @@ def line_entry(e, ctx, order, rev):
         by0, by1 = y1, y0
     else:
         by0, by1 = y0, y1
-    js = LINE_FMT % (e.handle, head_of(pp), order, x0, y0, x1, y1, x0, y0, mx, my, x1, y1, bx0, by0, bx1, by1)
-    entry = Entry(e.handle, order, (bx0, by0, bx1, by1), js, rev, pp.layer.casefold(), None)
+    entry = Entry(e.handle, order, (bx0, by0, bx1, by1), None, rev, pp.layer_key, None, ("line", head_of(pp), (e.handle, order, x0, y0, x1, y1)))
+    if pp.lt is None and not ctx.marked:
+        return entry
     for hook in LINE_HOOKS:
         entry = hook(e, ctx, entry)
     return entry
@@ -104,6 +138,10 @@ def make_entry(e, ctx, order, rev):
         return None
     if e.kind == "line":
         return line_entry(e, ctx, order, rev)
+    if e.kind in flat.READERS:
+        plain = flat_entry(e, ctx, order, rev)
+        if plain is not None:
+            return plain
     ctx.deps = set()
     shown = annotation.display_entity(ctx, e) if e.annotation_scales else e
     if shown is None:
@@ -122,8 +160,12 @@ def make_entry(e, ctx, order, rev):
     if lt is not None and e.kind == "lwpolyline" and e.linetype_gen:
         lt = dict(lt)
         lt["gen"] = True
+    parts = wire.split_prims(prims) if prims else None
+    pool = None
+    if parts is not None:
+        prims, pool = parts
     item = {"h": e.handle, "kind": e.kind, "layer": pp.layer, "color": list(pp.rgb), "color7": pp.c7, "lw": pp.lw, "lt": lt, "tr": pp.tr, "plot": pp.plot, "order": order, "geom": g, "prims": prims, "grips": grips, "bounds": bb}
-    return Entry(e.handle, order, bb, _encode(item), rev, pp.layer.casefold(), frozenset(ctx.deps) if ctx.deps else None)
+    return Entry(e.handle, order, bb, _encode(item), rev, pp.layer.casefold(), frozenset(ctx.deps) if ctx.deps else None, None, pool)
 
 
 def touches(box, ext):
@@ -239,7 +281,7 @@ class DisplayState:
                 continue
             if first:
                 made.rev = ent_rev.get(h, 0)
-            elif prev is not None and prev.js == made.js:
+            elif prev is not None and prev.same(made):
                 made.rev = prev.rev
             else:
                 self.log(rev, h)
@@ -277,7 +319,7 @@ class DisplayState:
             if prev is not None:
                 self.unindex(h, prev)
                 self.mark_ext(prev)
-                if prev.js == made.js:
+                if prev.same(made):
                     made.rev = prev.rev
                 else:
                     self.log(rev, h)
@@ -398,7 +440,7 @@ class DisplayState:
             if self.unsorted():
                 ordered = sorted(self.entries.values(), key=lambda en: en.order)
                 self.entries = {en.h: en for en in ordered}
-            return True, [en.js for en in self.entries.values()], []
+            return True, list(self.entries.values()), []
         lo = bisect_right(self.log_revs, since)
         seen = set()
         got = []
@@ -413,7 +455,7 @@ class DisplayState:
             elif en.rev > since:
                 got.append(en)
         got.sort(key=lambda en: en.order)
-        return False, [en.js for en in got], removed
+        return False, got, removed
 
     def unsorted(self):
         last = -1

@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from app.building import model as M
-from app.building import steelsections
+from app.building import steelhold, steelsections
 
 DENSITY = 7850.0
 STOCK = 12000.0
@@ -28,7 +28,7 @@ _I = {
 _UPN = [(80, 45, 6.0, 8.0), (100, 50, 6.0, 8.5), (120, 55, 7.0, 9.0), (140, 60, 7.0, 10.0), (160, 65, 7.5, 10.5), (180, 70, 8.0, 11.0), (200, 75, 8.5, 11.5),
         (220, 80, 9.0, 12.5), (240, 85, 9.5, 13.0), (260, 90, 10.0, 14.0), (300, 100, 10.0, 16.0)]
 _ANGLES = [(50, 5, 7), (60, 6, 8), (70, 7, 9), (80, 8, 10), (90, 9, 11), (100, 10, 12), (120, 12, 13), (150, 15, 16)]
-ROUNDS = ("r", "r2", "ro", "ri", "slope")
+ROUNDS = ("r", "r2", "ro", "ri", "slope", "mean", "td")
 
 
 class SteelError(ValueError):
@@ -99,7 +99,29 @@ def record(name) -> dict:
     """What the catalogue holds of one profile; the user's own sizes are read only for a name that is not built in."""
     k = str(name or "").upper()
     hit = _builtin().get(k)
-    return hit if hit is not None and not hit["late"] else catalogue().get(k) or {}
+    if hit is not None and not hit["late"]:
+        return hit
+    held = steelhold.shared()
+    if held is None:
+        return catalogue().get(k) or {}
+    if "catalogue" not in held:
+        held["catalogue"] = catalogue()
+    return held["catalogue"].get(k) or {}
+
+
+@lru_cache(maxsize=512)
+def _named(kind: str, sizes: tuple) -> str:
+    keys = ("d", "w") + (("tw", "tf") if kind in ("i", "channel", "tee") else ("t",))
+    near = [(sum(abs(v[k] - s) for k, s in zip(keys, sizes)), v["late"], name) for name, v in _builtin().items() if v["kind"] == kind and all(abs(v[k] - s) <= 0.3 for k, s in zip(keys, sizes))]
+    return min(near)[2] if near else ""
+
+
+def known_as(p: dict) -> str:
+    """The section of the tables that has these sizes, for members of other programs that come without a name."""
+    kind = p.get("kind")
+    if kind in ("i", "channel", "tee"):
+        return _named(kind, (p["d"], p["w"], p["tw"], p["tf"]))
+    return _named(kind, (p["d"], p["w"], p["t"])) if p.get("t") else ""
 
 
 def full(p: dict) -> dict:
@@ -128,9 +150,9 @@ def area(p: dict) -> float:
         k = p.get("slope", 0.0)
         a = math.pi / 2.0 + math.atan(k)
         corner = 1.0 / math.tan(a / 2.0) - (math.pi - a) / 2.0
-        return p["d"] * p["tw"] + 2.0 * (p["w"] - p["tw"]) * (p["tf"] - k * p["tw"] / 2.0) + 2.0 * corner * (p.get("r", 0.0) ** 2 - p.get("r2", 0.0) ** 2)
+        return p["d"] * p["tw"] + 2.0 * (p["w"] - p["tw"]) * (p["tf"] - (0.0 if p.get("mean") else k * p["tw"] / 2.0)) + 2.0 * corner * (p.get("r", 0.0) ** 2 - p.get("r2", 0.0) ** 2)
     if p["kind"] == "tee":
-        return p["w"] * p["tf"] + (p["d"] - p["tf"]) * p["tw"]
+        return p["w"] * p["tf"] + (p["d"] - p["tf"]) * p["tw"] + (2.0 - math.pi / 2.0) * p.get("r", 0.0) ** 2
     if p["kind"] == "angle":
         return p["t"] * (p["w"] + p["d"] - p["t"]) + (1.0 - math.pi / 4.0) * (p.get("r", 0.0) ** 2 - 2.0 * p.get("r2", 0.0) ** 2)
     if p["kind"] == "circle":
@@ -187,14 +209,17 @@ def joints(h: dict, tol: float = 60.0) -> list:
     cols = [e for e in h["elements"].values() if e["kind"] == "column" and framing(h, e)]
     beams = [e for e in h["elements"].values() if e["kind"] == "beam" and framing(h, e)]
     out = []
+    if not cols:
+        return out
+    feet = [axis(h, c) for c in cols]
+    at = np.array([(a[0], a[1], a[2], b[2], c["profile"]["d"] / 2.0) for c, (a, b) in zip(cols, feet)])
     for bm in beams:
         a, b = axis(h, bm)
+        deep = bm["profile"]["d"] + tol
         for end, p in (("start", a), ("end", b)):
-            for c in cols:
-                ca, cb = axis(h, c)
-                d = math.hypot(p[0] - ca[0], p[1] - ca[1])
-                if d <= c["profile"]["d"] / 2.0 + bm["profile"]["d"] + tol and ca[2] - tol <= p[2] <= cb[2] + bm["profile"]["d"] + tol:
-                    out.append({"column": c["id"], "beam": bm["id"], "end": end, "at": p.tolist()})
+            near = (np.hypot(p[0] - at[:, 0], p[1] - at[:, 1]) <= at[:, 4] + deep) & (at[:, 2] - tol <= p[2]) & (p[2] <= at[:, 3] + deep)
+            for i in np.nonzero(near)[0]:
+                out.append({"column": cols[i]["id"], "beam": bm["id"], "end": end, "at": p.tolist()})
     return out
 
 
@@ -237,7 +262,12 @@ def hole_cutters(h: dict, e: dict, hl: list):
         y = np.cross(z, x)
         m = np.eye(4)
         m[0:3, 0], m[0:3, 1], m[0:3, 2], m[0:3, 3] = x, y, z, np.asarray(hole["at"], float) - z * 2.0
-        c = mf.Manifold.cylinder(hole["depth"] + 4.0, hole["d"] / 2.0, hole["d"] / 2.0, 24, False).transform(m[0:3, :])
+        c = mf.Manifold.cylinder(hole["depth"] + 4.0, hole["d"] / 2.0, hole["d"] / 2.0, 24, False)
+        if hole.get("slot") and hole.get("slot_dir"):
+            way = np.asarray(hole["slot_dir"], float)
+            u, v = float(np.dot(way, x)) * hole["slot"] / 2.0, float(np.dot(way, y)) * hole["slot"] / 2.0
+            c = mf.Manifold.hull(c.translate([u, v, 0.0]) + c.translate([-u, -v, 0.0]))
+        c = c.transform(m[0:3, :])
         cut = c if cut is None else cut + c
     return cut
 
@@ -489,12 +519,12 @@ def bending_schedule(h: dict, table: str = "", host: str = "") -> dict:
         if e["kind"] != "rebar" or not M.visible(h, e) or (host and e.get("host") != host):
             continue
         groups: dict = {}
-        bm = e.get("bar_marks") or []
+        bm = RB.bar_names(e)
         for i, bar in enumerate(e["bars"]):
             L = bar_length(bar)
             code = shape_code(bar, t=t)
             std = by_rule(code, bar, e["diameter"]) if by_rule else {"dims": {}, "cut": L}
-            key = (bm[i] if i < len(bm) else e["mark"] or e["id"], code, round(std["cut"]), tuple(std["dims"].items()))
+            key = (bm[i], code, round(std["cut"]), tuple(std["dims"].items()))
             g = groups.setdefault(key, {"n": 0, "dims": std["dims"], "long": bool(L > R["stock"] + 0.5 and shape_class(bar) != "spiral")})
             g["n"] += 1
             too_long += g["long"]
@@ -511,7 +541,7 @@ def bending_schedule(h: dict, table: str = "", host: str = "") -> dict:
         sleeves[c["diameter"]] = sleeves.get(c["diameter"], 0) + 1
     return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": R["stock"] / 1000.0, "lap": "%g x diameter" % R["lap"], "lap_d": R["lap"], "splice": R["splice"], "too_long": too_long, "stale": [e["id"] for e in shown if rebarfollow.stale(h, e)],
             "couplers": [{"size": k, "number": n} for k, n in sorted(sleeves.items())], "by_size": _by_size(rows), "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"],
-            "shape_note": t.get("note") or "", "letters": list(shapecodes.LETTERS) if by_rule else []}
+            "shape_note": t.get("note") or "", "length_rule": shapecodes.LENGTHS[str(t.get("rule") or "") if by_rule else ""], "length_rule_id": str(t.get("rule") or "") if by_rule else "corners", "letters": list(shapecodes.LETTERS) if by_rule and t.get("rule") != "bent" else []}
 
 
 def model_rebar_length(h: dict) -> float:
@@ -576,27 +606,9 @@ def cover_check(h: dict) -> list:
 
 
 def congestion(h: dict) -> dict:
-    per_host: dict = {}
-    for e in h["elements"].values():
-        if e["kind"] != "rebar" or not M.visible(h, e):
-            continue
-        host = e["host"] or e["id"]
-        area = sum(math.pi * (e["diameter"] / 2.0) ** 2 for _ in e["bars"])
-        per_host.setdefault(host, {"steel_mm2": 0.0, "elements": []})
-        per_host[host]["steel_mm2"] += area
-        per_host[host]["elements"].append(e["id"])
-    out = {}
-    for host, v in per_host.items():
-        hel = h["elements"].get(host)
-        section = 1.0
-        if hel and hel["kind"] == "slab":
-            xs = [p[0] for p in hel["outline"]]
-            section = (max(xs) - min(xs)) * hel["thickness"]
-        ratio = v["steel_mm2"] / max(section, 1.0) * 100.0
-        level = "high" if ratio > 2.0 else "medium" if ratio > 1.0 else "low"
-        for eid in v["elements"]:
-            out[eid] = {"ratio_percent": round(ratio, 3), "level": level}
-    return out
+    from app.building import rebardensity
+
+    return rebardensity.by_set(h)
 
 
 def sequence(h: dict) -> list:

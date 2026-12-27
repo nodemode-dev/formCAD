@@ -106,6 +106,9 @@ def read_drawing(path: str, report: Report, target=None):
         report.warn("Object %d, face %d could not be rebuilt: %s" % (ff["object"], ff["face"], ff["message"]))
     if len(res["failed_faces"]) > 50:
         report.warn("%d more faces could not be rebuilt." % (len(res["failed_faces"]) - 50))
+    from app.interchange.brep import check
+
+    check.said(d, check.compare(d, None, [e for e in d.ents.values() if e.kind == "solidbody"]), report)
     return d
 
 

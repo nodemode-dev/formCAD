@@ -36,6 +36,21 @@ export class Sink {
     this.n = i + 4;
   }
 
+  pair(x0: number, y0: number, x1: number, y1: number, col: number, flag: number): void {
+    this.ensure(8);
+    const i = this.n;
+    const { f, u } = this;
+    f[i] = x0;
+    f[i + 1] = y0;
+    u[i + 2] = col;
+    u[i + 3] = flag;
+    f[i + 4] = x1;
+    f[i + 5] = y1;
+    u[i + 6] = col;
+    u[i + 7] = flag;
+    this.n = i + 8;
+  }
+
   quad(x0: number, y0: number, x1: number, y1: number, w: number, col: number, flag: number): void {
     this.ensure(7);
     const i = this.n;

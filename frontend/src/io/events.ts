@@ -1,5 +1,5 @@
 import { token, type DocSummary, type KernelStatus } from './api';
-import { socketUrl, windowKeyReady } from './window-key';
+import { renewKey, socketUrl, windowKeyReady } from './window-key';
 import type { AgentQuestion, AgentsChoice, AgentsGranted, AgentsHeadless, AgentsProfile } from './api-agents';
 
 export interface DocEvent { type: 'doc'; id: string; rev: number; [key: string]: unknown }
@@ -46,13 +46,14 @@ export type LinkState = 'idle' | 'connecting' | 'open' | 'closed';
 
 const EVENT_TYPES: ReadonlySet<string> = new Set(['live', 'doc', 'docs', 'sysvar', 'kernel', 'job', 'graph', 'meshjob', 'motion', 'cam', 'additivejob', 'simjob', 'topojob', 'pcbjob', 'bimworker', 'window', 'consent', 'agenttraffic']);
 const BACKOFF_MIN = 500;
-const BACKOFF_MAX = 10000;
+const BACKOFF_MAX = 3000;
 
 export class EventsClient {
   private socket: WebSocket | null = null;
   private timer: number | undefined;
   private delay = BACKOFF_MIN;
   private wanted = false;
+  private renewed = false;
   private link: LinkState = 'idle';
   private readonly listeners = new Map<string, Set<(e: EngineEvent) => void>>();
   private readonly watchers = new Set<(s: LinkState) => void>();
@@ -133,7 +134,23 @@ export class EventsClient {
     if (!this.wanted || this.timer !== undefined) return;
     const wait = this.delay + Math.round(Math.random() * this.delay * 0.25);
     this.delay = Math.min(BACKOFF_MAX, this.delay * 2);
-    this.timer = window.setTimeout(() => { if (this.wanted) this.open(); else this.timer = undefined; }, wait);
+    this.timer = window.setTimeout(() => { void this.again(); }, wait);
+  }
+
+  private async again(): Promise<void> {
+    const got = this.wanted ? await renewKey() : 'none';
+    this.timer = undefined;
+    if (!this.wanted) return;
+    if (got === 'none') { this.retry(); return; }
+    if (got === 'new') this.renewed = true;
+    this.open();
+  }
+
+  /** Once after the page met another engine than before: that one knows none of the open drawings. */
+  takeRenewed(): boolean {
+    const was = this.renewed;
+    this.renewed = false;
+    return was;
   }
 
   private receive(data: unknown): void {

@@ -1,0 +1,47 @@
+{
+  "about": "Published advisories that do not reach FormCAD, each with its reason. setup/audit_packages.py fails on every other one. A row that is no longer reported, or that has a fixed version, is named in its output.",
+  "advisories": [
+    {
+      "id": "CVE-2026-137940",
+      "package": "pillow",
+      "where": ["kernel"],
+      "reason": "a crash in ImageMath when a picture is divided by -1; the kernel worker never calls ImageMath and opens no pictures"
+    },
+    {
+      "id": "RUSTSEC-2026-0594",
+      "package": "cookie",
+      "where": ["shell"],
+      "reason": "repeated nonces of encrypted cookies in a server that forks; the desktop shell is no server and makes no encrypted cookies"
+    },
+    {
+      "id": "RUSTSEC-2024-0429",
+      "package": "glib",
+      "where": ["shell"],
+      "reason": "undefined behaviour in glib::VariantStrIter, which the desktop shell never uses; the GTK 3 bindings that Tauri needs on Linux allow no newer version"
+    },
+    {
+      "id": "RUSTSEC-2026-0649",
+      "package": "serde_json",
+      "where": ["shell"],
+      "reason": "a RawValue taken out of a Map of foreign data; the shell reads only its own settings and its own page"
+    },
+    {
+      "id": "RUSTSEC-2026-0650",
+      "package": "serde_json",
+      "where": ["shell"],
+      "reason": "deep nesting in foreign JSON; the shell reads only its own settings and its own page"
+    },
+    {
+      "id": "RUSTSEC-2026-0659",
+      "package": "serde_json",
+      "where": ["shell"],
+      "reason": "maps whose keys are true and false; the shell has none"
+    },
+    {
+      "id": "RUSTSEC-2026-0592",
+      "package": "url",
+      "where": ["shell"],
+      "reason": "the origin of an address with thousands of nested blob: parts; the shell loads only its own page"
+    }
+  ]
+}

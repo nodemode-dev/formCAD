@@ -45,6 +45,7 @@ from OCP.XCAFDoc import (
 from OCP.collections import Sequence_TDF_Label as LabelSeq
 from OCP.gp import gp_Pnt, gp_Trsf
 
+import kernel_heavy
 import kernel_store as store
 from kernel_io import IO_LOCK, label_color, label_name, new_document
 
@@ -409,6 +410,8 @@ def xde_read(p):
         configure_reader(reader, want_pmi)
         if reader.ReadFile(path) != IFSelect_RetDone:
             raise RuntimeError("The %s file could not be read." % ("IGES" if iges else "STEP"))
+        if not iges:
+            kernel_heavy.ease(reader, path)
         if not reader.Transfer(doc):
             raise RuntimeError("The file holds nothing the kernel could translate.")
         main = doc.Main()

@@ -31,6 +31,7 @@ import { TOOLS, tools } from './tools';
 import { treePanel } from './tree-panel';
 import { elementPanel } from './element-panel';
 import { typesPanel } from './types-panel';
+import { planningPanel } from './planning-panel';
 import { draws } from './draw';
 
 const reveal = (id: string): void => { document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: `panel:reveal:${id}` } })); };
@@ -51,7 +52,7 @@ document.addEventListener('formcad:view3d-created', (e) => { attach((e as Custom
 onView3d((c) => { if (c.vp) attach(c.vp); });
 
 for (const p of [modelsPanel(), treePanel(), propsPanel(), issuesPanel(), modelPanel(), elementPanel(), typesPanel(), sheetsPanel(), dataPanel(), coordPanel(), reviewPanel(), takeoffPanel(), steelPanel(),
-  sitePanel(), conceptPanel(), systemsPanel(), electricalPanel(), performPanel()]) registerDockPanel(watched(p));
+  sitePanel(), conceptPanel(), systemsPanel(), electricalPanel(), performPanel(), planningPanel()]) registerDockPanel(watched(p));
 
 async function addToProject(): Promise<void> {
   if (isB()) { await addModel(); return; }

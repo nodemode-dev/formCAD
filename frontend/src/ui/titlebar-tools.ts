@@ -1,5 +1,5 @@
 import type { Commands } from './commands';
-import { el, q, setClass, setHidden, setText, stored, store } from './dom';
+import { el, q, setClass, setHidden, stored, store } from './dom';
 import { enhanceSelect } from './dropdown';
 import { t } from './i18n';
 import { icon } from './icons';
@@ -23,8 +23,6 @@ export const WORKSPACES: readonly Workspace[] = [
   { id: 'bim', label: 'BIM' },
 ];
 
-const SEARCH_SLOTS = 8;
-
 export const WORKSPACE_KEY = 'formCAD.workspace';
 export const WORKSPACE_LOCK_KEY = 'formCAD.workspaceLock';
 
@@ -44,11 +42,6 @@ export class TitleTools {
   readonly root = el('<div class="cv-title-tools"></div>');
   private readonly ws: HTMLSelectElement;
   private readonly lock: HTMLButtonElement;
-  private readonly results = el('<div class="cv-search-results" role="listbox"></div>');
-  private readonly pop = el('<div class="cv-search-pop" hidden><input class="cv-search-input" type="search" placeholder="Search commands" aria-label="Search commands"></div>');
-  private picked = 0;
-  private readonly slots: HTMLButtonElement[] = [];
-  private readonly slotIds: (string | null)[] = [];
 
   constructor(host: HTMLElement, private readonly d: TitleToolsDeps) {
     const theme = el<HTMLButtonElement>(`<button class="cv-tt-btn" type="button" title="Light or dark" aria-label="Light or dark"><span class="cv-tt-sun">${icon('sun', 16)}</span><span class="cv-tt-moon">${icon('moon', 16)}</span></button>`);
@@ -72,31 +65,8 @@ export class TitleTools {
     this.lock.addEventListener('click', () => { d.setLocked(!d.locked()); this.syncLock(); });
     this.syncLock();
 
-    for (let i = 0; i < SEARCH_SLOTS; i++) {
-      const b = el<HTMLButtonElement>('<button class="cv-search-item" type="button" role="option" hidden><span class="cv-search-label"></span><span class="cv-search-keys"></span></button>');
-      b.addEventListener('click', () => { const id = this.slotIds[i]; if (id) { this.close(); d.commands.run(id); } });
-      this.slots.push(b);
-      this.slotIds.push(null);
-      this.results.appendChild(b);
-    }
-    this.pop.appendChild(this.results);
-    const input = q<HTMLInputElement>(this.pop, 'input');
-    search.addEventListener('click', () => this.open());
-    input.addEventListener('input', () => { this.picked = 0; this.fill(input.value); });
-    input.addEventListener('keydown', (e) => {
-      const n = this.shownCount();
-      if (e.key === 'Escape') { e.stopPropagation(); this.close(); return; }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        if (n) { this.picked = (this.picked + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; this.mark(); }
-        return;
-      }
-      if (e.key === 'Enter' && this.slotIds[this.picked]) this.slots[this.picked].click();
-    });
-    document.addEventListener('pointerdown', (e) => {
-      if (!this.pop.hidden && !this.pop.contains(e.target as Node) && !search.contains(e.target as Node)) this.close();
-    });
-    this.root.append(theme, search, ws, this.lock, this.pop);
+    search.addEventListener('click', () => { d.commands.run('command-palette'); });
+    this.root.append(theme, search, ws, this.lock);
     enhanceSelect(ws);
     host.insertBefore(this.root, host.querySelector('.cv-zoom'));
   }
@@ -122,42 +92,5 @@ export class TitleTools {
     this.lock.setAttribute('aria-pressed', String(on));
     this.lock.title = t(label);
     this.lock.setAttribute('aria-label', t(label));
-  }
-
-  open(): void {
-    setHidden(this.pop, false);
-    const input = q<HTMLInputElement>(this.pop, 'input');
-    input.value = '';
-    this.picked = 0;
-    this.fill('');
-    input.focus();
-  }
-
-  close(): void { setHidden(this.pop, true); }
-
-  private fill(needle: string): void {
-    const c = this.d.commands, text = needle.trim().toLowerCase();
-    const rank = (name: string): number => (name === text ? 0 : name.startsWith(text) ? 1 : name.includes(` ${text}`) ? 2 : 3);
-    const all = c.all().filter((cmd) => c.enabled(cmd) && c.label(cmd)).map((cmd) => ({ cmd, name: t(c.label(cmd)).toLowerCase() }));
-    const met = text ? all.filter((r) => r.name.includes(text)).sort((a, b) => rank(a.name) - rank(b.name)) : all;
-    const found = met.slice(0, this.slots.length).map((r) => r.cmd);
-    this.slots.forEach((b, i) => {
-      const cmd = found[i];
-      this.slotIds[i] = cmd ? cmd.id : null;
-      setHidden(b, !cmd);
-      if (!cmd) return;
-      setText(q(b, '.cv-search-label'), t(c.label(cmd)).replace(/\.\.\.$/, '…'));
-      setText(q(b, '.cv-search-keys'), c.keyLabel(cmd));
-    });
-    this.mark();
-  }
-
-  private shownCount(): number { return this.slotIds.filter((id) => id !== null).length; }
-
-  private mark(): void {
-    this.slots.forEach((b, i) => {
-      setClass(b, 'is-picked', i === this.picked);
-      b.setAttribute('aria-selected', String(i === this.picked));
-    });
   }
 }

@@ -14,13 +14,18 @@ def main():
     args = ap.parse_args()
     merged = None
     for path in args.records:
-        record = fcbin.load(path)
+        try:
+            record = fcbin.load(path)
+        except ValueError as error:
+            sys.exit(f"{path} is not valid JSON: {error}")
         if merged is None:
             merged = record
             continue
         for key in ("schema", "program", "release", "licence", "documents"):
             if record.get(key) != merged.get(key):
                 sys.exit(f"{path}: {key} differs from the first record")
+        if record["source"].get("asset") != merged["source"].get("asset"):
+            sys.exit(f"{path}: the source asset differs from the first record")
         if record["source"].get("lock") != merged["source"].get("lock"):
             sys.exit(f"{path}: the lock differs from the first record, every platform must build from the same lock")
         for triple, target in record["targets"].items():

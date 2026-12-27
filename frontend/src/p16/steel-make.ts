@@ -121,7 +121,7 @@ export function projectLists(): HTMLElement[] {
       bim.schedule(0);
     }), 'primary'),
     button('Project lists', () => run(req<Json>('GET', at('lists')), (r) => [totals(r.totals as Json), fill('Steel {kg} kg in all', { kg: (r.totals as Json).steel_kg }), `${fill('{kg} kg with holes and cuts taken off', { kg: (r.totals as Json).net_kg })}${r.changed ? ` · ${fill('{n} parts changed since they were numbered', { n: r.changed })}` : ''}`])),
-    button('Export project lists...', () => void pickPath('save', 'Export Project Lists', 'steel-lists.xlsx', BOOK, 'Export').then((p) => { if (p) run(req<Json>('POST', at('lists/export'), { path: p }), (r) => [totals(r.totals as Json), String(r.path)]); }))), say.el];
+    button('Export project lists...', () => void pickPath('save', 'Export Project Lists', 'steel-lists.xlsx', BOOK, 'Export').then((p) => { if (p) run(req<Json>('POST', at('lists/export'), { path: p, stock: stock.get().split(/[;,\s]+/).map(Number).filter((v) => v > 0), saw: saw.get() ?? 5 }), (r) => [totals(r.totals as Json), String(r.path)]); }))), say.el];
 }
 
 export function steelStairs(): Section {

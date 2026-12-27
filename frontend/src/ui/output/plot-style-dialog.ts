@@ -2,12 +2,14 @@ import { loadTables } from '../dialogs/engine';
 import { Dialog, confirmAction, promptName } from '../dialogs';
 import { docStore } from '../doc-store';
 import { el, patchList, q, setChecked, setDisabled, setHidden, setText, setValue } from '../dom';
+import { pickPath, type FileKind } from '../file-dialogs';
 import { t } from '../i18n';
 import { toast } from '../toast';
 import { failure, out, type PlotStyle, type StyleTable, type StyleTableInfo } from './output-api';
 
 const WEIGHTS = ['0', '0.09', '0.13', '0.18', '0.25', '0.3', '0.35', '0.5', '0.7', '1', '1.4', '2.11'];
 const OBJECT = '';
+const STYLE_FILES: FileKind[] = [{ name: 'Plot style tables', extensions: ['ctb', 'stb'] }, { name: 'FormCAD plot style tables', extensions: ['fcpsc', 'fcpsn'] }];
 
 const hex = (c: number[] | null): string => (c ? `#${c.map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('')}` : '#000000');
 const rgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -25,6 +27,7 @@ export class PlotStyleDialog extends Dialog {
   private readonly show: HTMLInputElement;
   private readonly copyBtn: HTMLButtonElement;
   private readonly delBtn: HTMLButtonElement;
+  private readonly saveBtn: HTMLButtonElement;
   private readonly addRow: HTMLElement;
   private readonly addName: HTMLInputElement;
   private readonly addBtn: HTMLButtonElement;
@@ -64,6 +67,8 @@ export class PlotStyleDialog extends Dialog {
     this.copyBtn = mk('Copy', () => void this.copy());
     mk('New CTB', () => void this.create('color'));
     mk('New STB', () => void this.create('named'));
+    mk('Load File...', () => void this.loadFile());
+    this.saveBtn = mk('Save as File...', () => void this.saveFile());
     this.delBtn = mk('Delete', () => void this.remove());
     this.layoutLine = q(this.body, '.op-ps-layout');
     this.layoutText = q(this.body, '.op-ps-ltext');
@@ -119,7 +124,9 @@ export class PlotStyleDialog extends Dialog {
   }
 
   private async refreshList(): Promise<void> {
-    this.tables = (await out.styles(this.doc)).tables;
+    const got = await out.styles(this.doc);
+    this.tables = got.tables;
+    this.linetypes = [...got.linetypes, ...this.linetypes.filter((n) => !got.linetypes.includes(n))];
     const want = this.tables.map((x) => x.name);
     const have = Array.from(this.pick.options).map((o) => o.value);
     if (want.length !== have.length || want.some((n, i) => n !== have[i])) {
@@ -152,9 +159,10 @@ export class PlotStyleDialog extends Dialog {
   private paint(): void {
     const tb = this.table;
     setText(this.desc, tb?.description ?? '');
-    setHidden(this.note, !tb?.builtin);
-    setText(this.note, tb?.builtin ? t('Editing keeps an edited copy in the drawing.') : '');
+    setHidden(this.note, !tb || tb.stored);
+    setText(this.note, tb && !tb.stored ? t('Editing keeps an edited copy in the drawing.') : '');
     setDisabled(this.copyBtn, !tb);
+    setDisabled(this.saveBtn, !tb);
     setDisabled(this.delBtn, !tb?.stored);
     setHidden(this.addRow, tb?.kind !== 'named');
     patchList<PlotStyle>(this.grid, tb?.styles ?? [], {
@@ -270,6 +278,26 @@ export class PlotStyleDialog extends Dialog {
     if (!this.table) return;
     const r = await this.act<StyleTable>('copy', { name: this.table.name });
     if (r) { await this.refreshList(); await this.load(r.name); }
+  }
+
+  private async loadFile(): Promise<void> {
+    const path = await pickPath('open', 'Load Plot Style Table', '', STYLE_FILES, 'Load');
+    if (!path) return;
+    const r = await this.act<StyleTable>('load', { path });
+    if (r) { await this.refreshList(); await this.load(r.name); }
+  }
+
+  private async saveFile(): Promise<void> {
+    if (!this.table) return;
+    const ext = this.table.kind === 'color' ? 'ctb' : 'stb';
+    const own = this.table.kind === 'color' ? 'fcpsc' : 'fcpsn';
+    const kinds = STYLE_FILES.map((k) => ({ ...k, extensions: k.extensions.filter((x) => x === ext || x === own) }));
+    const path = await pickPath('save', 'Save Plot Style Table', `${this.table.name.replace(/\.(ctb|stb)$/i, '')}.${ext}`, kinds, 'Save');
+    if (!path) return;
+    const r = await this.act<{ path: string; notes: string[] }>('save', { name: this.table.name, path });
+    if (!r) return;
+    toast(`${t('Saved')} ${r.path}`);
+    for (const note of r.notes) toast(note);
   }
 
   private async create(kind: 'color' | 'named'): Promise<void> {

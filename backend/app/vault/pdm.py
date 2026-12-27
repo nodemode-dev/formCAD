@@ -79,7 +79,9 @@ def _apply(v: Vault, c, h: bytes, state: str, revision: str, note: str, who: str
         revision = ""
     else:
         revision = oldrev
-    c.execute("INSERT INTO lifecycle(version, state, revision, ts, author, note) VALUES(?,?,?,?,?,?) ON CONFLICT(version) DO UPDATE SET state=excluded.state, revision=excluded.revision, ts=excluded.ts, author=excluded.author, note=excluded.note", (h, state, revision, now(), who, note))
+    was = c.execute("SELECT ts FROM lifecycle WHERE version=?", (h,)).fetchone()
+    ts = max(now(), was["ts"] + 1) if was else now()
+    c.execute("INSERT INTO lifecycle(version, state, revision, ts, author, note) VALUES(?,?,?,?,?,?) ON CONFLICT(version) DO UPDATE SET state=excluded.state, revision=excluded.revision, ts=excluded.ts, author=excluded.author, note=excluded.note", (h, state, revision, ts, who, note))
     v.audit(c, who, me_machine(), doc, h, "state", {"from": old, "to": state, "revision": revision, "note": note})
 
 
@@ -124,9 +126,10 @@ def revise(v: Vault, doc: str, branch: str = "", who: str = "") -> dict:
         commit.check_lock(c, doc, who, mach)
         row = c.execute("SELECT * FROM version WHERE hash=?", (head,)).fetchone()
         message = "Revise after revision %s" % rev
-        ident = json.dumps({"doc": doc, "root": hexed(row["root"]), "parents": [head.hex()], "author": who, "ts": now(), "message": message, "nonce": os.urandom(4).hex()}, sort_keys=True).encode()
+        ts = commit.later_than(c, [head])
+        ident = json.dumps({"doc": doc, "root": hexed(row["root"]), "parents": [head.hex()], "author": who, "ts": ts, "message": message, "nonce": os.urandom(4).hex()}, sort_keys=True).encode()
         h = digest(ident)
-        c.execute("INSERT INTO version(hash, doc, root, author, ts, message, format, size, members, container, sha256, recipe, raw) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (h, doc, row["root"], who, now(), message, row["format"], row["size"], row["members"], row["container"], row["sha256"], row["recipe"], row["raw"]))
+        c.execute("INSERT INTO version(hash, doc, root, author, ts, message, format, size, members, container, sha256, recipe, raw) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (h, doc, row["root"], who, ts, message, row["format"], row["size"], row["members"], row["container"], row["sha256"], row["recipe"], row["raw"]))
         c.execute("INSERT INTO parent(version, parent, ord) VALUES(?,?,0)", (h, head))
         c.execute("INSERT INTO extref(version, from_doc, comp, to_doc, to_version, to_path, mode) SELECT ?, from_doc, comp, to_doc, to_version, to_path, mode FROM extref WHERE version=?", (h, head))
         commit.set_ref(c, doc, "heads/" + branch, h)

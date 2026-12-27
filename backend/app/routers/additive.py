@@ -1,11 +1,12 @@
 import json
+import struct
 from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from app.additive import jobs, pack, service, store
+from app.additive import advice, handoff, jobs, pack, planning, service, store
 from app.additive import settings as cfg
 from app.additive.jobs import AdditiveError, Cancelled
 from app.additive.placement import PlacementError
@@ -53,10 +54,15 @@ class ApplyBody(BaseModel):
 class ExportBody(BaseModel):
     kind: str = "gcode"
     path: str
+    unit: str = ""
 
 
 class PathBody(BaseModel):
     path: str
+
+
+class SlicerBody(BaseModel):
+    program: str = ""
 
 
 class ChecksBody(BaseModel):
@@ -225,7 +231,7 @@ def export_plate(doc_id: str, tid: str, body: ExportBody) -> dict:
             h = store.header(doc.drawing)
             plate = json.loads(json.dumps(store.need(h, "plates", tid)))
         if kind == "3mf":
-            return service.export_3mf(doc, plate, body.path)
+            return service.export_3mf(doc, plate, body.path, body.unit)
         res = service.result_for(doc.id, plate["id"])
         if res is None or describe_stale(doc, tid):
             res, last = service.do_slice(doc, tid, None)
@@ -256,6 +262,44 @@ def checks_route(doc_id: str, tid: str, body: Optional[ChecksBody] = None) -> di
         return {"warnings": service.do_checks(doc, plate, prof, body.min_wall if body else None)}
 
     return wrap(run)
+
+
+@router.get("/{doc_id}/additive/plates/{tid}/look")
+def look(doc_id: str, tid: str, wall: float = 0.0):
+    """The plate for the 3D view: a line of JSON with the findings, then the triangles with their kinds."""
+    doc = _doc(doc_id)
+
+    def run():
+        rep = planning.look(doc, tid, wall, None, True)
+        data = advice.pack(rep, rep["bed"])
+        rep["advice"] = planning.advice_lines(rep)
+        head = json.dumps(rep).encode("utf-8")
+        return struct.pack("<I", len(head)) + head + data
+
+    return Response(content=wrap(run), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/{doc_id}/additive/setup")
+def setup(doc_id: str) -> dict:
+    return {"play": _read(doc_id, lambda doc: planning.play(doc.drawing)), "slicer": handoff.view()}
+
+
+@router.post("/{doc_id}/additive/slicer")
+def choose_slicer(doc_id: str, body: SlicerBody) -> dict:
+    _doc(doc_id)
+
+    def run():
+        if jobs.restricted():
+            raise AdditiveError("Only a person can choose the slicer.")
+        return handoff.choose(body.program)
+
+    return wrap(run)
+
+
+@router.post("/{doc_id}/additive/plates/{tid}/send")
+def send(doc_id: str, tid: str) -> dict:
+    doc = _doc(doc_id)
+    return wrap(lambda: planning.send(doc, tid))
 
 
 @router.post("/{doc_id}/additive/cancel")

@@ -1,0 +1,47 @@
+name: audit
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - '**/requirements*.lock'
+      - 'frontend/package-lock.json'
+      - 'src-tauri/Cargo.lock'
+      - 'setup/known_advisories.json'
+      - 'setup/audit_packages.py'
+      - '.github/workflows/audit.yml'
+  pull_request:
+    paths:
+      - '**/requirements*.lock'
+      - 'frontend/package-lock.json'
+      - 'src-tauri/Cargo.lock'
+      - 'setup/known_advisories.json'
+      - 'setup/audit_packages.py'
+      - '.github/workflows/audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Python packages of the engine and the workers, Rust packages of the desktop shell
+        run: |
+          pip install pip-audit==2.10.1
+          python setup/audit_packages.py
+      - name: JavaScript packages of the interface
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm audit --omit=dev

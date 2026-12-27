@@ -24,6 +24,7 @@ BASE = {
     "small_hole_ratio": 1.0,
     "small_hole_factor": 1.0,
     "thickness": 3.0,
+    "pass_depth": 0.0,
     "material": "",
     "notes": "",
 }
@@ -86,7 +87,7 @@ def clean(raw: dict) -> dict:
             rec[k] = merged
         else:
             rec[k] = v
-    for k, lo, hi, what in (("kerf", 0.0, 100.0, "Kerf"), ("feed", 1.0, 100000.0, "Cut feed"), ("pierce_feed", 1.0, 100000.0, "Pierce feed"), ("power", 0.0, 1000000.0, "Power"), ("pierce_delay", 0.0, 60.0, "Pierce delay"), ("z_clearance", 0.0, 500.0, "Travel height"), ("pierce_height", 0.0, 500.0, "Pierce height"), ("cut_height", 0.0, 500.0, "Cut height"), ("rapid", 1.0, 1000000.0, "Rapid rate"), ("small_hole_ratio", 0.0, 100.0, "Small hole ratio"), ("small_hole_factor", 0.05, 1.0, "Small hole factor"), ("thickness", 0.0, 1000.0, "Thickness")):
+    for k, lo, hi, what in (("kerf", 0.0, 100.0, "Kerf"), ("feed", 1.0, 100000.0, "Cut feed"), ("pierce_feed", 1.0, 100000.0, "Pierce feed"), ("power", 0.0, 1000000.0, "Power"), ("pierce_delay", 0.0, 60.0, "Pierce delay"), ("z_clearance", 0.0, 500.0, "Travel height"), ("pierce_height", 0.0, 500.0, "Pierce height"), ("cut_height", 0.0, 500.0, "Cut height"), ("rapid", 1.0, 1000000.0, "Rapid rate"), ("small_hole_ratio", 0.0, 100.0, "Small hole ratio"), ("small_hole_factor", 0.05, 1.0, "Small hole factor"), ("thickness", 0.0, 1000.0, "Thickness"), ("pass_depth", 0.0, 1000.0, "Depth per pass")):
         _num(rec, k, lo, hi, what)
     if rec["good_side"] not in ("right", "left", "none"):
         raise CutError("The good side is right, left or none.")

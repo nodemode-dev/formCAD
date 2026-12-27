@@ -9,7 +9,7 @@ from collections import OrderedDict
 from app.doc.kinds.solidbody import SolidBody
 from app.param.units import mm_per_unit
 from app.services import kernel
-from app.solid import blobs, ids
+from app.solid import blobs, ids, oldkernel
 
 LOADED_LIMIT = 96
 SMALL_LIMIT = 1000
@@ -79,7 +79,7 @@ def call_again(method: str, params, timeout: float):
 def kcall(method: str, params: dict | None = None, timeout: float = SHORT):
     try:
         try:
-            return kernel.call(method, params, timeout)
+            return oldkernel.checked(method, params, kernel.call(method, params, timeout), timeout)
         except kernel.KernelError as err:
             lost = LOST.fullmatch(str(err))
             if lost is None or lost.group(1) not in _gone:
@@ -98,7 +98,7 @@ def mm(d) -> float:
 def reset_if_restarted() -> int:
     serial = kernel.serial()
     if serial == 0:
-        raise SolidError(kernel.status().get("message") or "No kernel is installed.")
+        raise SolidError(kernel.why() or "No kernel is installed.")
     if serial != _seen[0]:
         _loaded.clear()
         _from.clear()

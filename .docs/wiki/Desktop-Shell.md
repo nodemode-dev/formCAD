@@ -26,7 +26,7 @@ The desktop shell is the Tauri 2 program in `src-tauri/`. It shows a splash, sta
 ## How it works
 
 1. `main()` installs the single-instance plugin. A second launch hands its paths to the first copy; if that copy has lost its window, it restarts itself (issue #44, v0.63.1).
-2. The shell spawns the engine with `FORMCAD_PORT=0`, `FORMCAD_DESKTOP=1`, `FORMCAD_WINDOW_KEY_STDOUT=1` and its own process id, plus `FORMCAD_DATA_DIR` or `FORMCAD_PORTABLE` when given. On Windows the engine joins the shell's job object.
+2. The shell spawns the engine with `FORMCAD_PORT=0`, `FORMCAD_DESKTOP=1`, `FORMCAD_WINDOW_KEY_STDOUT=1` and its own process id, plus `FORMCAD_DATA_DIR` when a data folder is given or the app runs portable (`--portable`, `FORMCAD_PORTABLE=1`, or `portable.txt` beside the program or AppImage); shell and engine then use the same `FormCADData` folder. On Windows the engine joins the shell's job object.
 3. The engine prints its port, the session token and the window key before it listens. The shell reads them and adds an initialization script that sets `window.__FORMCAD_TOKEN` and `window.__FORMCAD_WINDOW_KEY` only when the page's origin is the engine's.
 4. The navigation guard (`stays_home`) refuses any address that is not the engine's, so no other loopback page gets the window's capabilities.
 5. If the spawn fails or the port never comes, the shell closes the splash, says "The FormCAD engine failed to start. Please relaunch the app." and exits.

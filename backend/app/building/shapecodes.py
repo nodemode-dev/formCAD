@@ -43,35 +43,39 @@ def bs8666(code: str, bar: list, d: float) -> dict:
         a, b, c = five(s[0]), five(s[1]), five(s[2])
         out, cut = {"A": a, "B": b, "C": c, "D": off, "r": r}, a + b + c
     elif code == "51" and len(s) == 6:
-        a, b, tail = five(s[1] + d), five(s[2] + d), five(max(s[0], s[5]) + h)
+        a, b, tail = five(s[1] + d), five(s[2] + d), five(max(s[0], s[5]) + r + d)
         a, b = max(a, b), min(a, b)
         out, cut = {"A": a, "B": b, "C": tail, "D": tail, "r": r}, 2.0 * (a + b + tail) - 2.5 * r - 5.0 * d
     elif code == "15" and len(s) == 2:
         a, c = sorted((five(s[0]), five(s[1])), reverse=True)
         out, cut = {"A": a, "C": c, "r": r}, a + c
     else:
-        out, cut = {**outside(s, d), "r": r} if 1 < len(s) <= 6 else {}, run(bar, r + h)
+        out, cut = {**outside(s, d, r), "r": r} if 1 < len(s) <= 6 else {}, run(bar, r + h)
     return {"dims": {k: round(v) for k, v in out.items()}, "cut": math.ceil(cut / STEP - 1e-6) * STEP}
 
 
 def run(bar: list, R: float) -> float:
-    """Length of the centre line with its corners bent round at the radius R."""
+    """Length of the centre line with its corners bent round at the radius R. A hook, or the end of a link, turns round the bar in its corner: the bend begins at R from the corner and the tail is the straight part behind it."""
     p = [np.asarray(q, float) for q in bar]
     legs = [b - a for a, b in zip(p, p[1:])]
     cut = sum(float(np.linalg.norm(v)) for v in legs)
     if len(bar) > 40:
         return cut
-    for u, v in zip(legs, legs[1:]):
+    for i, (u, v) in enumerate(zip(legs, legs[1:])):
         c = float(np.dot(u, v)) / ((float(np.linalg.norm(u)) * float(np.linalg.norm(v))) or 1.0)
-        a = min(math.acos(max(-1.0, min(1.0, c))), math.radians(150.0))
+        a = math.acos(max(-1.0, min(1.0, c)))
+        if i in (0, len(legs) - 2) and (a > math.radians(100.0) or len(bar) == 7):
+            cut -= R * (1.0 - a)
+            continue
+        a = min(a, math.radians(150.0))
         cut -= R * (2.0 * math.tan(a / 2.0) - a)
     return cut
 
 
-def outside(s: list, d: float) -> dict:
-    """Leg sizes over the outside of the bar: the two sides of a closed link and its tail, or the legs in order."""
+def outside(s: list, d: float, r: float) -> dict:
+    """Leg sizes over the outside of the bar: the two sides of a closed link and its tail with the bend, or the legs in order."""
     if len(s) == 6:
-        return {"A": five(max(s[1], s[2]) + d), "B": five(min(s[1], s[2]) + d), "C": five(max(s[0], s[5]) + d / 2.0)}
+        return {"A": five(max(s[1], s[2]) + d), "B": five(min(s[1], s[2]) + d), "C": five(max(s[0], s[5]) + r + d)}
     return {k: five(v + (d if 0 < i < len(s) - 1 else d / 2.0)) for i, (k, v) in enumerate(zip("ABCD", s))}
 
 
@@ -95,8 +99,17 @@ def aci318(code: str, bar: list, d: float) -> dict:
     """Outside sizes and the length along the centre line of the bent bar, rounded up to the inch."""
     s = _segments(bar)
     D = aci_bend(d, len(bar) >= 5)
-    out = {"A": s[0]} if len(s) == 1 else {**outside(s, d), "r": D / 2.0} if len(s) <= 6 else {}
+    out = {"A": s[0]} if len(s) == 1 else {**outside(s, d, D / 2.0), "r": D / 2.0} if len(s) <= 6 else {}
     return {"dims": {k: round(v) for k, v in out.items()}, "cut": math.ceil(run(bar, D / 2.0 + d / 2.0) / INCH - 1e-6) * INCH}
 
 
-RULES = {"bs8666": bs8666, "aci318": aci318}
+def bent(code: str, bar: list, d: float) -> dict:
+    """The centre line of the bent bar to the millimetre, on the smallest former."""
+    return {"dims": {}, "cut": float(round(run(bar, former(d) + d / 2.0)))}
+
+
+RULES = {"bs8666": bs8666, "aci318": aci318, "bent": bent}
+LENGTHS = {"bent": "Length along the centre line of the bent bar on a former of 4 diameters up to 16 mm and 7 above, to the millimetre; the tails of hooks are straight behind the bend.",
+"bs8666": "Cutting length by the formula of BS 8666 for each shape, from outside sizes, bends taken off, rounded up to 25 mm.",
+           "aci318": "Cutting length along the centre line of the bent bar with the ACI 318 bend diameters, rounded up to the inch.",
+           "": "Length along the centre line from corner to corner; this table of your own gives no rule for the bends."}

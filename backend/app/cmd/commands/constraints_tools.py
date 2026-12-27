@@ -81,7 +81,7 @@ def param_action(ctx, args):
         return {"parameters": ops.listing(d)}
     if act == "set":
         res = guard(ctx, ops.set_parameter, str(args.get("name") or ""), args.get("expr", ""), args.get("unit"), args.get("comment"))
-        ctx.say("%s = %s" % (res["name"], U.format_value(res["value"], 4)))
+        ctx.say("%s = %s" % (res["name"], res["value"] if isinstance(res["value"], str) else U.format_value(res["value"], 4)))
         return res
     if act == "delete":
         res = guard(ctx, ops.delete_parameter, str(args.get("name") or ""))
@@ -179,7 +179,7 @@ make_bar("dcdisplay", (), "dims", "Dynamic dimensions")
 
 
 def settings_action(ctx, args):
-    changes = {k: v for k, v in args.items() if k in ("infer", "sketch_infer", "distance_tol", "angle_tol", "auto_types", "bars", "dims", "bar_transparency")}
+    changes = {k: v for k, v in args.items() if k in ("infer", "sketch_infer", "sketch_dims", "distance_tol", "angle_tol", "auto_types", "bars", "dims", "bar_transparency")}
     if changes:
         cfg = guard(ctx, settings.update, changes)
         if "infer" in changes:
@@ -284,7 +284,9 @@ def constraintstatus(ctx):
 
 def status_action(ctx, args):
     handles = [int(h) for h in args.get("handles", [])]
-    return guard(ctx, ops.status, args.get("sketch") or None, handles or None)
+    space = str(ctx.doc.current_space or "")
+    name = args.get("sketch") or (space[7:] if not handles and space.startswith("sketch:") else None)
+    return guard(ctx, ops.status, name, handles or None)
 
 
 @executes("constraintstatus")

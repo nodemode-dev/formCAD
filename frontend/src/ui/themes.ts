@@ -56,6 +56,31 @@ export function accentInk(hex: string): '#000000' | '#ffffff' {
   const lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
   return (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) ? '#000000' : '#ffffff';
 }
+
+const rgb = (hex: string): number[] => {
+  const h = hex.replace('#', ''), full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+};
+const light = (c: readonly number[]): number => c.map((v) => v / 255).map((s) => (s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+export function contrast(a: string, b: string): number {
+  const [x, y] = [light(rgb(a)), light(rgb(b))].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+
+const READABLE = 4.6;
+
+/** The chosen accent, moved towards the text colour of the theme only as far as words in it need to be read on its surfaces. */
+export function readableAccent(accent: string, theme: ThemeProfile): string {
+  const grounds = ['--bg-primary', '--bg-secondary', '--bg-tertiary', '--bg-node'].map((k) => theme.vars[k]).filter(Boolean);
+  const from = rgb(accent), to = rgb(theme.vars['--text-primary']);
+  if (from.some(Number.isNaN)) return accent;
+  for (let step = 0; step <= 20; step++) {
+    const c = `#${from.map((v, i) => Math.round(v + (to[i] - v) * step / 20).toString(16).padStart(2, '0')).join('')}`;
+    if (grounds.every((g) => contrast(c, g) >= READABLE)) return c;
+  }
+  return theme.vars['--text-primary'];
+}
+
 export const OLD_DEFAULT_ACCENTS: readonly string[] = ['#aba0d3', '#f97316'];
 export const DEFAULT_INTENSITY = 1;
 export const STORAGE_KEY = 'nodemode_ui_settings';
@@ -111,10 +136,11 @@ export function applyTheme(choice: ThemeChoice = readChoice()): void {
   root.style.background = theme.vars['--bg-primary'];
   root.style.setProperty('--bg-node', theme.vars['--bg-node'] || theme.vars['--bg-secondary']);
   root.style.setProperty('--shadow-lg', theme.light ? '0 4px 14px rgba(96, 90, 70, 0.16)' : '0 8px 32px rgba(0, 0, 0, 0.5)');
-  root.style.setProperty('--accent-color', choice.accentColor);
-  root.style.setProperty('--accent-contrast', accentInk(choice.accentColor));
-  root.style.setProperty('--accent-color-dim', choice.accentColor + '33');
-  root.style.setProperty('--accent-color-hover', `color-mix(in srgb, ${choice.accentColor} 82%, #ffffff)`);
+  const accent = readableAccent(choice.accentColor, theme);
+  root.style.setProperty('--accent-color', accent);
+  root.style.setProperty('--accent-contrast', accentInk(accent));
+  root.style.setProperty('--accent-color-dim', accent + '33');
+  root.style.setProperty('--accent-color-hover', `color-mix(in srgb, ${accent} 82%, #ffffff)`);
   root.style.setProperty('--accent-intensity', String(clampIntensity(choice.intensity)));
   root.style.setProperty('--accent-tint', hexToRgba(choice.accentColor, 0.06));
   root.style.setProperty('--accent-tint-strong', hexToRgba(choice.accentColor, 0.10));

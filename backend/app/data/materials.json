@@ -5,8 +5,10 @@
   "note": "Seed rows carry only values read from the cited sources. Add your own materials with the materials library; no value here is invented.",
   "materials": [
     {
+      "id": "ss304",
+      "category": "Stainless steel",
       "name": "Stainless steel 304",
-      "grade": "304",
+      "grade": "304, X5CrNi18-10, 1.4301",
       "density": 7880.0,
       "youngs_modulus": 198.8,
       "poissons_ratio": 0.29,
@@ -15,8 +17,10 @@
       "single_source": false
     },
     {
+      "id": "al6061",
+      "category": "Aluminium alloy",
       "name": "Aluminium 6061",
-      "grade": "6061 (temper not separated)",
+      "grade": "6061, AlMg1SiCu, 3.3211 (temper not separated)",
       "density": 2700.0,
       "youngs_modulus": 68.9,
       "poissons_ratio": 0.33,
@@ -25,8 +29,10 @@
       "single_source": false
     },
     {
+      "id": "ti6al4v",
+      "category": "Titanium and other metals",
       "name": "Titanium Ti-6Al-4V",
-      "grade": "Ti-6Al-4V",
+      "grade": "Ti-6Al-4V, grade 5, 3.7165",
       "density": 4424.0,
       "youngs_modulus": 113.8,
       "poissons_ratio": 0.342,

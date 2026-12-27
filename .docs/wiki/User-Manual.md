@@ -57,7 +57,7 @@ Window, Workspace switches between **Drafting**, **Part**, **Assembly**, **Surfa
 
 ## Common tasks
 
-New here? Home has two guided sessions under Learn by doing: Draw a small plan, and Make a bracket. Each opens a real document and goes on when you have done the step.
+New here? Home has ten courses under Learn by doing, one for each trade, with 27 short lessons. Each opens a real document, goes on when you have done the step, shows the move or does it for you, and continues where you left it.
 
 1. **First drawing.** File, New (Mod+N). Type `line`, click two points, press Enter. Type `circle`, then `dimdiameter` to dimension it. File, Save (Mod+S) writes a .fcad file.
 2. **First part.** Install the kernel (the status bar's Install kernel button). Make a new part from Home, choose Start Sketch and a plane, draw a rectangle, finish the sketch, then Extrude. The feature tree shows it; open any feature to change it. Or draw on the ground in the 3D view and pull the area up with Push or Pull.

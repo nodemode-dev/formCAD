@@ -1,26 +1,27 @@
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import Response
 
 from app import display
+from app.display import wire
 from app.doc.service import DocumentFault, service
 
 router = APIRouter(tags=["display"])
 
 
 @router.get("/{doc_id}/display")
-def get_display(doc_id: str, since: Optional[int] = None, space: str = "model") -> Response:
+def get_display(doc_id: str, since: Optional[int] = None, space: str = "model", accept: Optional[str] = Header(None)) -> Response:
     try:
         doc = service.get(doc_id)
     except DocumentFault as err:
         raise HTTPException(err.status, err.message)
     with doc.lock:
         try:
-            payload = display.build(doc, since, space)
+            payload = display.build(doc, since, space, wire.wanted(accept))
         except display.NoSuchSpace:
             raise HTTPException(404, "No such space.")
-    return Response(content=payload, media_type="application/json")
+    return Response(content=payload, media_type=wire.MEDIA if payload[:4] == b"FCS1" else "application/json")
 
 
 @router.get("/{doc_id}/underlays/{handle}/lines")

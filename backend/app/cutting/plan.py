@@ -300,6 +300,10 @@ def plan_sheet(parts, process, order_mode="part", bounds=None, home=(0.0, 0.0), 
     seq = order_contours(contours, parts, order_mode, home)
     moves = []
     stats = {"pierces": 0, "cut_length": 0.0, "rapid_length": 0.0, "lead_length": 0.0, "contours": len(seq), "dwell_s": 0.0}
+    count = max(1, int(math.ceil(-zk / process["pass_depth"] - 1e-9))) if process["kind"] == "router" and process.get("pass_depth") else 1
+    if count > 200:
+        raise CutError("%d passes are more than the limit of 200; use a larger depth per pass." % count)
+    depths = [zk * (i + 1) / count for i in range(count)]
     cur = (home[0], home[1], zc)
     moves.append(["rapid", home[0], home[1], zc])
     if process["kind"] == "router":
@@ -312,10 +316,19 @@ def plan_sheet(parts, process, order_mode="part", bounds=None, home=(0.0, 0.0), 
         sx, sy = cp["start"]
         moves.append(["rapid", round(sx, 4), round(sy, 4), zc, {"k": "approach"}])
         stats["rapid_length"] += math.hypot(sx - cur[0], sy - cur[1]) + abs(zc - cur[2])
-        if process["z_control"] and zp != zc:
-            moves.append(["feed", round(sx, 4), round(sy, 4), zp, process["pierce_feed"], {"k": "plunge"}])
         kind = process["kind"]
+        if kind != "router" and process["z_control"] and zp != zc:
+            moves.append(["feed", round(sx, 4), round(sy, 4), zp, process["pierce_feed"], {"k": "plunge"}])
         if kind == "router":
+            end = cp["tail"][-1][2] if cp["tail"] else cp["elems"][-1][2]
+            for z in depths[:-1]:
+                moves.append(["feed", round(sx, 4), round(sy, 4), z, process["pierce_feed"], {"k": "plunge"}])
+                moves.extend(elem_move(e, z, f, k) for k, part in (("lead", cp["lead_in"]), ("cut", cp["elems"]), ("lead", cp["tail"])) for e in part)
+                moves.append(["rapid", round(end[0], 4), round(end[1], 4), zc, {"k": "retract"}])
+                moves.append(["rapid", round(sx, 4), round(sy, 4), zc, {"k": "approach"}])
+                stats["cut_length"] += total_len(cp["elems"])
+                stats["lead_length"] += total_len(cp["lead_in"]) + total_len(cp["tail"])
+                stats["rapid_length"] += zc - z + math.dist(end, (sx, sy))
             moves.append(["feed", round(sx, 4), round(sy, 4), zk, process["pierce_feed"], {"k": "plunge"}])
         else:
             moves.append(["spindle", process["power"], "cw", {"k": "pierce"}])

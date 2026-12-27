@@ -24,6 +24,7 @@ export const TOOLS: readonly MarkTool[] = [
   { id: 'mark:stamp', label: 'Stamp', icon: 'success', key: 'S', group: 'more' },
   { id: 'mark:image', label: 'Image', icon: 'fileImage', key: 'I', group: 'more' },
   { id: 'mark:link', label: 'Hyperlink', icon: 'link', key: 'K', group: 'more' },
+  { id: 'redact', label: 'Mark a place to remove for good', icon: 'wipeout', key: 'Y', group: 'more' },
   { id: 'known', label: 'Calibrate by a known length', icon: 'measure', key: 'Z', group: 'measure' },
   { id: 'mark:dimension', label: 'Length', icon: 'dimLinear', key: 'D', group: 'measure' },
   { id: 'mark:area', label: 'Area', icon: 'solid2d', key: 'X', group: 'measure' },

@@ -5,6 +5,7 @@ from app.cmd import jig
 from app.cmd.context import CommandError
 from app.cmd.draw_support import pick_entity, pick_point
 from app.cmd.registry import command, executes
+from app.dim import features
 from app.dim import vec as V_
 from app.doc import geom
 from app.doc.entities import Arc, Circle, Line, LwPolyline
@@ -24,24 +25,35 @@ def round_info(ent, pick):
         arc = geom.bulge_to_arc(v0["p"], v1["p"], float(v0.get("bulge", 0.0) or 0.0))
         if arc is None:
             return None
-        return list(arc[0]), float(arc[1]), None
+        return list(arc[0]), float(arc[1]), (ent, i)
     return None
+
+
+def _centre_tie(obj):
+    if isinstance(obj, tuple):
+        return {"h": obj[0].handle, "t": "segcenter", "i": obj[1]}
+    return {"h": obj.handle, "t": "center"}
+
+
+def _rim_tie(obj, p):
+    if isinstance(obj, tuple):
+        return features.segment_link(obj[0], obj[1], p)
+    return features.circle_link(obj, p)
 
 
 def _radial(ctx, kind, c, r, loc, st, obj, jog=None):
     u = V_.unit(V_.sub(V_.xy(loc), V_.xy(c)))
-    ang = V_.ang_of(u)
     P = [c[0] + u[0] * r, c[1] + u[1] * r, 0.0]
     hints = {}
     if kind == "diameter":
         F = [c[0] - u[0] * r, c[1] - u[1] * r, 0.0]
         e = DS.new_dimension(ctx, "diameter", def_point=F, p15=P, text_point=loc, text_moved=True)
         if obj is not None:
-            hints = {"def_point": {"h": obj.handle, "t": "ang", "a": ang + math.pi}, "p15": {"h": obj.handle, "t": "ang", "a": ang}}
+            hints = {"def_point": _rim_tie(obj, F), "p15": _rim_tie(obj, P)}
     else:
         e = DS.new_dimension(ctx, "jogged" if jog else "radius", def_point=c, p15=P, text_point=loc, text_moved=True)
         if obj is not None:
-            hints = {"def_point": {"h": obj.handle, "t": "center"}, "p15": {"h": obj.handle, "t": "ang", "a": ang}}
+            hints = {"def_point": _centre_tie(obj), "p15": _rim_tie(obj, P)}
         if jog:
             e.marks["jog_center"] = [jog[0][0], jog[0][1]]
             if jog[1] is not None:
@@ -133,7 +145,7 @@ def dimcenter(ctx):
     c, r, obj = info
     e = DS.new_dimension(ctx, "center", def_point=c, p15=c, text_point=c)
     e.marks["radius"] = r
-    DS.commit_dimension(ctx, e, {"p15": {"h": obj.handle, "t": "center"}} if obj is not None else None)
+    DS.commit_dimension(ctx, e, {"p15": _centre_tie(obj)})
 
 
 def _exec_round(ctx, args, kind):
@@ -182,7 +194,7 @@ def dimcenter_exec(ctx, args):
     c, r, obj = info
     e = DS.new_dimension(ctx, "center", def_point=c, p15=c, text_point=c)
     e.marks["radius"] = r
-    h = DS.commit_dimension(ctx, e, {"p15": {"h": obj.handle, "t": "center"}} if obj is not None else None)
+    h = DS.commit_dimension(ctx, e, {"p15": _centre_tie(obj)})
     return {"created": h}
 
 
@@ -220,11 +232,10 @@ def _angular_dim(ctx, form, data, loc, st):
             phi = V_.ang_of(V_.sub(V_.xy(probe), V_.xy(centre)))
             e.marks["ccw"] = V_.ccw(a1, phi) <= V_.ccw(a1, a2) + 1e-12
         hh = {}
-        if obj is not None:
+        if isinstance(obj, dict):
+            hh = {"p15": obj["center"], "p13": obj["start"], "p14": obj["end"]}
+        elif obj is not None:
             hh["p15"] = {"h": obj.handle, "t": "center"}
-            if isinstance(obj, Arc):
-                hh["p13"] = {"h": obj.handle, "t": "start"}
-                hh["p14"] = {"h": obj.handle, "t": "end"}
     DS.apply_state(e, st)
     return e, hh
 
@@ -256,9 +267,10 @@ def dimangular(ctx):
             return
         ent = pick_entity(ctx, r.value)
         pick = pick_point(r.value)
-        if isinstance(ent, Arc):
-            a, b = DS.arc_ends(ent)
-            form, data = "three", (list(ent.center), [a[0], a[1], 0.0], [b[0], b[1], 0.0], ent, True)
+        src = DS.arc_source(ent, pick) if ent is not None else None
+        if src is not None:
+            a, b = DS.arc_ends(src[0])
+            form, data = "three", (list(src[0].center), [a[0], a[1], 0.0], [b[0], b[1], 0.0], src[1], True)
         elif isinstance(ent, Circle):
             c = list(ent.center)
             u = V_.unit(V_.sub(V_.xy(pick), V_.xy(c)))
@@ -335,9 +347,10 @@ def _exec_angular(ctx, args):
         form, data = "lines", ((l1[0], l1[1]), (l2[0], l2[1]), (l1[2], l2[2]))
     else:
         ent = ctx.d.get(int(args["handle"]))
-        if isinstance(ent, Arc):
-            a, b = DS.arc_ends(ent)
-            form, data = "three", (list(ent.center), [a[0], a[1], 0.0], [b[0], b[1], 0.0], ent, True)
+        src = DS.arc_source(ent, args.get("pick", args["location"]))
+        if src is not None:
+            a, b = DS.arc_ends(src[0])
+            form, data = "three", (list(src[0].center), [a[0], a[1], 0.0], [b[0], b[1], 0.0], src[1], True)
         elif isinstance(ent, Circle):
             c = list(ent.center)
             u = V_.unit(V_.sub(V_.xy(geom.as_pt(args["pick"])), V_.xy(c)))
@@ -355,16 +368,16 @@ def dimangular_exec(ctx, args):
     return _exec_angular(ctx, args)
 
 
-def _arc_dim(ctx, ent, a, b, loc, st, whole):
+def _arc_dim(ctx, ent, a, b, loc, st, whole, ties):
     c = list(ent.center)
     e = DS.new_dimension(ctx, "arc", p13=a, p14=b, p15=c, def_point=loc)
     if not whole:
         e.marks["partial"] = True
     DS.apply_state(e, st)
-    hints = {"p15": {"h": ent.handle, "t": "center"}}
+    hints = {"p15": ties["center"]}
     if whole:
-        hints["p13"] = {"h": ent.handle, "t": "start"}
-        hints["p14"] = {"h": ent.handle, "t": "end"}
+        hints["p13"] = ties["start"]
+        hints["p14"] = ties["end"]
     return e, hints
 
 
@@ -385,7 +398,9 @@ def dimarc(ctx):
         if r.kind != "entity":
             return
         ent = pick_entity(ctx, r.value)
-        if isinstance(ent, Arc):
+        src = DS.arc_source(ent, pick_point(r.value)) if ent is not None else None
+        if src is not None:
+            ent, ties = src
             break
         ctx.say("Select an arc.")
     a, b = DS.arc_ends(ent)
@@ -396,7 +411,7 @@ def dimarc(ctx):
         def build(p, s):
             if geom.dist(p, ent.center) < geom.EPS:
                 return None
-            return _arc_dim(ctx, ent, a, b, p, s, whole)[0]
+            return _arc_dim(ctx, ent, a, b, p, s, whole, ties)[0]
 
         res = yield from DS.location_prompt(ctx, "Specify arc length dimension location", ["Partial"], st, build)
         if res.kind == "keyword" and res.value == "Partial":
@@ -417,7 +432,7 @@ def dimarc(ctx):
         break
     if res.kind != "point":
         return
-    e, hints = _arc_dim(ctx, ent, a, b, res.value, st, whole)
+    e, hints = _arc_dim(ctx, ent, a, b, res.value, st, whole, ties)
     h = DS.commit_dimension(ctx, e, hints)
     if st.get("override") is not None:
         DS.echo_text(ctx, ctx.d.get(h))
@@ -426,9 +441,11 @@ def dimarc(ctx):
 @executes("dimarc")
 def dimarc_exec(ctx, args):
     ent = ctx.d.get(int(args["handle"]))
-    if not isinstance(ent, Arc):
-        raise CommandError("Select an arc.")
     loc = geom.as_pt(args["location"])
+    src = DS.arc_source(ent, args.get("pick", loc)) if ent is not None else None
+    if src is None:
+        raise CommandError("Select an arc.")
+    ent, ties = src
     a, b = DS.arc_ends(ent)
     a, b = [a[0], a[1], 0.0], [b[0], b[1], 0.0]
     whole = True
@@ -442,7 +459,7 @@ def dimarc_exec(ctx, args):
     st = {}
     if args.get("text") is not None:
         st["override"] = str(args["text"])
-    e, hints = _arc_dim(ctx, ent, a, b, loc, st, whole)
+    e, hints = _arc_dim(ctx, ent, a, b, loc, st, whole, ties)
     h = DS.commit_dimension(ctx, e, hints)
     return {"created": h, "measurement": ctx.d.get(h).measurement}
 

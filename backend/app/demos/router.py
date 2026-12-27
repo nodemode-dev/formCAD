@@ -1,7 +1,11 @@
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
+from app.demos import service as lessons
+from app.demos.courses.kit import LessonError
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
 
@@ -40,3 +44,47 @@ def open_demo(demo_id: str) -> dict:
         raise HTTPException(err.status, err.message)
     except CommandFailed as err:
         raise HTTPException(409, str(err))
+
+
+class Place(BaseModel):
+    doc: str = ""
+    step: int = 0
+    beside: float = 0.0
+    mark: dict[str, Any] | None = None
+    made: list[str] = []
+
+
+def _taught(fn):
+    try:
+        return fn()
+    except lessons.Unknown as err:
+        raise HTTPException(404, str(err))
+    except DocumentFault as err:
+        raise HTTPException(err.status, err.message)
+    except (LessonError, CommandFailed) as err:
+        raise HTTPException(409, str(err))
+
+
+@router.get("/courses")
+def list_courses() -> dict:
+    return lessons.listing()
+
+
+@router.post("/courses/{course}/{lesson}/start")
+def start_lesson(course: str, lesson: str, body: Place) -> dict:
+    return _taught(lambda: lessons.start(course, lesson, body.step, body.beside))
+
+
+@router.post("/courses/{course}/{lesson}/prepare")
+def prepare_lesson(course: str, lesson: str, body: Place) -> dict:
+    return _taught(lambda: lessons.prepare(course, lesson, service.get(body.doc), body.step))
+
+
+@router.post("/courses/{course}/{lesson}/look")
+def look_at_lesson(course: str, lesson: str, body: Place) -> dict:
+    return _taught(lambda: lessons.look(course, lesson, service.get(body.doc), body.step, body.mark, body.made))
+
+
+@router.post("/courses/{course}/{lesson}/do")
+def do_step(course: str, lesson: str, body: Place) -> dict:
+    return _taught(lambda: lessons.do(course, lesson, service.get(body.doc), body.step, body.mark))

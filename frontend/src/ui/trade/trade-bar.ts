@@ -1,7 +1,10 @@
 import { useTool } from '../../p16/review-kit';
+import { saveSet } from '../../p16/review-out';
 import { reviewView } from '../../p16/review-view';
 import { bimStage } from '../../p16/stage';
 import { bim, type Json } from '../../p16/store';
+import { openLetter } from '../../p16/takeoff-bid';
+import { openPrices } from '../../p16/takeoff-prices';
 import { tools } from '../../p16/tools';
 import { docUrl, req } from '../../u8/net';
 import { commands, type Command } from '../commands';
@@ -9,8 +12,10 @@ import { el, q, setClass, setHidden, setText, setTitle } from '../dom';
 import { pickPath } from '../file-dialogs';
 import { onLanguage, t } from '../i18n';
 import { icon } from '../icons';
+import { PopupMenu } from '../menu';
 import { toast } from '../toast';
 import { toolIcon } from '../tool-icons';
+import { fitTools } from '../tool-sets';
 import { ScalePop } from './pops';
 import { addPapers, bringSurface, bringSurvey, inProject, pickPapers } from './trades';
 
@@ -32,21 +37,25 @@ function turn(by: number): void {
 const canTurn = (by: number) => (): boolean => sheet() && bim.rpage + by >= 1 && bim.rpage + by <= ((bim.reviewSet()?.pages ?? []) as Json[]).length;
 
 async function save(kind: 'pdf' | 'takeoff'): Promise<void> {
-  const pdf = kind === 'pdf';
-  const path = await pickPath('save', pdf ? 'Save Annotated PDF' : 'Export Takeoff', pdf ? 'reviewed.pdf' : 'takeoff.xlsx',
-    pdf ? [{ name: 'PDF document', extensions: ['pdf'] }] : [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }], pdf ? 'Save' : 'Export');
+  if (kind === 'pdf') { await saveSet(false); return; }
+  const folder = /^.*[\\/]/.exec(String(bim.reviewSet()?.path ?? ''))?.[0] ?? '';
+  const path = await pickPath('save', 'Export Takeoff', `${folder}takeoff.xlsx`, [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }], 'Export');
   if (!path) return;
   try {
-    const r = await req<Json>('POST', docUrl(bim.docId, pdf ? `review/sets/${encodeURIComponent(bim.rset)}/annotated` : 'review/takeoff/export'), { path });
-    toast(pdf ? `${r.path} · ${r.annotations} ${t('markups written')}` : `${r.path} · ${r.items} ${t('items')}`);
+    const r = await req<Json>('POST', docUrl(bim.docId, 'review/takeoff/export'), { path });
+    toast(`${r.path} · ${r.items} ${t('items')}`);
   } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
 }
+
+/** What the steel panel shows until somebody chooses, for a project that has no steel type of its own. */
+const STEEL_START = { profile: 'HEA200', grade: 'S355' };
 
 function member(kind: 'column' | 'beam'): void {
   const types = (bim.building?.types ?? []) as Json[];
   const chosen = (tools.options.types ?? {}) as Record<string, string>;
   const steel = types.find((x) => x.kind === kind && /^steel/i.test(String(x.material ?? x.name)));
   if (!chosen[kind] && steel) tools.options.types = { ...chosen, [kind]: String(steel.id) };
+  else if (!chosen[kind] && !tools.options.profile) Object.assign(tools.options, STEEL_START);
   tools.set(kind);
 }
 
@@ -84,6 +93,8 @@ commands.add(
   paperTool('tr-symbols', 'symbol', 'Find Symbols', 'search'),
   { id: 'tr-save-pdf', label: 'Save Marked PDF...', icon: 'exportFile', group: 'Review', enabled: sheet, run: () => { void save('pdf'); } },
   { id: 'tr-export-takeoff', label: 'Export Takeoff...', icon: 'exportFile', group: 'Review', enabled: () => inArea('review', 'takeoff')() && ((bim.review?.takeoff?.items ?? []) as Json[]).length > 0, run: () => { void save('takeoff'); } },
+  { id: 'tr-prices', label: 'Price List...', icon: 'checklist', group: 'Review', enabled: inArea('takeoff'), run: () => openPrices() },
+  { id: 'tr-letter', label: 'Bid Letter...', icon: 'newFile', group: 'Review', enabled: inArea('takeoff'), run: () => openLetter() },
   { id: 'tr-to-takeoff', label: 'Takeoff', icon: 'measure', group: 'Review', enabled: inProject, run: () => { void bimStage.setArea('takeoff'); } },
   { id: 'tr-to-review', label: 'Markup', icon: 'revcloud', group: 'Review', enabled: inProject, run: () => { void bimStage.setArea('review'); } },
   { id: 'tr-survey', label: 'Survey Points...', icon: 'gcPoint', group: 'Civil', enabled: inArea('site'), run: () => { void bringSurvey(surveyUnit.get()); } },
@@ -119,7 +130,7 @@ const BARS: Readonly<Record<string, readonly Group[]>> = {
     { name: 'Drawings', tools: ['tr-add', 'tr-prev', 'tr-next', 'tr-whole'] },
     { name: 'Scale', tools: ['tr-scale'] },
     { name: 'Measure', tools: ['tr-length', 'tr-surface', 'tr-hole', 'tr-count', 'tr-symbols'] },
-    { name: 'Finish', tools: ['tr-export-takeoff', 'tr-to-review'] },
+    { name: 'Finish', tools: ['tr-export-takeoff', 'tr-prices', 'tr-letter', 'tr-to-review'] },
   ],
   site: [
     { name: 'Bring In', tools: ['tr-survey', 'tr-landxml'] },
@@ -135,17 +146,35 @@ const BARS: Readonly<Record<string, readonly Group[]>> = {
 
 const plain = (s: string): string => s.replace(/\.\.\.$/, '');
 
+interface BarTool { cmd: Command; node: HTMLButtonElement }
+interface BarGroup { name: string; root: HTMLElement; head: HTMLButtonElement; nodes: BarTool[]; widths: number[]; headWidth: number }
+interface BarSet { root: HTMLElement; nodes: BarTool[]; groups: BarGroup[]; measured: string }
+
+const GROUP_GAP = 17;
+
 export class TradeBar {
-  private readonly sets = new Map<string, { root: HTMLElement; nodes: Array<{ cmd: Command; node: HTMLButtonElement }>; names: Array<[HTMLElement, string]> }>();
+  private readonly sets = new Map<string, BarSet>();
+  private readonly menu = new PopupMenu(commands, null, true);
+  private openHead: HTMLButtonElement | null = null;
+  private closedHead: HTMLButtonElement | null = null;
+  private closedAt = 0;
+  private words = 0;
   private shown = '';
   private raf = 0;
 
   constructor(private readonly host: HTMLElement, private readonly root: HTMLElement) {
+    this.menu.onClose = () => {
+      this.openHead?.setAttribute('aria-expanded', 'false');
+      this.closedHead = this.openHead;
+      this.openHead = null;
+      this.closedAt = performance.now();
+    };
+    void document.fonts?.ready.then(() => { this.words++; this.fit(); });
     bim.onChange(() => this.queue());
     tools.onChange(() => this.queue());
     new MutationObserver(() => this.paint()).observe(root, { attributes: true, attributeFilter: ['data-workspace'] });
     new ResizeObserver(() => this.fit()).observe(host);
-    onLanguage(() => { for (const s of this.sets.values()) this.label(s); this.fit(); });
+    onLanguage(() => { this.words++; for (const s of this.sets.values()) this.label(s); this.fit(); });
     this.paint();
   }
 
@@ -169,17 +198,20 @@ export class TradeBar {
       if (next) setHidden((this.sets.get(next) ?? this.build(next)).root, false);
       setClass(this.host, 'has-trade', !!next);
       pop.close();
+      if (this.openHead) this.menu.close();
       this.fit();
     }
     this.state();
   }
 
-  private build(area: string): NonNullable<ReturnType<typeof this.sets.get>> {
+  private build(area: string): BarSet {
     const root = el('<div class="cv-ts tr-ts" role="toolbar" hidden></div>');
-    const set = { root, nodes: [] as Array<{ cmd: Command; node: HTMLButtonElement }>, names: [] as Array<[HTMLElement, string]> };
+    const set: BarSet = { root, nodes: [], groups: [], measured: '' };
     for (const g of BARS[area]) {
-      const box = el('<div class="cv-ts-group" role="group"><div class="cv-ts-tools"></div><span class="cv-ts-head tr-ts-name"></span></div>');
-      set.names.push([q(box, '.tr-ts-name'), g.name]);
+      const box = el(`<div class="cv-ts-group" role="group"><div class="cv-ts-tools"></div><button class="cv-ts-head" type="button" aria-haspopup="menu" aria-expanded="false"><span class="cv-ts-name"></span>${icon('chevronDown', 10)}</button></div>`);
+      const group: BarGroup = { name: g.name, root: box, head: q<HTMLButtonElement>(box, '.cv-ts-head'), nodes: [], widths: [], headWidth: 0 };
+      group.head.addEventListener('click', () => this.open(group));
+      set.groups.push(group);
       const row = q(box, '.cv-ts-tools');
       for (const id of g.tools) {
         const cmd = commands.get(id);
@@ -189,6 +221,7 @@ export class TradeBar {
         node.addEventListener('click', () => { commands.run(id); this.queue(); });
         row.append(node);
         set.nodes.push({ cmd, node });
+        group.nodes.push({ cmd, node });
       }
       root.append(box);
     }
@@ -199,9 +232,15 @@ export class TradeBar {
     return set;
   }
 
-  private label(set: { root: HTMLElement; nodes: Array<{ cmd: Command; node: HTMLButtonElement }>; names: Array<[HTMLElement, string]> }): void {
+  private label(set: BarSet): void {
     set.root.setAttribute('aria-label', t('Tools'));
-    for (const [n, name] of set.names) { setText(n, t(name)); n.closest('.cv-ts-group')?.setAttribute('aria-label', t(name)); }
+    for (const g of set.groups) {
+      const name = t(g.name), spoken = `${name}, ${t('all commands in this group')}`;
+      setText(q(g.head, '.cv-ts-name'), name);
+      g.root.setAttribute('aria-label', name);
+      g.head.setAttribute('aria-label', spoken);
+      setTitle(g.head, spoken);
+    }
     for (const { cmd, node } of set.nodes) {
       const text = plain(t(commands.label(cmd)));
       setText(q(node, '.cv-ts-label'), text);
@@ -209,9 +248,30 @@ export class TradeBar {
     }
   }
 
+  /** Tools that do not fit go into the menu under the name of their group, which holds all of them. */
   private fit(): void {
-    const r = this.sets.get(this.shown)?.root;
-    if (r && r.clientWidth) setClass(r, 'is-long', r.scrollWidth > r.clientWidth + 1);
+    const set = this.sets.get(this.shown), room = this.host.clientWidth;
+    if (!set || room < 2) return;
+    const stamp = `${this.words}|${getComputedStyle(this.host).getPropertyValue('--cv-tools-h')}`;
+    if (set.measured !== stamp) {
+      set.measured = stamp;
+      for (const g of set.groups) for (const x of g.nodes) setHidden(x.node, false);
+      for (const g of set.groups) { g.widths = g.nodes.map((x) => x.node.getBoundingClientRect().width); g.headWidth = g.head.getBoundingClientRect().width; }
+    }
+    const counts = fitTools(set.groups.map((g) => g.widths), set.groups.map((g) => g.headWidth), room - 8, GROUP_GAP);
+    set.groups.forEach((g, i) => g.nodes.forEach((x, n) => setHidden(x.node, n >= counts[i])));
+    setClass(set.root, 'is-long', set.root.scrollWidth > set.root.clientWidth + 1);
+  }
+
+  private open(g: BarGroup): void {
+    if (this.openHead === g.head || performance.now() - this.closedAt < 250 && this.closedHead === g.head) { this.menu.close(); this.closedHead = null; return; }
+    this.menu.setItems(g.nodes.map((x) => x.cmd.id));
+    this.menu.relabel();
+    const r = g.root.getBoundingClientRect();
+    g.head.focus({ preventScroll: true });
+    this.menu.openAt(Math.round(r.left), Math.round(r.bottom + 2));
+    g.head.setAttribute('aria-expanded', 'true');
+    this.openHead = g.head;
   }
 
   private state(): void {

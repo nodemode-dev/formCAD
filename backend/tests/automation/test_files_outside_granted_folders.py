@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 import types
 
 import pytest
@@ -16,21 +17,24 @@ from app.doc.service import service
 from tests.conftest import FIXTURES
 from tests.support.engine import HEADER
 
-WATCH = {"root": "", "seen": [], "busy": False}
+WATCH = {"root": "", "seen": []}
+LOOKING = threading.local()
 
 
 def _look(path):
-    if WATCH["busy"] or not WATCH["root"]:
+    root, seen = WATCH["root"], WATCH["seen"]
+    if not root or getattr(LOOKING, "busy", False):
         return
-    WATCH["busy"] = True
+    LOOKING.busy = True
     try:
         text = os.fsdecode(path) if isinstance(path, (str, bytes, os.PathLike)) else ""
-        if text and os.path.realpath(text).startswith(WATCH["root"]):
-            WATCH["seen"].append(os.path.realpath(text))
+        real = os.path.realpath(text) if text else ""
+        if real.startswith(root):
+            seen.append(real)
     except (ValueError, OSError):
         pass
     finally:
-        WATCH["busy"] = False
+        LOOKING.busy = False
 
 
 def _heard(event, args):

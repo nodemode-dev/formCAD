@@ -1,9 +1,10 @@
 import type { CommandMeta } from '../io/api';
 import type { Commands } from './commands';
 import { Dialog } from './dialogs';
-import { el, q, setClass, setHidden, setHtml, setText, setTitle, store, stored } from './dom';
+import { el, q, reserve, setClass, setHidden, setHtml, setText, setTitle, store, stored } from './dom';
 import { icon } from './icons';
 import { message, t } from './i18n';
+import { WORDS, wordScore } from './search-words';
 
 export function fuzzyScore(query: string, text: string): number | null {
   const needle = Array.from(query.toLowerCase()), raw = Array.from(text), hay = raw.map((c) => c.toLowerCase()), m = needle.length, n = hay.length;
@@ -32,7 +33,11 @@ export interface PaletteDeps {
   engineCommands: () => CommandMeta[];
   refreshEngine: () => void;
   runEngine: (name: string) => void;
+  settings: () => SettingHit[];
+  hasDoc: () => boolean;
 }
+
+export interface SettingHit { key: string; label: string; section: string; open: () => void }
 
 interface Hit {
   key: string;
@@ -64,6 +69,7 @@ export class CommandPalette extends Dialog {
   private readonly input = el<HTMLInputElement>('<input class="cv-input cv-palette-input" type="search" placeholder="Search commands" aria-label="Search commands" role="combobox" aria-expanded="true" aria-controls="cv-palette-list" aria-autocomplete="list" spellcheck="false" autocomplete="off">');
   private readonly list = el('<div class="cv-palette-list" id="cv-palette-list" role="listbox" aria-label="Commands"></div>');
   private readonly empty = el('<p class="cv-note cv-palette-empty">No command matches.</p>');
+  private readonly say = el('<p class="cv-note cv-palette-say" role="status"></p>');
   private readonly rows: HTMLElement[] = [];
   private hits: Hit[] = [];
   private selected = 0;
@@ -80,9 +86,10 @@ export class CommandPalette extends Dialog {
     }
     const box = el('<div class="cv-palette-box"></div>');
     box.append(this.list, this.empty);
-    this.body.append(this.input, box);
+    reserve(this.say, { minHeight: 18 });
+    this.body.append(this.input, box, this.say);
     setHidden(this.empty, true);
-    this.input.addEventListener('input', () => { this.selected = 0; this.render(); });
+    this.input.addEventListener('input', () => { this.selected = 0; setText(this.say, ''); this.render(); });
     this.input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -105,13 +112,15 @@ export class CommandPalette extends Dialog {
     this.deps.refreshEngine();
     this.input.value = '';
     this.selected = 0;
+    setText(this.say, '');
     this.render();
     this.open(this.input);
   }
 
   private runHit(i: number): void {
     const h = this.hits[i];
-    if (!h?.enabled) return;
+    if (!h) return;
+    if (!h.enabled) { this.selected = i; this.mark(); setText(this.say, h.why); return; }
     this.recent = [h.key, ...this.recent.filter((k) => k !== h.key)].slice(0, SHOWN);
     store(RECENT_KEY, JSON.stringify(this.recent));
     this.close();
@@ -129,8 +138,11 @@ export class CommandPalette extends Dialog {
     for (const c of commands.all()) {
       known.add(c.id);
       const label = t(commands.label(c)).replace(/\.\.\.$/, '');
-      if (!label) continue;
-      const score = fuzzyScore(query, label) ?? fuzzyScore(query, `${label} ${c.group ?? ''}`);
+      if (!label || c.id === 'p16-export-ifc') continue;
+      const enabled = commands.enabled(c);
+      const other = WORDS[c.id] ?? '', renamed = !!query && other.split(' ')[0] === query.toLowerCase();
+      const word = wordScore(query, label, `${c.group ?? ''} ${t(c.group ?? '')} ${other}`);
+      const score = word === null ? fuzzyScore(query, label) ?? fuzzyScore(query, `${label} ${c.group ?? ''}`) : Math.max(word, renamed ? 960 : 0) - (enabled ? 0 : this.deps.hasDoc() ? 45 : 5);
       if (score === null) continue;
       const on = c.checked ? c.checked() : false;
       const keys = commands.keyLabel(c);
@@ -139,8 +151,8 @@ export class CommandPalette extends Dialog {
         label,
         meta: [c.checked ? (on ? 'On' : 'Off') : '', c.group ?? '', keys].filter(Boolean).join(' · '),
         icon: c.icon ?? '',
-        enabled: commands.enabled(c),
-        why: t(commands.why(c)),
+        enabled,
+        why: t(commands.why(c)) || (enabled ? '' : t(this.deps.hasDoc() ? 'This is not possible with the present document or selection.' : 'Open or start a drawing first.')),
         score: score + first(c.id),
         on,
         run: () => { commands.run(c.id); },
@@ -150,7 +162,8 @@ export class CommandPalette extends Dialog {
       if (m.name.includes('.') || known.has(m.name)) continue;
       const english = m.label || titleCase(m.name), label = message(english);
       const names = [m.name, ...m.aliases, ...(label === english ? [] : [english])];
-      const score = Math.max(...[fuzzyScore(query, label), ...names.map((n) => fuzzyScore(query, n))].map((s) => s ?? -Infinity));
+      const exact = query && names.some((n) => n.toLowerCase() === query.toLowerCase()) ? 950 : null;
+      const score = Math.max(...[exact, wordScore(query, label, names.join(' ')), fuzzyScore(query, label), ...names.map((n) => fuzzyScore(query, n))].map((s) => s ?? -Infinity));
       if (!Number.isFinite(score)) continue;
       const key = `engine:${m.name}`;
       hits.push({
@@ -160,13 +173,19 @@ export class CommandPalette extends Dialog {
         icon: 'cmdline',
         enabled: true,
         why: message(m.description),
-        score: score - 1 + first(key),
+        score: score - (score > 400 ? 10 : 1) + first(key),
         on: false,
         run: () => this.deps.runEngine(m.name),
       });
     }
+    if (query) for (const s of this.deps.settings()) {
+      const score = wordScore(query, s.label, s.section);
+      if (score !== null) hits.push({ key: `set:${s.key}`, label: s.label, meta: `${t('Preferences')} · ${s.section}`, icon: 'settings', enabled: true, why: '', score: score - 30, on: false, run: s.open });
+    }
     hits.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label));
-    this.hits = hits.slice(0, SHOWN);
+    const seen = new Set<string>();
+    this.hits = hits.filter((h) => { const twin = `${h.label}|${h.meta}`; return seen.has(twin) ? false : !!seen.add(twin); }).slice(0, query ? SHOWN - 1 : SHOWN);
+    if (query) this.hits.push({ key: 'manual', label: `${t('Search the manual for')} "${query}"`, meta: t('Help'), icon: 'help', enabled: true, why: '', score: 0, on: false, run: () => { commands.run('manual', { words: query }); } });
     this.selected = Math.max(0, Math.min(this.selected, this.hits.length - 1));
     this.rows.forEach((row, i) => {
       const h = this.hits[i];

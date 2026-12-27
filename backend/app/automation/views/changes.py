@@ -41,10 +41,8 @@ def tools() -> list:
         return _result(changes(ops.document(str(a.get("document") or "")), a.get("since", 0), a.get("limit", 500)))
 
     desc = (
-        "Say what changed in a document since a revision you saw before: the document's rev now, each object changed or added since "
-        "(handle, kind, layer, name, the rev it changed at), the handles removed, the tables touched (layers, blocks, styles and so "
-        "on), which of the changes are 3D bodies, and the names of the last undo steps, newest first. Every tool answer that carries "
-        "rev gives you the value to pass next time. Use it after an edit to check that only what you meant changed. Example: {since:12}."
+        "Say what changed in a document since a rev you saw in an earlier answer: objects added or changed (handle, kind, layer, name), handles removed, "
+        "tables touched (layers, blocks, styles), which of them are 3D bodies, and the last undo steps. Use it to check that only what you meant changed."
     )
-    schema = _obj({"since": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS}, "document": DOC}, ["since"])
+    schema = _obj({"since": {"type": "integer", "minimum": 0, "description": "The rev of an earlier answer."}, "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS, "description": "The most objects to return; 500 when left out."}, "document": DOC}, ["since"])
     return [("formcad_changes", desc, schema, _ann("Read what changed since a rev", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler)]

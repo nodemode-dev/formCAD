@@ -14,7 +14,7 @@ from app.review.pdffile import Book, dic, got, name, number, nums, put, raw, sai
 from app.review.pdfread import PT_MM
 
 MOST = 5000
-OWN = {"/Pages", "/Outlines", "/PageLabels", "/Names", "/Dests", "/AcroForm", "/OCProperties", "/StructTreeRoot", "/MarkInfo", "/Type"}
+OWN = {"/Pages", "/Outlines", "/PageLabels", "/Names", "/Dests", "/AcroForm", "/OCProperties", "/StructTreeRoot", "/MarkInfo", "/Type", "/Perms", "/DSS"}
 
 
 class Source:
@@ -52,6 +52,8 @@ class Source:
             return self.ref(v, page_as)
         if isinstance(v, DictionaryObject):
             d = StreamObject() if isinstance(v, StreamObject) else DictionaryObject()
+            if v.get("/FT") == "/Sig" or "/ByteRange" in v:
+                skip = (*skip, "/V", "/Lock", "/SV", "/Contents", "/ByteRange", "/Cert")
             for k, x in dict.items(v):
                 if k in skip or k == "/Length" and isinstance(v, StreamObject):
                     continue
@@ -229,7 +231,7 @@ def _form(out: Made, live: list) -> DictionaryObject | None:
             taken.add(told)
             fields.append(new)
         if form is None:
-            form = src.copy(old, None, ("/Fields", "/XFA"))
+            form = src.copy(old, None, ("/Fields", "/XFA", "/SigFlags"))
             first = src
         elif got(old, "/DR") is not None:
             _fonts(out, form, src.copy(value(raw(old, "/DR"))))
@@ -375,7 +377,9 @@ def assemble(plan: list, target: str, books: dict | None = None) -> dict:
         out.sources[0].finish()
     N.write_file(buf, [o if o is not None else NullObject() for o in out.objs], root, extra)
     put(buf.getvalue(), target, "", len(refs))
-    return {"pages": len(refs), "keys": keys, "unprotected": any(s.book.reader.is_encrypted for s in out.sources)}
+    from app.review.signed import look
+
+    return {"pages": len(refs), "keys": keys, "unprotected": any(s.book.reader.is_encrypted for s in out.sources), "signatures": sum(len(look(s.book)) for s in out.sources)}
 
 
 def _whole(out: Made, refs: list, rows: list) -> None:

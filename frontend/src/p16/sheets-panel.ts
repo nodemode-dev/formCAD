@@ -2,8 +2,10 @@ import { el, q, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, buttons, keyedList, note, reportBox, section, selectCtl, starts, textField } from './kit';
+import { docUrl, req } from '../u8/net';
+import { button, buttons, keyedList, lasts, note, reportBox, section, selectCtl, starts, subTabs, textField, tip } from './kit';
 import { bim, type Json } from './store';
+import { choices } from './systems-parts';
 import { FILLS, LEGENDS, viewSections } from './views-more';
 
 const PLANS = new Set(['plan', 'rcp', 'area']);
@@ -41,7 +43,39 @@ export function sheetsPanel(): DockPanel {
       const sh = section('Sheets');
       const slist = el('<div class="bim-list bim-sheets" role="list"></div>');
       const sname = textField('New sheet name', '');
-      sh.body.append(slist, sname.el, buttons(button('Add sheet', () => void bim.sheetCall('POST', 'sheets', { name: sname.get() || 'Sheet', paper: paper.get() }).then((r) => { if (r) sname.set(''); }))));
+      sh.body.append(slist, sname.el, buttons(button('Add sheet', () => void bim.sheetCall('POST', 'sheets', { name: sname.get() || 'Sheet', paper: paper.get() }).then((r) => { if (r) sname.set(''); })),
+        button('Arrange this sheet', () => { if (bim.sheet) void bim.sheetCall('PATCH', `sheets/${encodeURIComponent(bim.sheet)}`, { arrange: true }); })));
+
+      const rv = section('Revisions');
+      const rlist = el('<div class="bim-list bim-revs" role="list"></div>');
+      const rcode = textField('Letter', '');
+      const rdate = textField('Date (year-month-day)', '');
+      const rtext = textField('What changed', '');
+      const rby = lasts(textField('Made by', ''));
+      const issue = (every: boolean): void => {
+        if (!bim.sheet) return;
+        const revision: Json = { text: rtext.get(), by: rby.get() };
+        if (rcode.get()) revision.code = rcode.get();
+        if (rdate.get()) revision.date = rdate.get();
+        void bim.sheetCall('PATCH', `sheets/${encodeURIComponent(bim.sheet)}`, { revision, ...(every ? { every: true } : {}) }).then((r) => { if (r) for (const f of [rcode, rdate, rtext]) f.set(''); });
+      };
+      rcode.input.placeholder = t('the next one');
+      rdate.input.placeholder = t('today');
+      rv.body.append(rlist, rtext.el, rby.el, rcode.el, rdate.el, buttons(button('Add to this sheet', () => issue(false), 'primary'), button('Add to every sheet', () => issue(true))), tip(t('The table stands above the title block. Draw the clouds with Revision cloud above the sheet.')));
+      const renderRevs = keyedList<Json>(rlist, () => {
+        const r = row();
+        q(r, '.bim-acts').append(mini('Remove', 'del'));
+        r.addEventListener('click', (e) => {
+          const code = r.dataset.code ?? '';
+          if ((e.target as Element).closest('[data-a="del"]')) { void bim.sheetCall('PATCH', `sheets/${encodeURIComponent(bim.sheet)}`, { revision_remove: code }); return; }
+          rcode.set(code); rdate.set(r.dataset.date ?? ''); rtext.set(r.dataset.text ?? ''); rby.set(r.dataset.by ?? '');
+        });
+        return r;
+      }, (r, v) => {
+        Object.assign(r.dataset, { code: String(v.code), date: String(v.date), text: String(v.text), by: String(v.by) });
+        setText(q(r, '.bim-name'), `${v.code}  ${v.text}`);
+        setText(q(r, '.bim-meta'), [v.date, v.by, v.clouds ? `${v.clouds} ${t(v.clouds === 1 ? 'cloud' : 'clouds')}` : ''].filter(Boolean).join(' · '));
+      }, (v) => String(v.code));
       const renderSheets = keyedList<Json>(slist, () => {
         const r = row();
         q(r, '.bim-acts').append(mini('Remove', 'del'));
@@ -72,6 +106,12 @@ export function sheetsPanel(): DockPanel {
       starts(vscale, '100');
       const vdetail = selectCtl('Detail', [['auto', 'By scale'], ['coarse', 'Coarse'], ['medium', 'Medium'], ['fine', 'Fine']]);
       const vreno = selectCtl('Renovation', [['all', 'All, demolished dashed'], ['existing', 'Existing state'], ['proposed', 'Proposed state']]);
+      const vphase = selectCtl('Phase', [['', 'The one worked in']]);
+      const vkeep = selectCtl('Show of the phase', [['', 'As in the model'], ['all', 'Everything'], ['complete', 'The finished state'], ['before', 'The state before'], ['changes', 'Only what changes']]);
+      const paintPhases = (): void => choices(vphase.input as HTMLSelectElement, [['', t('The one worked in')], ...(((bim.building?.phases as Json | undefined)?.list ?? []) as Json[]).map((x) => [String(x.id), String(x.name)] as const)]);
+      bim.onChange(paintPhases);
+      paintPhases();
+      const DRAWN = new Set([...PLANS, 'section', 'elevation', 'axon']);
       const showFields = (): void => {
         const k = vtype.get();
         setClass(vstorey.el, 'is-gone', !PLANS.has(k));
@@ -80,11 +120,12 @@ export function sheetsPanel(): DockPanel {
         setClass(vside.el, 'is-gone', k !== 'elevation');
         setClass(vsched.el, 'is-gone', k !== 'schedule');
         setClass(vline.el, 'is-gone', k !== 'section');
+        for (const c of [vphase, vkeep]) setClass(c.el, 'is-gone', !DRAWN.has(k));
       };
       vtype.input.addEventListener('change', showFields);
       const addView = (): void => {
         const k = vtype.get();
-        const b: Json = { type: k, scale: Number(vscale.get()), detail: vdetail.get(), renovation: vreno.get() };
+        const b: Json = { type: k, scale: Number(vscale.get()), detail: vdetail.get(), renovation: vreno.get(), ...(DRAWN.has(k) ? { phase: vphase.get(), phase_filter: vkeep.get() } : {}) };
         if (PLANS.has(k)) { b.type = 'plan'; b.storey = vstorey.get(); }
         if (k === 'rcp') { b.look = 'up'; b.cut = 1500; b.dims = false; }
         if (k === 'area') { b.fill = vfill.get(); b.dims = false; }
@@ -96,15 +137,29 @@ export function sheetsPanel(): DockPanel {
           if (p.length < 2 || p.some((x) => x.length < 2 || x.some((v) => !Number.isFinite(v)))) { rep.set([t('Give the section line as two points, x,y; x,y.')], true); return; }
           b.p0 = p[0]; b.p1 = p[1];
         }
-        void bim.sheetCall<Json>('POST', 'views', b).then((r) => {
-          if (r && bim.sheet) void bim.sheetCall('POST', `sheets/${encodeURIComponent(bim.sheet)}/place`, { view: r.result.id });
+        void bim.sheetCall<Json>('POST', 'views', b).then(async (r) => {
+          if (!r) return;
+          const url = docUrl(bim.docId, 'sheets/'), view = String(r.result.id);
+          const old = ((bim.sheets?.sheets ?? []) as Json[]).find((s) => s.id === bim.sheet);
+          try {
+            if (!old) throw new Error('');
+            await req('POST', `${url}sheets/${encodeURIComponent(bim.sheet)}/place`, { view });
+            rep.set([`${t('Placed on')} ${old.number}`]);
+          } catch (e) {
+            const made = await bim.sheetCall<Json>('POST', 'layout', { views: [view], paper: old ? String(old.paper) : paper.get() });
+            const s = ((made?.result ?? []) as Json[])[0];
+            if (!s) { rep.set([e instanceof Error ? e.message : ''], true); return; }
+            bim.setSheet(String(s.id));
+            rep.set([`${t('Placed on a new sheet')}: ${s.number}`, ...(old ? [`${old.number} ${t('had no room for it.')}`] : [])]);
+          }
+          bim.schedule(0);
         });
       };
       const rep = reportBox(2);
       const slot = el('<div class="bim-slot"></div>');
       slot.append(vstorey.el, vfill.el, vof.el, vside.el, vsched.el, vline.el);
       slot.classList.add('is-tall');
-      vw.body.append(vlist, vtype.el, slot, vscale.el, vdetail.el, vreno.el, buttons(button('Add view to this sheet', addView, 'primary')), rep.el);
+      vw.body.append(vlist, vtype.el, slot, vscale.el, vdetail.el, vreno.el, vphase.el, vkeep.el, buttons(button('Add view to this sheet', addView, 'primary')), rep.el);
       const renderViews = keyedList<Json>(vlist, () => {
         const r = row();
         q(r, '.bim-acts').append(mini('Place', 'place'), mini('Take off', 'off'), mini('Remove', 'del'));
@@ -171,11 +226,13 @@ export function sheetsPanel(): DockPanel {
       };
       pub.body.append(pfmt.el, buttons(button('Publish...', () => void publish(), 'primary')), prep.el);
 
-      body.append(set.root, sh.root, vw.root, ...more.roots, tb.root, ov.root, pub.root);
+      subTabs(body, [['set', 'Sheets', [set.root, sh.root, pub.root]], ['views', 'Views', [vw.root, more.roots[0]]], ['notes', 'Notes', more.roots.slice(1)], ['revs', 'Revisions', [rv.root]], ['title', 'Title block', [tb.root, ov.root]]], 'formCAD.p16.sheetTab');
       let storeySig = '';
       const paint = (): void => {
         const s = bim.sheets;
         renderSheets((s?.sheets ?? []) as Json[]);
+        const at = ((s?.sheets ?? []) as Json[]).find((x) => x.id === bim.sheet);
+        renderRevs([...((at?.revisions ?? []) as Json[])].reverse().map((x) => ({ ...x, clouds: ((at?.clouds ?? []) as Json[]).filter((c) => c.rev === x.code).length })));
         renderViews((s?.views ?? []) as Json[]);
         more.paint();
         const storeys = (bim.building?.storeys ?? []) as Json[];

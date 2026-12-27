@@ -288,6 +288,12 @@ def _write_dbf(path: str, rows: list) -> None:
         fh.write(head + b"".join(b" " + b"".join(c[4][i] for c in cols) for i in range(len(rows))) + b"\x1a")
 
 
+PROJECTIONS = {"tm": "Transverse_Mercator", "lcc1": "Lambert_Conformal_Conic_1SP", "lcc2": "Lambert_Conformal_Conic_2SP", "albers": "Albers_Conic_Equal_Area", "cassini": "Cassini_Soldner", "stereo": "Oblique_Stereographic", "polar": "Polar_Stereographic", "polar_b": "Polar_Stereographic_Variant_B",
+               "hom_a": "Hotine_Oblique_Mercator", "hom_b": "Hotine_Oblique_Mercator_Azimuth_Center", "laea": "Lambert_Azimuthal_Equal_Area", "merc": "Mercator_1SP", "merc_b": "Mercator_2SP", "webmerc": "Popular_Visualisation_Pseudo_Mercator", "polyconic": "Polyconic", "krovak": "Krovak", "nzmg": "New_Zealand_Map_Grid", "urban": "Colombia_Urban", "eqc": "Equirectangular"}
+PARAMETERS = {"lat0": "Latitude_Of_Origin", "lon0": "Central_Meridian", "az": "Azimuth", "skew": "Rectified_Grid_Angle", "sp1": "Standard_Parallel_1", "sp2": "Standard_Parallel_2", "k0": "Scale_Factor", "h0": "Projection_Plane_Height"}
+NAMED = {**{v.lower(): k for k, v in PROJECTIONS.items()}, "double_stereographic": "stereo", "albers": "albers", "cassini": "cassini", "hotine_oblique_mercator_azimuth_natural_origin": "hom_a", "mercator_auxiliary_sphere": "webmerc", "stereographic_north_pole": "polar_b", "stereographic_south_pole": "polar_b"}
+
+
 def wkt(c: dict) -> str:
     a, f, _ = Z.axes(c)
     e = c["ellipsoid"] if isinstance(c["ellipsoid"], str) else "Own ellipsoid"
@@ -295,10 +301,16 @@ def wkt(c: dict) -> str:
     geo = 'GEOGCS["%s",DATUM["D_%s",SPHEROID["%s",%r,%r]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]' % (d, re.sub(r"\W+", "_", d), e, a, 1.0 / f if f else 0.0)
     if c["method"] == "geographic":
         return geo
-    p = {"tm": "Transverse_Mercator", "lcc1": "Lambert_Conformal_Conic_1SP", "lcc2": "Lambert_Conformal_Conic_2SP"}[c["method"]]
-    v = [("False_Easting", c["fe"]), ("False_Northing", c["fn"]), ("Central_Meridian", c["lon0"])]
-    v += [("Standard_Parallel_1", c["sp1"]), ("Standard_Parallel_2", c["sp2"])] if c["method"] == "lcc2" else [("Scale_Factor", c["k0"])]
-    v.append(("Latitude_Of_Origin", c["lat0"]))
+    p = PROJECTIONS[c["method"]]
+    v = [("False_Easting", c["fe"]), ("False_Northing", c["fn"])]
+    if c["method"] in ("tm", "lcc1", "lcc2"):
+        v.append(("Central_Meridian", c["lon0"]))
+        v += [("Standard_Parallel_1", c["sp1"]), ("Standard_Parallel_2", c["sp2"])] if c["method"] == "lcc2" else [("Scale_Factor", c["k0"])]
+        v.append(("Latitude_Of_Origin", c["lat0"]))
+        if c.get("kf"):
+            v.append(("Scale_Factor", c["kf"]))
+    else:
+        v += [(PARAMETERS[k], c[k]) for k in PARAMETERS if k in c]
     u = c.get("unit") or 1.0
     return 'PROJCS["%s",%s,PROJECTION["%s"],%s,UNIT["%s",%r]%s]' % (c["name"].replace('"', ""), geo, p, ",".join('PARAMETER["%s",%r]' % (k, float(x)) for k, x in v), "Meter" if u == 1.0 else "Foot_US" if abs(u - Z.FT_US) < 1e-12 else "Unit", u,
                                                                   ',AUTHORITY["EPSG","%s"]' % c["code"][5:] if str(c.get("code", "")).startswith("EPSG:") else "")
@@ -331,6 +343,13 @@ def _wkt(s: str):
         raw["method"] = "lcc2" if raw["sp2"] is not None else "lcc1"
         if raw["method"] == "lcc1" and raw["lat0"] is None:
             raw["lat0"] = raw["sp1"]
+    elif kind in NAMED:
+        raw["method"] = NAMED[kind]
+        raw["az"] = get("azimuth")
+        raw["skew"] = get("rectified_grid_angle", "xy_plane_rotation") if raw["method"] != "hom_b" or "rectified_grid_angle" in par else get("azimuth")
+        raw["h0"] = get("projection_plane_height")
+        if raw["method"] == "krovak":
+            raw["az"], raw["sp1"], raw["lat0"] = raw["az"] or 30.2881397527778, get("pseudo_standard_parallel_1", "standard_parallel_1") or 78.5, raw["lat0"] or 49.5
     else:
         return None
     return Z.define(raw)
@@ -512,7 +531,10 @@ def _crs_of(k: dict):
         except SiteError:
             return None
     if k.get(1024) == 2:
-        return Z.lookup("4326")
+        try:
+            return Z.lookup(k.get(2048) or "4326")
+        except SiteError:
+            return Z.lookup("4326")
     ct = k.get(3075)
     ell = {7001: "Airy 1830", 7004: "Bessel 1841", 7008: "Clarke 1866", 7019: "GRS 1980", 7022: "International 1924", 7030: "WGS 84"}.get(k.get(2056)) or {4326: "WGS 84", 4269: "GRS 1980", 4258: "GRS 1980", 4267: "Clarke 1866", 4277: "Airy 1830"}.get(k.get(2048))
     if ct not in (1, 8, 9) or (ell is None and not k.get(2057)):

@@ -92,6 +92,41 @@
 .site-grid.is-cards .site-cell { border-color: var(--line-1); }
 .site-grid.is-cards input[type="checkbox"] { justify-self: start; margin: 4px 0; }
 
+.bim-looks { display: inline-flex; gap: 2px; flex: none; }
+.bim-look.is-gone, .bim-btn.is-gone, .bim-opts .is-gone { display: none; }
+.bim-modelbar { overflow: hidden; }
+.bim-modelbar > .bim-tools { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.cv-stage > .bim-plan { position: absolute; inset: var(--bim-top, 72px) 0 26px 0; display: flex; flex-direction: column; overflow: hidden; background: var(--canvas-bg); color: var(--text-primary); font-size: var(--fs-12); z-index: var(--z-raised); user-select: none; -webkit-user-select: none; }
+.cv-stage > .bim-plan.is-off { display: none; }
+.cv-stage.is-split > .bim-plan { right: auto; width: var(--bim-split, 50%); }
+.cv-stage.is-split > .cv-view3d { left: var(--bim-split, 50%); }
+.cv-stage > .bim-split { position: absolute; top: var(--bim-top, 72px); bottom: 26px; left: calc(var(--bim-split, 50%) - 3px); width: 6px; display: none; background: var(--line-2); background-clip: content-box; padding: 0 2px; cursor: col-resize; touch-action: none; z-index: var(--z-selected); }
+.cv-stage.is-split > .bim-split { display: block; }
+.cv-stage > .bim-split:hover, .cv-stage > .bim-split:focus-visible { background-color: var(--accent-color); }
+.bim-plan-bar { flex: none; display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-lg); padding: 0 var(--space-3); border-bottom: 1px solid var(--line-1); background: var(--surface-1); overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.bim-plan-tick { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-secondary); cursor: pointer; }
+.bim-plan-host { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.bim-plan-host > canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
+.bim-plan-host > canvas:last-of-type { touch-action: none; }
+.bim-plan-ask { position: absolute; display: flex; gap: var(--space-1); padding: 2px; border: 1px solid var(--accent-line); border-radius: var(--radius-sm); background: var(--surface-raised); box-shadow: var(--shadow-sm); z-index: var(--z-local-2); }
+.bim-plan-ask.is-off { display: none; }
+.bim-plan-ask > .cv-input { width: 112px; height: var(--ctl-sm); }
+.bim-plan-ask > .bim-btn { height: var(--ctl-sm); }
+.bim-plan-hint { position: absolute; left: var(--space-3); bottom: var(--space-2); max-width: calc(100% - 24px); margin: 0; color: var(--text-secondary); pointer-events: none; }
+.cv-stage.is-planned .bim-start { margin-top: calc(var(--ctl-lg) + var(--space-2)); }
+.cv-stage.is-split .bim-start, .cv-stage.is-split .bim-opts { align-self: flex-start; margin-left: var(--space-3); }
+.bim-opts { flex: none; align-self: center; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-1) var(--space-3); max-width: calc(100% - 48px); margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-3); border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-raised); pointer-events: auto; }
+.bim-opts.is-off { display: none; }
+.bim-opts > label { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-secondary); }
+.bim-opts .cv-input { width: 64px; height: var(--ctl-sm); }
+.bim-opts .cv-input.is-text { width: 120px; }
+.bim-opts .bim-select { height: var(--ctl-sm); }
+.bim-all { position: absolute; right: var(--space-3); top: var(--bim-top, 72px); display: flex; flex-wrap: wrap; gap: var(--space-3); width: min(560px, calc(100% - 24px)); padding: var(--space-3); border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-raised); box-shadow: var(--shadow-md); pointer-events: auto; }
+.bim-all.is-off { display: none; }
+.bim-all-group { flex: 1 1 240px; display: flex; flex-wrap: wrap; align-content: start; gap: 2px; }
+.bim-all-group > h4 { flex: 1 0 100%; margin: 0 0 var(--space-1); color: var(--text-secondary); font-size: var(--fs-11); font-weight: 600; }
+.bim-all-group > .bim-tab { color: var(--text-primary); }
+
 @media (max-width: 1360px) { .bim-stat { display: none; } }
 .bim-marks { height: 200px; }
 .bim-panel .site-tabs { background: var(--bg-secondary); }

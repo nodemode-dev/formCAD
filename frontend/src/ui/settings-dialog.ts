@@ -8,8 +8,10 @@ import { icon } from './icons';
 import { languages, onLanguage, setLanguage, t } from './i18n';
 import { checkRow, colorRow, numberRow, selectRow, sliderRow, toggleRow, type Row } from './panels/controls';
 import { aciRow, buttonRow, colorDefaultRow, enable, infoRow, pathRow, radioRow, segRow, textRow } from './panels/pref-rows';
+import type { SettingHit } from './command-palette';
+import { inchesHere } from './home-units';
 import {
-  ANGLE_UNITS, ANIMATION_MODES, DEFAULT_PREFS, DRAW_UNITS, SAVE_VERSIONS, loadPrefs, systemLang, updatePrefs, type Prefs,
+  ANIMATION_MODES, DEFAULT_PREFS, SAVE_VERSIONS, loadPrefs, systemLang, updatePrefs, type Prefs,
 } from './prefs';
 import { prefExtras } from './pref-extras';
 import { dwgRows } from './output/dwg-prefs';
@@ -60,15 +62,38 @@ const RAIL_ICONS: Record<string, string> = {
 
 type VarValue = number | string | number[];
 
+const TYPED_AS: ReadonlyArray<readonly [string, string]> = [['0', 'A point in the drawing'], ['1', 'A size from the first point']];
+
+/** A picture with its choices to the right of it, or under it where there is no room. */
+function beside(picture: HTMLElement, ...rows: HTMLElement[]): HTMLElement {
+  const box = el('<div class="cv-prefs-beside"><div class="cv-prefs-rows"></div></div>');
+  q(box, '.cv-prefs-rows').append(...rows);
+  box.prepend(picture);
+  return box;
+}
+
+/** The same 160,100 after a first point at 50,50, once as a point and once as a size. */
+function typedPicture(): HTMLElement {
+  const box = el('<div class="cv-typed-pic"></div>');
+  for (const [label, w, h, end] of [[TYPED_AS[0][1], 55, 25, '160,100'], [TYPED_AS[1][1], 80, 50, '210,150']] as const) {
+    const f = el(`<figure><svg viewBox="0 0 132 104" aria-hidden="true" fill="none" stroke="currentColor"><path class="axis" d="M6 10v82h120"/><rect x="31" y="${67 - h}" width="${w}" height="${h}"/><circle cx="31" cy="67" r="2.5" fill="currentColor"/><circle cx="${31 + w}" cy="${67 - h}" r="2.5" fill="currentColor"/><text x="31" y="80" text-anchor="middle">50,50</text><text x="${31 + w}" y="${60 - h}" text-anchor="middle">${end}</text><text class="size" x="${31 + w / 2}" y="${70.5 - h / 2}" text-anchor="middle">${w * 2} x ${h * 2}</text></svg><figcaption></figcaption></figure>`);
+    const cap = q(f, 'figcaption');
+    setText(cap, t(label));
+    onLanguage(() => setText(cap, t(label)));
+    box.append(f);
+  }
+  return box;
+}
+
 const DEFAULTS: Record<string, VarValue> = {
   OSMODE: 4133, OSNAPHATCH: 0, ORTHOMODE: 0, POLARMODE: 0, POLARANG: 90, POLARADDANG: '', POLARDIST: 0, SNAPTYPE: 0, AUTOSNAP: 61,
   GRIDMODE: 1, SNAPMODE: 0, SNAPSTYL: 0, SNAPUNIT: [0.5, 0.5], GRIDUNIT: [0.5, 0.5], GRIDMAJOR: 5,
-  DYNMODE: 1, DYNPROMPT: 1, DYNPIFORMAT: 0, DYNPICOORDS: 0,
+  DYNMODE: 1, DYNPROMPT: 1, DYNPIFORMAT: 0, DYNPICOORDS: 0, TYPEDCOORDS: 0, TYPEDRECT: 1,
   PICKBOX: 3, APERTURE: 10, PICKFIRST: 1, PICKADD: 1, PICKDRAG: 2, PICKSTYLE: 1, SELECTIONPREVIEW: 3, PREVIEWFILTER: 3,
   GRIPS: 1, GRIPOBJLIMIT: 100, GRIPSIZE: 5, SELECTIONAREA: 1, WINDOWAREACOLOR: 150, CROSSINGAREACOLOR: 100, SELECTIONAREAOPACITY: 25,
   QPMODE: 0, CURSORSIZE: 5, ZOOMFACTOR: 60, LWDISPLAY: 0, TRANSPARENCYDISPLAY: 1, FILLMODE: 1,
   PLOTTRANSPARENCYOVERRIDE: 1, TEXTFILL: 1, PSLTSCALE: 1,
-  MEASUREINIT: 0, MAXARRAY: 100000, SAVETIME: 10, ISAVEBAK: 1, SAVEFILEPATH: '',
+  MEASUREINIT: inchesHere() ? 0 : 1, LUPRECINIT: 4, AUNITSINIT: 0, MAXARRAY: 100000, SAVETIME: 1, ISAVEBAK: 1, SAVEFILEPATH: '',
   LUNITS: 2, LUPREC: 4, AUNITS: 0, AUPREC: 0, ANGBASE: 0, ANGDIR: 0,
 };
 
@@ -286,14 +311,19 @@ export class SettingsDialog extends Dialog {
         this.vBit('Show snap tooltip', 'AUTOSNAP', 4),
         this.vBit('Show tracking tooltip', 'AUTOSNAP', 32)),
       grp('Dynamic Input', dynOn, ...dynRows),
+      grp('Typed coordinates such as 160,100',
+        beside(typedPicture(),
+          this.vSelect('Rectangle, with the pointer on the drawing', 'TYPEDRECT', TYPED_AS),
+          this.vSelect('Command line and all other commands', 'TYPEDCOORDS', TYPED_AS)),
+        nt('This is about the second and every next point. Type # before the numbers for a point and @ for a size, whatever is set here. Scripts, routines and agents always read a point. The first choice needs Dynamic Input.')),
       grp('Ortho', this.vCheck('Ortho on', 'ORTHOMODE'), nt('Holding Shift flips Ortho while it is held.')));
 
     add('Units and Precision',
-      grp('Display units',
-        this.pSelect('Length unit', 'units', DRAW_UNITS),
-        this.pSlider('Decimal places', 'precision', 0, 8, 1, DEFAULT_PREFS.precision),
-        this.pSelect('Angle unit', 'angleUnit', ANGLE_UNITS),
-        nt('Used by the status bar and readouts.')),
+      grp('New drawings',
+        this.newUnitsRow(),
+        this.vSlider('Decimal places', 'LUPRECINIT', 0, 8, 1),
+        this.vSelect('Angle unit', 'AUNITSINIT', ANGULAR_UNITS),
+        nt('New drawings start with these. A drawing opened from a file keeps its own.')),
       grp('Current drawing',
         this.vSelect('Linear format', 'LUNITS', LINEAR_UNITS),
         this.vSlider('Linear precision', 'LUPREC', 0, 8, 1),
@@ -307,7 +337,7 @@ export class SettingsDialog extends Dialog {
       grp('New drawings',
         this.bindP(segRow('Save new drawings as', [['dxf', 'DXF'], ['dwg', 'DWG']], (v) => this.change({ saveFormat: v === 'dwg' ? 'dwg' : 'dxf' })), (p) => p.saveFormat),
         this.pSelect('Default save version', 'saveVersion', SAVE_VERSIONS),
-        this.bindV(radioRow('Units of new drawings', [['0', 'Imperial (inches)'], ['1', 'Metric (millimetres)']], (v) => this.setVar('MEASUREINIT', Number(v))), () => String(this.num('MEASUREINIT'))),
+        this.newUnitsRow(),
         nt('New drawings and the first drawing at startup use these units unless a default template is set. A drawing opened from a file keeps that file’s format, and drawings with no file yet are saved in the default version.')),
       grp('Autosave and backup',
         this.vNumber('Automatic save every (minutes, 0 is off)', 'SAVETIME', 0, 600, 1),
@@ -345,6 +375,7 @@ export class SettingsDialog extends Dialog {
     const kVersion = infoRow('Version');
     const kPath = infoRow('Location');
     const install = buttonRow('Kernel', 'Install the modeling kernel', () => { void this.installKernel(); });
+    const remove = buttonRow('Free the disk space', 'Remove the 3D kernel', () => { deps.commands.run('remove-kernel'); }, 'ghost');
     this.syncs.push(() => {
       const k = this.kernel ?? this.deps.capabilities()?.kernel ?? null;
       const live = this.kernel;
@@ -355,8 +386,9 @@ export class SettingsDialog extends Dialog {
       setText(this.kernelNote, newer && !live?.installing ? t('A newer kernel can be downloaded. The one you have keeps working until the new one is checked and running.') : live?.message || (k?.available ? 'Solid modeling is ready.' : 'Drawing and editing in 2D work without the kernel.'));
       setText(install.button, newer ? `${t('Download the newer kernel')} (${newer})` : t('Install the modeling kernel'));
       install.button.disabled = !!((k?.available && !newer) || live?.installing);
+      remove.button.disabled = !live?.removable || live.installing;
     });
-    add('Modeling', grp('Kernel', kStatus.el, kVersion.el, kPath.el, install.el, this.kernelNote));
+    add('Modeling', grp('Kernel', kStatus.el, kVersion.el, kPath.el, install.el, remove.el, this.kernelNote));
 
     add('Graph', grp('Graph editor', nt('Options for the node graph editor appear here when a graph is open.')));
 
@@ -443,7 +475,7 @@ export class SettingsDialog extends Dialog {
     document.addEventListener('formcad:prefs-changed', () => { if (this.isOpen) { this.prefs = loadPrefs(); this.queueSync(); } });
     sysvars.onChange(() => { if (this.isOpen) this.queueSync(); });
     events.on('kernel', (e) => {
-      this.kernel = { available: !!e.available, version: e.version ?? null, installing: !!e.installing, progress: e.progress ?? 0, message: e.message ?? '', newer: e.newer };
+      this.kernel = { available: !!e.available, version: e.version ?? null, installing: !!e.installing, progress: e.progress ?? 0, message: e.message ?? '', newer: e.newer, removable: e.removable ?? this.kernel?.removable };
       if (this.isOpen) this.queueSync();
     });
     this.showSection('General');
@@ -457,6 +489,11 @@ export class SettingsDialog extends Dialog {
       void api.kernelStatus().then((s) => { this.kernel = s; this.queueSync(); }, () => undefined);
       this.open();
       this.openers(true);
+    }
+    if (section === 'language') {
+      const row = this.sections.get('User Preferences')?.querySelector<HTMLElement>('.cv-field');
+      if (row) this.showRow('User Preferences', row);
+      return;
     }
     if (section && this.sections.has(section)) {
       this.showSection(section);
@@ -686,6 +723,33 @@ export class SettingsDialog extends Dialog {
     return this.bindV(row, () => {
       const cur = String(this.num(name));
       return options.some(([k]) => k === cur) ? cur : (options[0]?.[0] ?? '');
+    });
+  }
+
+  private newUnitsRow(): HTMLElement {
+    return this.bindV(radioRow('Units of new drawings', [['0', 'Imperial (inches)'], ['1', 'Metric (millimetres)']], (v) => this.setVar('MEASUREINIT', Number(v))), () => String(this.num('MEASUREINIT')));
+  }
+
+  /** Every setting by name, for the search. */
+  hits(): SettingHit[] {
+    const out: SettingHit[] = [];
+    for (const [name, card] of this.sections) {
+      card.querySelectorAll<HTMLElement>('.cv-field > span:first-child').forEach((s, i) => {
+        const label = (s.textContent ?? '').trim(), row = s.parentElement;
+        if (label && row && !row.hidden) out.push({ key: `${name}:${i}`, label, section: t(name), open: () => this.showRow(name, row) });
+      });
+    }
+    return out;
+  }
+
+  private showRow(section: string, row: HTMLElement): void {
+    this.show(section);
+    requestAnimationFrame(() => {
+      this.spyMuted = performance.now() + 1500;
+      row.scrollIntoView({ block: 'center' });
+      row.querySelector<HTMLElement>('input, select, button:not([tabindex="-1"])')?.focus({ preventScroll: true });
+      setClass(row, 'is-looked-for', true);
+      window.setTimeout(() => setClass(row, 'is-looked-for', false), 2400);
     });
   }
 

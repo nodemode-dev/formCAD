@@ -7,8 +7,9 @@ import { DynamicInput, EMPTY_DYN, type InputField, type DynView } from './dyn';
 import { angleOf, dist, polar } from './geom';
 import { Gripper, type GripRef } from './gripper';
 import { ConstraintLayer, markMenu } from './constraint-layer';
-import { ContextMenu } from './menu';
+import { ContextMenu, type MenuEntry } from './menu';
 import { MenuBuilder, type MenuHost } from './menus';
+import { inputPending, onInputSettled, watchInput } from './pending';
 import { Selector } from './select';
 import { readSettings, type Settings, type SysApi } from './settings';
 import { Tracker, type Path, type Resolved } from './track';
@@ -32,6 +33,8 @@ export interface InteractDeps {
 const NUM = /^[-+]?(\d+(\.\d*)?|\.\d+)?$/;
 const SIZE = /^[\d.][\d.\-/]*(['"][\d.\-/]*"?)?$|^[\d.]+e[-+]?\d+$/i;
 const DEG = Math.PI / 180;
+const BOX_PROMPT = /\b(other|opposite) corner\b/i;
+const COORDS = /^[-+.\d][^,<]*(,[-+.\d][^,<]*){1,2}$|^[-+.\d][^,<]*<{1,3}[-+.\d][^,<]*$/;
 
 function lineItem(p1: Pt, p2: Pt): DisplayItem {
   return {
@@ -44,6 +47,8 @@ function lineItem(p1: Pt, p2: Pt): DisplayItem {
 function plain(v: number): string {
   return String(Number(v.toFixed(8)));
 }
+
+type KeyLike = Pick<KeyboardEvent, 'key' | 'preventDefault' | 'stopImmediatePropagation'>;
 
 interface Typed { parts: string[]; ok: boolean; sep: boolean }
 
@@ -94,6 +99,7 @@ export class Interaction implements Ctx {
   private viewStack: Array<[number, number, number]> = [];
   private readonly off: Array<() => void> = [];
   private cursorModeKey = '';
+  private held: Array<() => void> = [];
 
   constructor(readonly canvas: CanvasApi, readonly host: HTMLElement, private readonly deps: InteractDeps) {
     this.settings = readSettings(deps.sys);
@@ -109,8 +115,10 @@ export class Interaction implements Ctx {
     this.dyn.onRowHover = (i) => { this.optIdx = i; this.schedule(); };
 
     this.off.push(canvas.on('cursor', (c) => this.onCursor(c)));
-    this.off.push(canvas.on('click', (e) => this.onClick(e)));
-    this.off.push(canvas.on('drag', (e) => this.onDrag(e)));
+    this.off.push(canvas.on('click', (e) => this.inTurnClick(e)));
+    this.off.push(canvas.on('drag', (e) => this.inTurnDrag(e)));
+    watchInput();
+    this.off.push(onInputSettled((doc) => { if (doc === this.deps.docId()) this.takeHeld(); }));
     this.off.push(canvas.on('dblclick', () => {
       if (this.grips.session && !this.grips.session.copies.length) this.grips.cancel();
       if (this.sel.cancelWindow()) this.schedule();
@@ -235,6 +243,7 @@ export class Interaction implements Ctx {
   private switchDoc(): void {
     const id = this.deps.docId();
     this.st = (id ? this.states.get(id) : undefined) ?? IDLE_STATE;
+    this.held = [];
     this.sel.reset();
     this.grips.cancel();
     this.tracker.clear();
@@ -333,8 +342,24 @@ export class Interaction implements Ctx {
     return { parts, ok, sep: parts.length > 1 };
   }
 
+  /** The second corner of a rectangle takes a width and a height, to the side where the pointer is. */
+  private boxCorner(): boolean {
+    return !!this.st.base && this.relative() && this.settings.typedRect && BOX_PROMPT.test(this.st.prompt);
+  }
+
+  /** Coordinates the pointer did not read: the settings say whether they are a point or a size. `#` keeps a point, `@` a size. */
+  private plainCoords(typed: string, pointing: boolean): void {
+    if (!this.st.base || !COORDS.test(typed)) return;
+    const size = pointing && BOX_PROMPT.test(this.st.prompt) ? this.boxCorner() : this.settings.typedSize;
+    if (size) this.setTyped(`@${typed}`);
+  }
+
+  private towards(typed: string, live: number): string {
+    return this.boxCorner() && live < 0 && /^[\d.]/.test(typed) ? `-${typed}` : typed;
+  }
+
   private polarFormat(): boolean {
-    return this.st.base !== null && this.st.base !== undefined && !this.settings.dynpiformat;
+    return !this.boxCorner() &&this.st.base !== null && this.st.base !== undefined && !this.settings.dynpiformat;
   }
 
   private relative(): boolean {
@@ -364,7 +389,8 @@ export class Interaction implements Ctx {
     const gripOn = this.grips.session !== null;
     if (gripOn) {
       const text = this.typedStr();
-      const to = text && !this.grips.session?.ask ? this.grips.typed(text, r.p) : null;
+      if (!text && this.grips.session) this.grips.session.value = null;
+      const to =text && !this.grips.session?.ask ? this.grips.typed(text, r.p) : null;
       if (to) return { ...r, p: to, snap: null, slide: null, cross: null, engaged: [], tip: '' };
     }
     if (!s.dynmode || !(gripOn || (this.st.active && this.st.expect === 'point')) || r.snap) return r;
@@ -384,8 +410,8 @@ export class Interaction implements Ctx {
     const rel = this.relative() && base !== null;
     let x = r.p[0];
     let y = r.p[1];
-    if (v0 !== null && t.sep) x = rel && base ? base[0] + v0 : v0;
-    if (v1 !== null) y = rel && base ? base[1] + v1 : v1;
+    if (v0 !== null && t.sep) x = rel && base ? base[0] + Number(this.towards(t.parts[0], x - base[0])) : v0;
+    if (v1 !== null) y = rel && base ? base[1] + Number(this.towards(t.parts[1], y - base[1])) : v1;
     return { ...r, p: [x, y] };
   }
 
@@ -581,6 +607,11 @@ export class Interaction implements Ctx {
       const live = gs.mode === 'rotate' ? round1((((turned / DEG) % 360) + 360) % 360) : fmtLinear(dist(o, p) / (gs.ref ?? (arm > 1e-10 ? arm : 1)), 2, 4);
       return [{ label: gs.mode === 'rotate' ? '<' : '', text: typed ? text : live, live: !typed, active: true, locked: false }];
     }
+    if (gs && this.grips.drivesValue()) {
+      const turn = gs.grips[0].kind === 'rotation';
+      const v = gs.shown ?? Number(this.grips.property(gs.grips[0])?.value ?? 0);
+      return [{ label: turn ? '<' : '', text: text || (turn ? round1(v) : lin(v)), live: !text, active: true, locked: false }];
+    }
     if (gs) {
       const a = this.grips.anchor() ?? gs.grips[0].p;
       const t = this.parseTyped(text, true);
@@ -737,6 +768,55 @@ export class Interaction implements Ctx {
     void this.post(snap ? { point: [p[0], p[1]], snap } : { point: [p[0], p[1]] });
   }
 
+  /** A press or an Enter waits while an answer is on its way: only the prompt that comes says what it means. */
+  private waits(): boolean {
+    const id = this.deps.docId();
+    return this.held.length > 0 || (!!id && inputPending(id));
+  }
+
+  private inTurnClick(e: PointerInfo): void {
+    if (!this.waits() || this.menu.isOpen || this.menuWasOpen) {
+      this.onClick(e);
+      return;
+    }
+    const right = e.button === 2 && this.rightDown ? performance.now() - this.rightDown.t : null;
+    this.held.push(() => {
+      if (right !== null) this.rightDown = { t: performance.now() - right };
+      this.onClick(e);
+    });
+  }
+
+  private inTurnDrag(e: DragInfo): void {
+    if (this.waits()) this.held.push(() => this.onDrag(e));
+    else this.onDrag(e);
+  }
+
+  private holdEnter(key: string, text: string): void {
+    const at = this.ptrNow;
+    this.setTyped('');
+    this.held.push(() => {
+      const later = this.typedStr();
+      let taken = false;
+      const take = (): void => { taken = true; };
+      this.res = at && pointLike(this.st) ? this.compute([at.x, at.y], false) : null;
+      this.setTyped(text);
+      this.onEnter({ key, preventDefault: take, stopImmediatePropagation: take }, text);
+      const value = this.typedStr();
+      this.setTyped(later);
+      if (!taken) document.dispatchEvent(new CustomEvent('formcad:cmdline-enter', { detail: { key, text: value, later } }));
+    });
+  }
+
+  private takeHeld(): void {
+    const next = this.held[0];
+    const id = this.deps.docId();
+    if (!next || !id || inputPending(id)) return;
+    this.held.shift();
+    next();
+    this.schedule();
+    if (this.held.length) window.setTimeout(() => this.takeHeld(), 0);
+  }
+
   private onClick(e: PointerInfo): void {
     if (e.button === 2) {
       this.onRightClick(e);
@@ -770,11 +850,32 @@ export class Interaction implements Ctx {
     }
     const g = this.grips.hit(e.px, e.py);
     if (g) {
-      if (e.shift) this.grips.toggleHot(g);
-      else this.grips.begin(g, false, e.ctrl);
+      if (this.pressDynamic(g)) return;
+      if (e.shift && !g.dyn) this.grips.toggleHot(g);
+      else this.grips.begin(g, false, e.ctrl && !g.dyn);
       return;
     }
     if (this.settings.pickfirst) this.sel.click(e, false);
+  }
+
+  /** Grips that switch do it at once: a side is flipped, a look or a named size is chosen from a list. */
+  private pressDynamic(g: GripRef): boolean {
+    if (g.kind === 'flip') {
+      void this.grips.setProperty(g, this.grips.property(g)?.value ? 0 : 1);
+      return true;
+    }
+    if (g.kind !== 'state') return false;
+    const entries = this.stateEntries(g);
+    const rect = this.host.getBoundingClientRect();
+    const [px, py] = this.canvas.screenFromWorld(g.p[0], g.p[1]);
+    this.menu.onClose = () => this.schedule();
+    this.menu.open(rect.left + px + 10, rect.top + py + 10, entries);
+    return true;
+  }
+
+  private stateEntries(g: GripRef): MenuEntry[] {
+    const p = this.grips.property(g);
+    return (p?.states ?? p?.rows ?? []).map((label) => ({ label, checked: label === p?.value, run: () => { void this.grips.setProperty(g, label); } }));
   }
 
   private onDrag(e: DragInfo): void {
@@ -793,6 +894,7 @@ export class Interaction implements Ctx {
       if (!st.active) {
         const g = this.grips.hit(e.px0, e.py0);
         if (g) {
+          if (this.pressDynamic(g)) return;
           this.grips.begin(g, true, e.ctrl);
           this.dragMode = 'grip';
           return;
@@ -849,7 +951,7 @@ export class Interaction implements Ctx {
       }
       const g = this.grips.hit(e.px, e.py);
       if (g) {
-        this.menu.open(cx, cy, this.builder.grip(g));
+        this.menu.open(cx, cy, g.kind === 'state' ? this.stateEntries(g) : this.builder.grip(g));
         return;
       }
       const kinds = [...this.sel.selected].map((h) => this.canvas.item(h)?.kind ?? '');
@@ -900,7 +1002,7 @@ export class Interaction implements Ctx {
     if (e.key === 'Control' || e.key === 'Meta') this.ctrlDown = false;
   };
 
-  private stop(e: KeyboardEvent): void {
+  private stop(e: KeyLike): void {
     e.preventDefault();
     e.stopImmediatePropagation();
   }
@@ -947,10 +1049,17 @@ export class Interaction implements Ctx {
       this.onTab(e, typed);
       return;
     }
-    if (e.key === 'Enter' || e.key === ' ') this.onEnter(e, typed);
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const button = e.target instanceof HTMLElement && e.target.closest('button, a, summary, [role="menuitem"], [role="tab"]');
+    if (this.waits() && !button && !e.shiftKey) {
+      this.stop(e);
+      this.holdEnter(e.key, typed);
+    } else this.onEnter(e, typed);
   };
 
   private onEscape(e: KeyboardEvent): void {
+    this.held = [];
+    this.dragMode = null;
     if (this.menu.isOpen) {
       this.menu.close();
       this.stop(e);
@@ -983,7 +1092,7 @@ export class Interaction implements Ctx {
         this.schedule();
         return;
       }
-      if (this.settings.dynmode && typed !== '') {
+      if (this.settings.dynmode && typed !== '' && !this.grips.drivesValue()) {
         const polarFmt = gs || this.polarFormat();
         const sep = polarFmt ? '<' : ',';
         const t = this.parseTyped(typed, polarFmt);
@@ -1002,7 +1111,7 @@ export class Interaction implements Ctx {
     } else if (this.st.active && typed === '' && this.res === null && this.st.expect === 'point') this.cycle = 0;
   }
 
-  private onEnter(e: KeyboardEvent, typed: string): void {
+  private onEnter(e: KeyLike, typed: string): void {
     const gs = this.grips.session;
     if (gs) {
       if (typed === '') {
@@ -1030,14 +1139,21 @@ export class Interaction implements Ctx {
       return;
     }
     const st = this.st;
-    if (!st.active || st.expect !== 'point' || typed === '' || !this.ptrNow) return;
-    const r = this.res;
-    if (!r) return;
+    if (!st.active || st.expect !== 'point' || typed === '') return;
+    const r = this.ptrNow ? this.res : null;
+    if (!r) {
+      this.plainCoords(typed, false);
+      return;
+    }
     const acc = st.accepts ?? [];
     const plainNum = NUM.test(typed) && typed !== '';
     const origin = r.slide && r.slide.t === 'ray' ? r.slide.origin : st.base ? [st.base[0], st.base[1]] as Pt : null;
     if (plainNum && !acc.includes('number') && !acc.includes('distance') && !acc.includes('angle') && origin && r.dir) {
       const d = Number(typed);
+      if (st.base && origin[0] === st.base[0] && origin[1] === st.base[1]) {
+        this.setTyped(`@${typed}<<${plain(angleOf([0, 0], r.dir) / DEG)}`);
+        return;
+      }
       this.stop(e);
       this.sendPoint({ ...r, snap: null, slide: null, cross: null, tip: '', p: [origin[0] + r.dir[0] * d, origin[1] + r.dir[1] * d] });
       return;
@@ -1046,10 +1162,13 @@ export class Interaction implements Ctx {
       this.setTyped(`@${typed}<<${plain(angleOf([0, 0], r.dir) / DEG)}`);
       return;
     }
-    if (!this.settings.dynmode || /^[@#*]/.test(typed)) return;
+    if (/^[@#*]/.test(typed)) return;
     const polarFmt = this.polarFormat();
     const t = this.parseTyped(typed, polarFmt);
-    if (!t.ok || !t.sep) return;
+    if (!this.settings.dynmode || !t.ok || !t.sep) {
+      this.plainCoords(typed, this.settings.dynmode);
+      return;
+    }
     const base = st.base ? ([st.base[0], st.base[1]] as Pt) : null;
     const rel = this.relative() && base !== null;
     const p = r.p;
@@ -1060,8 +1179,8 @@ export class Interaction implements Ctx {
       b = t.parts[1] !== '' ? t.parts[1] : plain((((angleOf(base, p) / DEG) % 360) + 360) % 360);
       this.setTyped(`${rel ? '@' : ''}${a}<<${b}`);
     } else {
-      a = t.parts[0] !== '' ? t.parts[0] : plain(rel && base ? p[0] - base[0] : p[0]);
-      b = t.parts[1] !== '' ? t.parts[1] : plain(rel && base ? p[1] - base[1] : p[1]);
+      a = t.parts[0] !== '' ? this.towards(t.parts[0], base ? p[0] - base[0] : 0) : plain(rel && base ? p[0] - base[0] : p[0]);
+      b = t.parts[1] !== '' ? this.towards(t.parts[1], base ? p[1] - base[1] : 0) : plain(rel && base ? p[1] - base[1] : p[1]);
       this.setTyped(`${rel ? '@' : ''}${a},${b}`);
     }
     this.lock2 = false;

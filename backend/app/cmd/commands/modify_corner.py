@@ -375,10 +375,46 @@ def corner_result(ctx, kind, e1, q1, e2, q2, p, trim):
     return _pair(kind, e1, q1, e2, q2, p, trim)
 
 
+def _sharp(poly):
+    """The polyline with its rounded corners sharp again, and what each of them was: vertex -> (start, end, bulge)."""
+    v, n = poly.vertices, len(poly.vertices)
+    found = {}
+    for i in range(n if poly.closed else n - 1):
+        before, after = (i - 1) % n, (i + 1) % n
+        if n < 4 or not poly.closed and (i == 0 or i > n - 3) or _straight(poly, i) or not (_straight(poly, before) and _straight(poly, after)):
+            continue
+        a, b = v[i]["p"], v[after]["p"]
+        x = K.line_intersection(v[before]["p"], a, b, v[(i + 2) % n]["p"])
+        cut = K.corner_cut(v[before]["p"], x, v[(i + 2) % n]["p"], "fillet", 1.0, 1.0) if x is not None else None
+        if cut is None or K.dot(K.sub(x, a), K.sub(a, v[before]["p"])) <= 0 or K.dot(K.sub(v[(i + 2) % n]["p"], b), K.sub(b, x)) <= 0:
+            continue
+        if abs(math.dist(x[:2], a[:2]) - math.dist(x[:2], b[:2])) < 1e-6 * max(1.0, math.dist(a[:2], b[:2])) and abs(cut["bulge"] - v[i]["bulge"]) < 1e-6:
+            found[i] = x
+    if not found:
+        return poly, {}
+    out, was, gone = [], {}, {(i + 1) % n for i in found}
+    for i, row in enumerate(v):
+        if i in found:
+            follow = v[(i + 1) % n]
+            was[len(out)] = (list(row["p"]), list(follow["p"]), row["bulge"])
+            out.append(dict(follow, p=[found[i][0], found[i][1]]))
+        elif i not in gone:
+            out.append(dict(row, p=list(row["p"])))
+    c = _clone(poly)
+    c.vertices = out
+    return c, was
+
+
 def polyline_corners(ctx, kind, poly, p, trim):
+    src, was = poly, {}
+    if kind == "fillet" and trim:
+        poly, was = _sharp(poly)
     n = len(poly.vertices)
-    cuts = {}
+    cuts = dict(was)
     used = {}
+    for k, (a, b, _bulge) in was.items():
+        used[(k - 1) % n] = used.get((k - 1) % n, 0.0) + math.dist(a[:2], poly.vertices[k]["p"][:2])
+        used[k] = used.get(k, 0.0) + math.dist(b[:2], poly.vertices[k]["p"][:2])
     count = 0
     ks = range(n) if poly.closed else range(1, n - 1)
     for k in ks:
@@ -389,18 +425,21 @@ def polyline_corners(ctx, kind, poly, p, trim):
             cut = _corner_at(poly, k, kind, p)
         except CommandError:
             continue
-        if cut["ta"] < EPS and cut["tb"] < EPS:
+        old = math.dist(was[k][0][:2], poly.vertices[k]["p"][:2]) if k in was else 0.0
+        if cut["ta"] < EPS and cut["tb"] < EPS and not old:
             continue
-        if used.get(sa, 0.0) + cut["ta"] > _seg_len(poly, sa) + EPS or used.get(sb, 0.0) + cut["tb"] > _seg_len(poly, sb) + EPS:
+        if used.get(sa, 0.0) - old + cut["ta"] > _seg_len(poly, sa) + EPS or used.get(sb, 0.0) - old + cut["tb"] > _seg_len(poly, sb) + EPS:
             continue
-        used[sa] = used.get(sa, 0.0) + cut["ta"]
-        used[sb] = used.get(sb, 0.0) + cut["tb"]
+        used[sa] = used.get(sa, 0.0) - old + cut["ta"]
+        used[sb] = used.get(sb, 0.0) - old + cut["tb"]
         cuts[k] = (cut["A"], cut["B"], cut["bulge"])
+        if cut["ta"] < EPS:
+            del cuts[k]
         count += 1
-    out = {"set": {}, "new": [], "drop": [], "src": poly, "count": count}
+    out = {"set": {}, "new": [], "drop": [], "src": src, "count": count}
     if count:
         if trim:
-            c = _clone(poly)
+            c = _clone(src)
             c.vertices = _rounded(poly, cuts)
             out["set"][poly.handle] = c
         else:

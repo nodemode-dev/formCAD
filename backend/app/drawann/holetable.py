@@ -245,7 +245,7 @@ def find(doc, view) -> list:
 
 
 def _fmt(v, unit):
-    return "%.2f" % (float(v) / unit)
+    return ("%.2f" if unit == 1.0 else "%.3f") % (float(v) / unit)
 
 
 def size_text(hole, unit):
@@ -307,8 +307,8 @@ def origin_paper(d, view, link):
 
 def rows(doc, view, origin_link=None) -> list:
     d = doc.drawing
-    unit = drawview.unit_mm(d, view)
-    k = float(view.scale) / unit
+    unit = drawview.shown_mm(d)
+    k = float(view.scale) / drawview.unit_mm(d, view)
     org = origin_paper(d, view, origin_link)
     holes = find(doc, view)
     sizes = {}
@@ -323,8 +323,8 @@ def rows(doc, view, origin_link=None) -> list:
         L = letter[h["size"]]
         count[L] = count.get(L, 0) + 1
         h["tag"] = "%s%d" % (L, count[L])
-        h["x"] = (h["center"][0] - org[0]) / k * unit
-        h["y"] = (h["center"][1] - org[1]) / k * unit
+        h["x"] = (h["center"][0] - org[0]) / k
+        h["y"] = (h["center"][1] - org[1]) / k
         h["paper_r"] = h["steps"][0]["d"] / 2.0 * k
     return holes
 
@@ -363,7 +363,7 @@ def refresh(doc, table_handle) -> dict:
     view = viewsrc.need(d, meta["view"])
     holes = rows(doc, view, meta.get("origin"))
     t = d.modify(t0.handle)
-    fill(d, t, holes, meta.get("title") or TITLE, drawview.unit_mm(d, view))
+    fill(d, t, holes, meta.get("title") or TITLE, drawview.shown_mm(d))
     if meta.get("show_tags", True):
         meta["tags"] = place_tags(d, t, view, holes)
     t.extra = dict(t.extra, holetable=meta)

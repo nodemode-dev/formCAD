@@ -1,7 +1,6 @@
 import math
 
 import numpy as np
-from scipy.signal import fftconvolve
 
 from app.additive import placement
 from app.additive import regions as rg
@@ -43,6 +42,8 @@ def raster(poly: np.ndarray, res: float):
 
 
 def arrange(parts: list, items: list, bed, spacing: float, rotations=None, activity=None) -> tuple:
+    from scipy.signal import fftconvolve
+
     rots = list(rotations) if rotations else list(DEFAULT_ROTATIONS)
     res = 0.5 if max(bed) <= 450 else 1.0
     W = int(round(bed[0] / res))
@@ -56,7 +57,7 @@ def arrange(parts: list, items: list, bed, spacing: float, rotations=None, activ
     grow = spacing / 2.0 + res * 0.5
     order = sorted(range(len(items)), key=lambda i: -float(np.ptp(parts[i].v[:, 0]) * np.ptp(parts[i].v[:, 1])))
     out = [dict(it) for it in items]
-    placed, unplaced = 0, []
+    placed, left = 0, []
     used = 0.0
     for n, i in enumerate(order):
         if activity is not None:
@@ -78,7 +79,7 @@ def arrange(parts: list, items: list, bed, spacing: float, rotations=None, activ
             if best is None or key < best[0]:
                 best = (key, rz, int(y), int(x), mask, lo, centre)
         if best is None:
-            unplaced.append(items[i]["body"])
+            left.append(i)
             continue
         _k, rz, y, x, mask, lo, centre = best
         h, w = mask.shape
@@ -92,4 +93,4 @@ def arrange(parts: list, items: list, bed, spacing: float, rotations=None, activ
         a = 0.5 * abs(float(np.dot(hh[:, 0], np.roll(hh[:, 1], -1)) - np.dot(hh[:, 1], np.roll(hh[:, 0], -1)))) if len(hh) >= 3 else 0.0
         used += a
         placed += 1
-    return out, {"placed": placed, "unplaced": unplaced, "utilisation": round(used / (bed[0] * bed[1]), 4)}
+    return out, {"placed": placed, "unplaced": [items[i]["body"] for i in left], "left": left, "utilisation": round(used / (bed[0] * bed[1]), 4)}

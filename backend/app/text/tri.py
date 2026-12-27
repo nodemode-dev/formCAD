@@ -50,6 +50,55 @@ def _in_triangle(p, a, b, c):
     return not (neg and pos)
 
 
+def _sees(ring, i, m):
+    """True when a cut from corner `i` of the ring to the point `m` runs inside the ring and crosses none of its edges."""
+    v, n = ring[i], len(ring)
+    a, b = ring[i - 1], ring[(i + 1) % n]
+    left, right = _cross(a, v, m), _cross(v, b, m)
+    if not (left >= 0 and right >= 0 if _cross(a, v, b) >= 0 else left >= 0 or right >= 0):
+        return False
+    p = ring[-1]
+    side = _cross(v, m, p)
+    for q in ring:
+        s = _cross(v, m, q)
+        if (side > EPS and s < -EPS or side < -EPS and s > EPS) and p != v and q != v and _cross(p, q, v) * _cross(p, q, m) < 0:
+            return False
+        p, side = q, s
+    return True
+
+
+def _strips(rings):
+    """Trapezoids between the heights of all corners, by winding: right for outlines that cross or touch themselves."""
+    pts = np.vstack([np.array(r, dtype=float) for r in rings])
+    ends = np.vstack([np.roll(np.array(r, dtype=float), -1, axis=0) for r in rings])
+    up = ends[:, 1] > pts[:, 1]
+    keep = ends[:, 1] != pts[:, 1]
+    lo, hi = np.where(up[:, None], pts, ends)[keep], np.where(up[:, None], ends, pts)[keep]
+    turn = np.where(up, 1, -1)[keep]
+    slope = (hi[:, 0] - lo[:, 0]) / (hi[:, 1] - lo[:, 1])
+    ys = np.unique(np.concatenate([lo[:, 1], hi[:, 1]]))
+    out = []
+    for y0, y1 in zip(ys, ys[1:]):
+        if y1 - y0 <= EPS:
+            continue
+        cut = np.nonzero((lo[:, 1] <= y0) & (hi[:, 1] >= y1))[0]
+        x0, x1 = lo[cut, 0] + (y0 - lo[cut, 1]) * slope[cut], lo[cut, 0] + (y1 - lo[cut, 1]) * slope[cut]
+        wind = 0
+        for k in np.argsort(x0 + x1, kind="stable"):
+            if wind == 0:
+                start = k
+            wind += turn[cut[k]]
+            if wind == 0:
+                a, b, c, d = (x0[start], y0), (x0[k], y0), (x1[k], y1), (x1[start], y1)
+                out += [(a, b, c), (a, c, d)]
+    return out
+
+
+def _covers(tris, poly_area):
+    got = sum(_cross(*t) for t in tris) / 2.0
+    return abs(got - poly_area) <= 1e-3 * max(poly_area, 1e-6)
+
+
 def _bridge(outer, hole):
     mi = max(range(len(hole)), key=lambda i: (hole[i][0], -hole[i][1]))
     m = hole[mi]
@@ -98,6 +147,9 @@ def _bridge(outer, hole):
                     if best_key is None or key < best_key:
                         best_key = key
                         pi = k
+    if not _sees(outer, pi, m):
+        near = sorted(range(n), key=lambda i: (outer[i][0] - m[0]) ** 2 + (outer[i][1] - m[1]) ** 2)
+        pi = next((i for i in near if _sees(outer, i, m)), pi)
     hole_rot = hole[mi:] + hole[:mi] + [hole[mi]]
     return outer[: pi + 1] + hole_rot + [outer[pi]] + outer[pi + 1:]
 
@@ -204,7 +256,10 @@ def triangulate(contours):
         poly = list(outer)
         for h in sorted(hs, key=lambda r: -max(p[0] for p in r)):
             poly = _bridge(poly, h)
-        tris.extend(ear_clip(poly))
+        got = ear_clip(poly)
+        if not _covers(got, signed_area(outer) + sum(signed_area(h) for h in hs)):
+            got = _strips([outer, *hs])
+        tris.extend(got)
     if not tris:
         return np.zeros((0, 2))
     return np.array([p for t in tris for p in t], dtype=float)

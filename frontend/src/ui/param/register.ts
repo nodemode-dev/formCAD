@@ -5,6 +5,7 @@ import { Refusal, type Explanation } from '../../io/api-param';
 import type { CommandLineState } from '../../io/api';
 import { registerInterceptor } from '../dialogs/intercept';
 import { docStore } from '../doc-store';
+import { DimLines } from './dim-lines';
 import { ConflictExplainer } from './explainer';
 import { ParametersManager } from './parameters-manager';
 import { ConstraintChip } from './status-chip';
@@ -45,5 +46,7 @@ onShellMounted((ctx) => {
     });
   }
   const canvas = drawingCanvas();
-  if (canvas) new ConstraintChip(ctx.hosts.status, canvas, () => { void manager?.showFor(); });
+  if (!canvas) return;
+  new ConstraintChip(ctx.hosts.status, canvas, () => { void manager?.showFor(); });
+  new DimLines(canvas, ctx.hosts.canvasHost);
 });

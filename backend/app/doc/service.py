@@ -3,6 +3,7 @@ import functools
 import json
 import os
 import re
+import shutil
 import threading
 import time
 
@@ -19,6 +20,7 @@ from app.sysvars import registry as sv
 EXT = ".fcad"
 FOREIGN_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj", ".3mf", ".glb", ".gltf", ".ply") + foreign.EXT
 MAX_RECENT = 30
+LEFT_BEHIND = 3600.0
 
 
 class DocumentFault(Exception):
@@ -49,6 +51,33 @@ def _opens(fn):
 def _kind(manifest: dict) -> str:
     kind = manifest.get("kind")
     return kind if kind in templates.KINDS else "drawing"
+
+
+def _endless(drawing) -> str:
+    from app.doc import autosave
+
+    bad = autosave.broken(drawing)
+    if not bad:
+        return "The drawing holds a number that cannot be stored. Run AUDIT with Fix, then save again."
+    names = ", ".join("%s %X" % (e.kind, e.handle) for e in bad[:5]) + (" and %d more" % (len(bad) - 5) if len(bad) > 5 else "")
+    return "The drawing was not saved: %s %s an endless or impossible size or place. Run AUDIT with Fix to remove %s, then save again." % (names, "has" if len(bad) == 1 else "have", "it" if len(bad) == 1 else "them")
+
+
+def _sweep_beside(full: str) -> None:
+    """A save that was cut off by a crash leaves its hidden work folder beside the drawing."""
+    folder = os.path.dirname(full)
+    try:
+        with os.scandir(folder) as rows:
+            for i, row in enumerate(rows):
+                if i > 5000:
+                    return
+                if row.name.startswith(".fcad-") and time.time() - row.stat(follow_symlinks=False).st_mtime > LEFT_BEHIND:
+                    if row.is_dir(follow_symlinks=False):
+                        shutil.rmtree(row.path, ignore_errors=True)
+                    elif row.name.endswith(".tmp") and row.is_file(follow_symlinks=False):
+                        os.unlink(row.path)
+    except OSError:
+        pass
 
 
 def _data_dir():
@@ -82,6 +111,9 @@ class Service:
             if self._started:
                 return
             self._started = True
+        from app.core import config, private
+
+        private.close(config.data_dir(), config.data_dir_source() == "default")
         self.saver.start()
         atexit.register(self.stop)
         from app.core import runtime
@@ -174,6 +206,10 @@ class Service:
         doc = Document(drawing, name, keep, _kind(manifest), drawing.metric)
         doc.created = str(manifest.get("created") or doc.created)
         ondisk.note(doc, before)
+        doc.notice = getattr(drawing, "mended", "") or getattr(drawing, "unmeasured", "")
+        if getattr(drawing, "mended", ""):
+            doc.saved_state = doc.autosaved_state = -1
+            doc.dirty_since = time.time()
         from app.doc import xref
 
         doc.xref_notes = xref.resolve_all(drawing, full)
@@ -297,10 +333,13 @@ class Service:
                 raise DocumentFault(why, 409)
             if doc.lock.mine():
                 doc.undo.end_group()
+            from app.doc import recover
+
+            recover.keep_damaged(os.path.realpath(os.path.expanduser(target)))
             try:
                 dest = container.save(target, drawing, doc.name, doc.created, bool(sv.session_value("ISAVEBAK")), doc.kind)
             except container.ContainerError as err:
-                raise DocumentFault(err.message)
+                raise DocumentFault(_endless(drawing) if err.code == "nonfinite" else err.message)
             except Exception as err:
                 from app.interchange import faults
 
@@ -347,6 +386,7 @@ class Service:
         return [i for i in items if isinstance(i, str)]
 
     def add_recent(self, path: str) -> None:
+        _sweep_beside(path)
         items = [p for p in self.recent() if p != path]
         items.insert(0, path)
         try:
@@ -390,6 +430,8 @@ class Service:
             elif home and any(d.path and os.path.realpath(d.path) == os.path.realpath(home) for d in self.docs.values()):
                 place = ""
                 notes.append("%s is open already. The copy has no file of its own yet, so saving it asks for a name." % os.path.basename(home))
+            if getattr(drawing, "mended", ""):
+                notes.append(drawing.mended)
             if home and not place:
                 title += " (recovered)"
             doc = Document(drawing, title, place, _kind(manifest), drawing.metric)

@@ -19,6 +19,7 @@ import { directPanel } from './panel';
 import { choosePhoto, PhotoTool } from './photo';
 import { BoxTool, EraseTool, FigureTool, MoveTool, PaintTool, PlaceTool, TapeTool } from './place';
 import { OffsetTool } from './offset';
+import { Picked } from './picked';
 import { PushTool } from './push';
 import { RotateTool } from './rotate';
 import { WalkTool } from './walk';
@@ -69,6 +70,7 @@ function attach(vp: Viewport3D): void {
   h.register('place', () => new PlaceTool(h));
   h.register('photo', () => new PhotoTool(h));
   h.register('figure', () => new FigureTool(h));
+  vp.addLayer(new Picked(vp, h));
   live = new DirectLive(vp, h);
   live.onPlay = () => document.dispatchEvent(new CustomEvent('formcad:direct'));
   h.onChange(() => document.dispatchEvent(new CustomEvent('formcad:direct')));
@@ -113,9 +115,9 @@ onView3d((c) => { if (c.vp) attach(c.vp); });
 
 registerDockPanel(directPanel(() => tools, () => live));
 
-async function choose(id: string): Promise<void> {
+async function choose(id: string, keep = false): Promise<void> {
   view3d()?.create();
-  await tools?.choose(id);
+  await tools?.choose(id, keep);
 }
 
 for (const [id, label, , ic] of TOOLS) commands.add({ id: `dx-${id}`, label, group: 'Model', icon: ic, run: () => { void choose(id); }, enabled: has, checked: () => tools?.current === id });
@@ -131,8 +133,8 @@ commands.add({ id: 'dx-photo', label: 'Match a Photo...', group: 'Model', icon: 
 registerInterceptor(['photomatch'], () => { if (!has()) return false; void match(); return true; });
 commands.add({ id: 'dx-outliner', label: 'Outliner', group: 'Window', icon: 'viewList', run: () => document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: 'panel:reveal:direct' } })), enabled: has });
 
-const pass = (names: string[], tool: string): void => registerInterceptor(names, () => { if (!has()) return false; void choose(tool); return true; });
-pass(['pushpull', 'offsetface'], 'push');
+const pass = (names: string[], tool: string): void => registerInterceptor(names, () => { if (!has()) return false; void choose(tool, true); return true; });
+pass(['pushpull', 'offsetface', 'moveedge'], 'push');
 pass(['faceoffset'], 'offset');
 pass(['roundedge'], 'round');
 pass(['sweepalong'], 'sweepalong');

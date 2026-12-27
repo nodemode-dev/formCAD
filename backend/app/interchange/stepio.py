@@ -3,7 +3,7 @@ import os
 import re
 
 from app.core import guard
-from app.interchange import fileunits, stepedges, whatis
+from app.interchange import fileunits, losses, stepedges, stepread, whatis
 from app.interchange.errors import InterchangeError, Report
 from app.param.units import LENGTH_MM, mm_per_unit
 from app.pmi import geo, store as pmi_store
@@ -59,7 +59,7 @@ def read_into(path: str, kind: str, report: Report, target=None, options=None):
         kunit = "mm"
     try:
         with stepedges.readable(path, report) as ready:
-            res = work.kcall("xde_read", {"path": ready, "unit": KERNEL_UNIT[kunit], "pmi": want_pmi}, work.LONG)
+            res, painted, stored = stepread.kernel_read(ready, kind in STEP_EXT, KERNEL_UNIT[kunit], want_pmi, LENGTH_MM[file_key])
     except work.SolidError as err:
         raise InterchangeError(str(err), "kernel")
     cap = body_cap()
@@ -112,6 +112,9 @@ def read_into(path: str, kind: str, report: Report, target=None, options=None):
             colour_n += 1
         d.add_entity(body, "model")
         handles.append(body)
+    faces_painted = stepread.paint(handles, painted)
+    if options.get("check", True):
+        stepread.verdict(d, handles, stored, keep, report)
     scale_pmi = 1.0 if keep else 1.0 / doc_mm
     pmi = read_pmi(d, res, handles, scale_pmi, report) if want_pmi else {"read": 0, "kept": 0, "not_recovered": [], "detail": []}
     report.note("%d 3D bod%s read; units: file %s, document %s." % (len(handles), "y" if len(handles) == 1 else "ies", file_key, doc_key))
@@ -122,7 +125,9 @@ def read_into(path: str, kind: str, report: Report, target=None, options=None):
     if paths_seen:
         report.note("Assembly structure read: %d assembl%s; each body keeps its path." % (len(paths_seen), "y" if len(paths_seen) == 1 else "ies"))
     report.note("%d bod%s %s a colour." % (colour_n, "y" if colour_n == 1 else "ies", "carries" if colour_n == 1 else "carry"))
-    if res.get("colours_in_file", 0) > colour_n:
+    if faces_painted:
+        report.note("%d face%s a colour of %s own, and kept it." % (faces_painted, " has" if faces_painted == 1 else "s have", "its" if faces_painted == 1 else "their"))
+    if painted is None and res.get("colours_in_file", 0) > colour_n:
         report.warn("The file holds %d colours; body colours are kept, face and edge colours are not." % res["colours_in_file"])
     for name in res.get("untranslated") or []:
         report.drop("shape the kernel could not translate")
@@ -381,6 +386,7 @@ def write_file(doc_or_d, path: str, report: Report, options=None, doc=None):
     if res.get("painted"):
         report.note("%d face%s written with a colour of %s own; of a material that is its base colour." % (res["painted"], " is" if res["painted"] == 1 else "s are", "its" if res["painted"] == 1 else "their"))
     report.lost(looks.loss(worn, "IGES" if iges else "STEP", ("colours",) if paints else ()))
+    losses.tell(report, d, doc, "iges" if iges else "step", options.get("bodies"))
     if res.get("validation"):
         report.note("Volume, area and centroid validation properties were written for %d part%s." % (res["validation"], "" if res["validation"] == 1 else "s"))
     if pmi_report["written"]:

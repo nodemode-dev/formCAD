@@ -97,7 +97,14 @@
       "version": "3, of the Python the archive was built with",
       "licence": "Apache-2.0",
       "source": "https://github.com/openssl/openssl",
-      "files": ["libssl*", "libcrypto*"]
+      "files": ["libssl*", "libcrypto*", "libpyssl.*", "libpycrypto.*", "libpyerrors.*"]
+    },
+    {
+      "name": "Expat",
+      "version": "2, of the build system",
+      "licence": "MIT",
+      "source": "https://github.com/libexpat/libexpat",
+      "files": ["libexpat*"]
     },
     {
       "name": "libffi",
@@ -140,6 +147,15 @@
       "licence": "PSF-2.0",
       "source": "https://github.com/python/cpython",
       "files": ["libpython3*", "Python", "python3*.dll", "python3.*/*", "lib-dynload/*", "_*.pyd", "pyexpat.pyd", "select.pyd", "unicodedata.pyd"]
+    }
+  ],
+  "earlier": [
+    {
+      "name": "GNU Readline (Linux, release 6.2.2608)",
+      "version": "8, of the build system",
+      "licence": "GPL-3.0-or-later",
+      "source": "https://ftp.gnu.org/gnu/readline/",
+      "files": ["libreadline*"]
     }
   ],
   "compiled_in": []

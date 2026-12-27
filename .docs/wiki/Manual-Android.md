@@ -22,7 +22,7 @@ Tap where you would click. With a hardware keyboard the command line and the sho
 
 ## What does not
 
-- **Desktop only:** the modeling kernel (parts, solids, surfaces, STEP, IGES), the mesher and simulation studies, the BIM worker, the DWG tools and EnergyPlus. Their buttons and commands say so instead of downloading.
+- **Desktop only:** the modeling kernel (parts, solids, push and pull, surfaces, STEP and IGES), the mesher and simulation studies, the BIM worker, DWG converters and EnergyPlus. Their buttons and commands say so instead of downloading.
 - **Not available on Android:** the agent dock's terminals, and features whose Python packages have no Android build; each says "Not available on Android".
 - The 3D view needs WebGL2; without it the 2D drawing canvas still works.
 

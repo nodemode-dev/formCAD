@@ -286,13 +286,16 @@ def add_surface(S: dict, doc_id: str, raw: dict) -> dict:
     S["surfaces"][sid] = {**set_mesh({"id": sid, "name": str(raw.get("name") or "Existing ground")[:80]}, tin["verts"], tin["tris"]),
                           "breaklines": raw.get("breaklines") or [], "soft_breaklines": raw.get("soft_breaklines") or [], "outer": raw.get("outer") or None,
                           "hides": raw.get("hides") or [], "max_edge": float(raw.get("max_edge") or 0.0), "source": raw.get("cloud") or raw.get("path") or "points"}
+    given = S["clouds"].get(str(raw.get("cloud") or ""), {}).get("count") or raw.get("given") or len(pts)
+    thin = {"thinned_from": int(given)} if given > T.MAX_TIN // 2 else {}
+    S["surfaces"][sid].update(thin)
     return {**summary_surface(S["surfaces"][sid]), "unrecovered": tin.get("unrecovered", 0)}
 
 
 def summary_surface(s: dict) -> dict:
     m = mesh_of(s)
     v = m["verts"]
-    return {"id": s["id"], "name": s["name"], "points": len(v), "triangles": len(m["tris"]), "z": [float(v[:, 2].min()), float(v[:, 2].max())] if len(v) else None}
+    return {"id": s["id"], "name": s["name"], "points": len(v), "triangles": len(m["tris"]), "z": [float(v[:, 2].min()), float(v[:, 2].max())] if len(v) else None, **({"thinned_from": s["thinned_from"]} if s.get("thinned_from") else {})}
 
 
 def tin_of(S: dict, sid: str) -> dict:

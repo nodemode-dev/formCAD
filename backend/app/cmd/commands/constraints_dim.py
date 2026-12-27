@@ -1,3 +1,5 @@
+import re
+
 from app.cmd import constraint_flow as F
 from app.cmd.context import CommandError
 from app.cmd.commands.constraints_geom import pick
@@ -87,9 +89,9 @@ def measured(ctx, kind, refs):
 
 
 def split_entry(text):
-    if "=" in text:
-        name, _, e = text.partition("=")
-        return name.strip() or None, e.strip()
+    named = re.match(r"^\s*(\w*)\s*=(?!=)(.*)$", text)
+    if named:
+        return named.group(1) or None, named.group(2).strip()
     return None, text.strip()
 
 
@@ -141,9 +143,24 @@ def ask_size(ctx, kind, refs, turns=False):
             finish(ctx, kind, refs, driving=False)
         elif r.from_default:
             finish(ctx, kind, refs, value=float(U.format_value(meas)))
-        else:
+        elif not resized(ctx, kind, refs, text):
             finish(ctx, kind, refs, text=text)
         return
+
+
+def resized(ctx, kind, refs, text) -> bool:
+    """A new size for something that already has a dimension changes that dimension."""
+    kinds = ("radius", "diameter") if kind in ("radius", "diameter") else (kind,)
+    want = sorted((int(h), str(p)) for h, p in refs)
+    have = next((r for r in S.dim_records(ctx.d) if r["kind"] in kinds and r.get("driving", True) and not r.get("dangling") and sorted((int(h), str(p)) for h, p in r["refs"]) == want), None)
+    label, expr = split_entry(text)
+    if have is None or label or not expr:
+        return False
+    if have["kind"] != kind:
+        expr = ("%s / 2" if kind == "diameter" else "%s * 2") % ("(%s)" % expr if not expr.replace(".", "", 1).isdigit() else expr)
+    res = F.guard_call(ctx, ops.set_dimension, have["label"], expr)
+    ctx.say("%s = %s" % (res["name"], U.format_value(res["value"])))
+    return True
 
 
 def side_of(d, ref):

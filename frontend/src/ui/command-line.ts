@@ -1,4 +1,6 @@
+import { inputPending } from '../canvas/interact/pending';
 import { api, ApiError, type CommandLineState, type CommandMeta } from '../io/api';
+import { entered } from '../io/entering';
 import { anyDialogOpen } from './dialogs';
 import { interceptCommand } from './dialogs/intercept';
 import { el, patchList, q, setClass, setHidden, setText, setTitle, store, stored } from './dom';
@@ -187,7 +189,16 @@ export class CommandLine {
     window.addEventListener('resize', () => { this.closeMenu(); this.placePop(); this.hideSuggestions(); });
     window.addEventListener('keydown', (e) => this.route(e));
     onMessages(() => this.render());
-    document.addEventListener('formcad:gripping', (e) => { this.gripping = (e as CustomEvent<boolean>).detail; });
+    document.addEventListener('formcad:cmdline-enter', (e) => {
+      const { key, text, later } = (e as CustomEvent<{ key: string; text: string; later: string }>).detail;
+      if (key === ' ' && !this.spaceSubmits(text)) this.input.value = `${text} ${later}`;
+      else {
+        void this.submit(text);
+        this.input.value = later;
+      }
+      if (this.input.value) this.afterEdit();
+    });
+    document.addEventListener('formcad:gripping',(e) => { this.gripping = (e as CustomEvent<boolean>).detail; });
     deps.onActiveDoc(() => this.switchDoc());
     this.switchDoc();
   }
@@ -415,10 +426,11 @@ export class CommandLine {
   }
 
   private async answer(raw: string, typed: boolean): Promise<void> {
+    if (!(await entered())) return;
     let text = raw;
     const idle = !this.state.active;
     const single = !/\s/.test(text.trim());
-    if (typed && idle && text.trim() && single && !this.resolve(text.trim())) {
+    if (typed && idle && text.trim().length > 2 && single && !this.resolve(text.trim())) {
       const first = this.suggestFor(text)[0];
       if (first) text = first.name;
     }
@@ -516,7 +528,7 @@ export class CommandLine {
     const onButton = !!target?.closest('button, a, summary, [role="menuitem"], [role="tab"]');
     const k = e.key;
     if (k === 'Escape') {
-      if (this.state.active || this.input.value) { e.preventDefault(); void this.cancel(); }
+      if (this.state.active || this.input.value || (this.docId && inputPending(this.docId))) { e.preventDefault(); void this.cancel(); }
       return;
     }
     if (k === 'Enter') {

@@ -2,7 +2,10 @@ import copy
 import math
 
 from app.review import store as S
+from app.review import takeoffbid as B
 from app.review import takeoffcalc as C
+from app.review import takeoffformula as formula
+from app.review import takeoffprices as P
 
 BID = {"overhead": 10.0, "profit": 8.0, "tax": 0.0}
 
@@ -100,12 +103,12 @@ def quantity(R: dict, it: dict) -> dict:
 
 def cost(q: dict, it: dict) -> dict:
     if q["value"] is None:
-        return {"material": None, "labour_cost": None, "total": None}
+        return {"material": None, "labour_cost": None, "plant_cost": None, "sub_cost": None, "total": None}
     qty = q["value"] * (1.0 + it.get("waste", 0.0) / 100.0)
     order = C.packed(qty, it.get("pack", 0.0))
     mat = C.cents(order * it.get("unit_cost", 0.0))
-    lab = C.cents(qty * it.get("labour", 0.0))
-    return {"quantity_with_waste": qty, "order": order, "material": mat, "labour_cost": lab, "total": round(mat + lab, 2)}
+    lab, eq, sub = (C.cents(qty * it.get(k, 0.0)) for k in ("labour", "plant", "sub"))
+    return {"quantity_with_waste": qty, "order": order, "material": mat, "labour_cost": lab, "plant_cost": eq, "sub_cost": sub, "total": round(mat + lab + eq + sub, 2)}
 
 
 def add_item(R: dict, raw: dict) -> dict:
@@ -122,12 +125,15 @@ def add_item(R: dict, raw: dict) -> dict:
         s = raw["symbol"]
         b = S._pts([s["box"][:2], s["box"][2:4]], 2)
         it["symbol"] = {"page": int(s.get("page") or it["page"]), "box": b[0] + b[1], "any_rotation": bool(s.get("any_rotation")), "scales": [float(x) for x in (s.get("scales") or [1.0])][:5]}
-    _shape(it, raw)
-    _prices(it, raw, _per(R, it))
-    if any(raw.get(k) for k in ("unit_cost", "labour", "waste")):
+    if it.get("symbol"):
+        it["auto"] = True
+    _shape(it, raw, R)
+    why = _prices(R, it, {k: v for k, v in raw.items() if v is not None}, _per(R, it))
+    _crew(R, it, raw)
+    if any(raw.get(k) for k in PRICED):
         _remember(R, it)
     R["items"].append(it)
-    return it
+    return {**it, "price_note": why} if why else it
 
 
 def _per(R: dict, it: dict) -> float:
@@ -136,11 +142,11 @@ def _per(R: dict, it: dict) -> float:
 
 
 def _remember(R: dict, it: dict) -> None:
-    f = _per(R, it)
-    S.remember_price(it["name"], it["unit_cost"] * f, it["labour"] * f, it["waste"])
+    q = quantity(R, it)
+    P.remember(R, it, C.UNITS[q["base"]][q["unit"]], q["base"])
 
 
-def _shape(it: dict, raw: dict) -> None:
+def _shape(it: dict, raw: dict, R: dict | None) -> None:
     if raw.get("holes") is not None:
         if it["kind"] != "area":
             raise S.ReviewError("Only an area takes cut-outs.")
@@ -150,34 +156,26 @@ def _shape(it: dict, raw: dict) -> None:
             it[key] = _size(raw[key], key, hi, read)
     if raw.get("colour") is not None:
         it["colour"] = str(raw["colour"])[:20]
-    _more(it, raw)
+    _more(it, raw, R)
     if raw.get("formulas") is not None:
         out = []
         for f in raw["formulas"][:40]:
             try:
-                worked(str(f.get("expr") or "q"), dict.fromkeys(NAMES, 1.0))
+                formula.value(str(f.get("expr") or "q"), dict.fromkeys(NAMES, 1.0))
             except ArithmeticError:
                 pass
-            pack = float(f.get("pack") or 0.0)
-            if not 0.0 <= pack <= 1e6:
-                raise S.ReviewError("A pack size is 0 to 1000000.")
-            out.append({"name": str(f.get("name") or "Material")[:80], "expr": str(f.get("expr") or "q")[:200], "unit": str(f.get("unit") or "")[:12],
-                        "unit_cost": float(f.get("unit_cost") or 0.0), "labour": float(f.get("labour") or 0.0), **({"pack": pack} if pack else {})})
+            pack = P.amount(f.get("pack"), "pack", 1e6)
+            line = {"name": str(f.get("name") or "Material")[:80], "expr": str(f.get("expr") or "q")[:200], "unit": str(f.get("unit") or "")[:12],
+                    "unit_cost": P.amount(f.get("unit_cost"), "unit_cost"), "labour": P.amount(f.get("labour"), "labour"), **({"pack": pack} if pack else {}), **{k: P.amount(f[k], k) for k in ("plant", "sub") if f.get(k)}}
+            if f.get("crew"):
+                _crew(R, line, {"crew": f["crew"], "output": f.get("output") or 0.0})
+            out.append(line)
         it["formulas"] = out
 
 
 NAMES = ("q", "l", "a", "v", "p", "h", "d", "t", "o", "n", "w", "lf", "sf", "cy")
 GIVES = {"length": ("length", "area", "volume"), "area": ("area", "volume", "perimeter"), "count": ("count",)}
 TAGS = ("trade", "storey", "zone")
-
-
-def worked(expr: str, names: dict) -> float:
-    from app.review import plansets
-
-    v = plansets.formula(expr, names)
-    if isinstance(v, complex) or not math.isfinite(v):
-        raise ArithmeticError("not a number")
-    return v
 
 
 def _size(raw, key: str, hi: float, read=C.mm) -> float:
@@ -190,7 +188,7 @@ def _size(raw, key: str, hi: float, read=C.mm) -> float:
     return v
 
 
-def _more(it: dict, raw: dict) -> None:
+def _more(it: dict, raw: dict, R: dict | None = None) -> None:
     if raw.get("gives") is not None:
         g = str(raw["gives"])
         if g and g not in GIVES.get(it["kind"], ()) and not (it.get("source") == "model" and g in ("length", "area", "volume", "weight", "count")):
@@ -225,6 +223,11 @@ def _more(it: dict, raw: dict) -> None:
             it[key] = str(raw[key]).strip()[:60]
     if raw.get("match") is not None:
         it["match"] = str(raw["match"])[:120]
+    for key in ("alternate", "omitted_by"):
+        if raw.get(key) is not None and R is not None:
+            it[key] = B.alternate(R, raw[key])
+    if it.get("alternate") and it.get("alternate") == it.get("omitted_by"):
+        raise S.ReviewError("An item cannot belong to an alternate and be left out by the same one.")
 
 
 def materials(R: dict, it: dict, q: dict) -> list:
@@ -237,49 +240,77 @@ def materials(R: dict, it: dict, q: dict) -> list:
     for f in it["formulas"]:
         why = ""
         try:
-            need = worked(f["expr"], names) * times
+            need = formula.value(f["expr"], names) * times
         except (ArithmeticError, S.ReviewError, ValueError, TypeError):
             need, why = 0.0, "the formula has no result for this item"
         pack = f.get("pack") or 0.0
         v = C.packed(need, pack)
-        mat, lab = C.cents(v * f["unit_cost"]), C.cents(need * f["labour"])
-        out.append({"name": f["name"], "quantity": round(v, 4), "need": need, "pack": pack, "unit": f["unit"], "unit_cost": f["unit_cost"], "labour": f["labour"], "material": mat, "labour_cost": lab, "total": round(mat + lab, 2),
-                    **({"note": why} if why else {})})
+        mat, lab, eq, sub = C.cents(v * f["unit_cost"]), C.cents(need * f["labour"]), C.cents(need * f.get("plant", 0.0)), C.cents(need * f.get("sub", 0.0))
+        out.append({"name": f["name"], "expr": f["expr"], "quantity": round(v, 4), "need": need, "pack": pack, "unit": f["unit"], "unit_cost": f["unit_cost"], "labour": f["labour"], "plant": f.get("plant", 0.0), "sub": f.get("sub", 0.0),
+                    "crew": f.get("crew", ""), "material": mat, "labour_cost": lab, "plant_cost": eq, "sub_cost": sub, "total": round(mat + lab + eq + sub, 2), **hours(R, f, need), **({"note": why} if why else {})})
     return out
 
 
 def bid(R: dict, overhead: float | None = None, profit: float | None = None, tax: float | None = None) -> dict:
     t = table(R)
-    use = rates(R, {"overhead": overhead, "profit": profit, "tax": tax})
-    overhead, profit, tax = use["overhead"], use["profit"], use["tax"]
-    groups = {}
-    for r in t["items"]:
-        if r["superseded"]:
-            continue
-        g = groups.setdefault(r.get("assembly") or r["name"], {"material": 0.0, "labour": 0.0})
-        g["material"] += (r.get("material") or 0.0) + sum(m["material"] for m in r.get("materials") or [])
-        g["labour"] += (r.get("labour_cost") or 0.0) + sum(m["labour_cost"] for m in r.get("materials") or [])
-    direct = round(sum(g["material"] + g["labour"] for g in groups.values()), 2)
-    oh = C.cents(direct * overhead / 100.0)
-    pr = C.cents((direct + oh) * profit / 100.0)
-    tx = C.cents((direct + oh + pr) * tax / 100.0)
-    return {"groups": [{"name": k, "material": round(v["material"], 2), "labour": round(v["labour"], 2), "total": round(v["material"] + v["labour"], 2)} for k, v in sorted(groups.items())],
-            "direct": round(direct, 2), "overhead": round(oh, 2), "profit": round(pr, 2), "tax": round(tx, 2), "total": round(direct + oh + pr + tx, 2), "currency": t["currency"], "rates": use}
+    return B.of(R, t, rates(R, {"overhead": overhead, "profit": profit, "tax": tax}))
 
 
-def _prices(it: dict, raw: dict, per: float = 1.0) -> None:
-    """Prices as given, or as remembered for the name; the price list holds them per metre, m2 or m3."""
-    known = dict(S.prices().get(it["name"], {}))
-    known.update({k: float(known[k] or 0.0) / per for k in ("unit_cost", "labour") if k in known})
-    for k in ("unit_cost", "labour", "waste"):
-        v = raw.get(k, known.get(k, it.get(k, 0.0)))
-        try:
-            v = float(v or 0.0)
-        except (TypeError, ValueError):
-            raise S.ReviewError("%s is a number." % k)
-        if v < 0 or v > 1e9 or (k == "waste" and v > 500):
-            raise S.ReviewError("%s is out of range." % k)
-        it[k] = v
+PRICED = ("unit_cost", "labour", "waste", "plant", "sub")
+
+
+def _prices(R: dict, it: dict, raw: dict, per: float | None = None) -> str:
+    """Prices as given. When none is given, and per says how many units go into a base unit, the price list is asked for the name; the two are never mixed.
+    Says why a price there does not fit."""
+    known, why = P.known(R, it["name"], quantity(R, it)["base"]) if per and all(raw.get(k) is None for k in PRICED) else ({}, "")
+    known.update({k: known[k] / per for k in P.COSTS if k in known})
+    for k in PRICED:
+        v = P.amount(raw.get(k, known.get(k, it.get(k, 0.0))) or 0.0, k, 500.0 if k == "waste" else 1e9)
+        if v or k in ("unit_cost", "labour", "waste"):
+            it[k] = v
+        else:
+            it.pop(k, None)
+    if known:
+        if known.get("pack") and raw.get("pack") is None and not it.get("pack"):
+            it["pack"] = known["pack"] * per
+        if known.get("trade") and not it.get("trade"):
+            it["trade"] = known["trade"]
+        if known.get("crew") and known.get("output") and raw.get("labour") is None and raw.get("crew") is None and P.crew(R, known["crew"]):
+            _crew(R, it, {"crew": known["crew"], "output": known["output"] * per})
+    return why
+
+
+def _crew(R: dict | None, rec: dict, raw: dict) -> None:
+    """Labour from a crew and what it does in an hour; a labour price that is typed takes the place of the crew."""
+    if raw.get("crew") is not None:
+        name = str(raw["crew"]).strip()[:80]
+        if name:
+            if R is None and P.crew(None, name) is None:
+                raise S.ReviewError("There is no crew called %s. Make it under Crews first." % name)
+            rec["crew"] = P.take_crew(R, name)["name"] if R is not None else name
+        elif rec.pop("crew", None):
+            rec.pop("output", None)
+    if raw.get("output") is not None:
+        rec["output"] = P.amount(raw["output"], "output")
+    if raw.get("labour") is not None and not raw.get("crew") and raw.get("output") is None:
+        rec.pop("crew", None)
+        rec.pop("output", None)
+    if rec.get("crew"):
+        c = P.crew(R, rec["crew"])
+        rec["labour"] = P.rate(c) / rec["output"] if c and rec.get("output") else 0.0
+
+
+def put_crew(R: dict, raw: dict) -> dict:
+    """A crew changed in the job: the list keeps it too, and every item it works on follows."""
+    c = P.save_crew(raw)
+    R["crews"] = [x for x in R.get("crews") or [] if x["name"] != c["name"]] + [c]
+    done = 0
+    for it in R["items"]:
+        for rec in (it, *(it.get("formulas") or [])):
+            if rec.get("crew") == c["name"]:
+                _crew(R, rec, {})
+                done += 1
+    return {"crew": c, "items": done}
 
 
 def edit_item(R: dict, iid: str, raw: dict) -> dict:
@@ -297,11 +328,17 @@ def edit_item(R: dict, iid: str, raw: dict) -> dict:
     if raw.get("flag") is not None and not raw["flag"]:
         it.pop("flag", None)
         it.pop("flag_note", None)
+    if raw.get("seen") or raw.get("pts") is not None or raw.get("flag") is not None and not raw["flag"]:
+        it["seen"] = it["id"]
+    elif raw.get("seen") is not None:
+        it["auto"] = True
+        it.pop("seen", None)
     was = quantity(R, it)
-    _shape(it, raw)
+    _shape(it, raw, R)
     _same_money(it, was, quantity(R, it))
-    _prices(it, {k: raw[k] if raw.get(k) is not None else it.get(k, 0.0) for k in ("unit_cost", "labour", "waste")})
-    if any(raw.get(k) is not None for k in ("unit_cost", "labour", "waste")):
+    _prices(R, it, {k: raw[k] if raw.get(k) is not None else it.get(k, 0.0) for k in PRICED})
+    _crew(R, it, raw)
+    if any(raw.get(k) is not None for k in PRICED):
         _remember(R, it)
     return it
 
@@ -312,8 +349,12 @@ def _same_money(it: dict, was: dict, now: dict) -> None:
         return
     f = C.UNITS[now["base"]][now["unit"]] / C.UNITS[was["base"]][was["unit"]]
     it["unit_cost"], it["labour"] = it.get("unit_cost", 0.0) / f, it.get("labour", 0.0) / f
-    if it.get("pack"):
-        it["pack"] *= f
+    for k in ("plant", "sub"):
+        if it.get(k):
+            it[k] /= f
+    for k in ("pack", "output"):
+        if it.get(k):
+            it[k] *= f
 
 
 def edit_many(R: dict, ids: list, raw: dict) -> dict:
@@ -325,7 +366,7 @@ def edit_many(R: dict, ids: list, raw: dict) -> dict:
     return {"items": list(ids)}
 
 
-def set_units(R: dict, system: str, currency: str | None = None) -> dict:
+def set_units(R: dict, system: str, currency: str | None = None, rate: float | None = None) -> dict:
     if system not in ("metric", "imperial"):
         raise S.ReviewError("The units are metric or imperial.")
     was = [quantity(R, it) for it in R["items"]]
@@ -333,11 +374,33 @@ def set_units(R: dict, system: str, currency: str | None = None) -> dict:
     for it, q in zip(R["items"], was):
         _same_money(it, q, quantity(R, it))
     if currency is not None:
-        cur = str(currency).strip().upper()
-        if not (len(cur) == 3 and cur.isalpha()):
-            raise S.ReviewError("A currency is its three letters, such as EUR.")
+        cur, old = P.currency(currency), R.get("currency", "USD")
+        if rate is not None and cur != old:
+            _exchanged(R, old, cur, _size(rate, "The exchange rate", 1e6, P.number))
         R["currency"] = cur
+        R["exchange"] = {k: v for k, v in (R.get("exchange") or {}).items() if k != cur} if rate is not None or cur == old else {}
     return {"units": system, "currency": R.get("currency", "USD")}
+
+
+def _exchanged(R: dict, old: str, cur: str, rate: float) -> None:
+    """Every price of the job in another currency; one unit of the old one is worth rate of the new one."""
+    if not rate:
+        raise S.ReviewError("An exchange rate is more than zero.")
+    for it in R["items"]:
+        for rec in (it, *(it.get("formulas") or [])):
+            for k in P.COSTS:
+                if rec.get(k):
+                    rec[k] *= rate
+    for c in R.get("crews") or []:
+        for m in c["members"]:
+            m["rate"] *= rate
+    for x in (R.get("bid") or {}).get("lines") or []:
+        if x.get("fixed"):
+            x["fixed"] = C.cents(x["fixed"] * rate)
+    for q in R.get("quotes") or []:
+        for a in q["adjust"]:
+            a["amount"] = C.cents(a["amount"] * rate)
+    R["exchange"] = {**{k: v * rate for k, v in (R.get("exchange") or {}).items()}, old: rate}
 
 
 def copy_items(R: dict, ids: list, to: list, values: dict | None = None) -> dict:
@@ -358,9 +421,9 @@ def copy_items(R: dict, ids: list, to: list, values: dict | None = None) -> dict
                 raise S.ReviewError("%s does not fit on sheet %s, which is smaller." % (it["name"], pg.get("number") or pg["label"]))
             if len(R["items"]) >= S.MAX_ITEMS:
                 raise S.ReviewError("A project holds at most %d takeoff items." % S.MAX_ITEMS)
-            new = {k: copy.deepcopy(v) for k, v in it.items() if k not in ("symbol", "flag", "flag_note", "from")}
-            new.update(id=S.new_id(R, "T"), set=str(t["set"]), page=int(t["page"]), when=S.now())
-            _more(new, values or {})
+            new = {k: copy.deepcopy(v) for k, v in it.items() if k not in ("symbol", "flag", "flag_note", "from", "seen")}
+            new.update(id=S.new_id(R, "T"), set=str(t["set"]), page=int(t["page"]), when=S.now(), auto=True)
+            _more(new, values or {}, R)
             R["items"].append(new)
             made.append(new["id"])
         if not pg.get("scale"):
@@ -405,43 +468,73 @@ def set_scale(R: dict, sid: str, pages: list, raw: dict) -> dict:
 def from_model(R: dict, h: dict) -> list:
     from app.review import takeoffmodel as TM
 
-    had = [x for x in R["items"] if x.get("source") == "model"]
-    R["items"] = [x for x in R["items"] if x.get("source") != "model"]
+    return measured_of(R, TM.groups(h), "")
+
+
+def measured_of(R: dict, groups: list, file: str, more: dict | None = None) -> list:
+    """The quantities of a building or of a file as items. Read again, they take the place of the last ones and keep their prices."""
+    def ours(x: dict) -> bool:
+        return x.get("source") == "model" and (x.get("file") or "") == file
+
+    had = [x for x in R["items"] if ours(x)]
+    R["items"] = [x for x in R["items"] if not ours(x)]
+    if len(R["items"]) + len(groups) > S.MAX_ITEMS:
+        raise S.ReviewError("A project holds at most %d takeoff items." % S.MAX_ITEMS)
     out = []
-    for g in TM.groups(h):
+    for g in groups:
         old = next((x for x in had if x["name"] == g["name"] and x.get("storey", "") == g["storey"]), None) or next((x for x in had if x["name"] == g["name"]), None)
         kept = {k: v for k, v in (old or {}).items() if k not in ("id", "value", "values", "elements", "when", "storey", "kind", "unit", "name")}
         kind = "count" if g["unit"] == "each" else "area" if g["unit"] == "m2" else "length"
         it = {"mark": "", "assembly": "", **kept, "id": S.new_id(R, "T"), "name": g["name"], "kind": kind, "source": "model", "value": g["values"][g["unit"]], "values": g["values"], "unit": g["unit"],
-              "elements": g["ids"][:2000], "storey": g["storey"], "when": S.now()}
-        _prices(it, {k: old[k] for k in ("unit_cost", "labour", "waste") if old}, _per(R, it))
+              "elements": g["ids"][:2000], "storey": g["storey"], "when": S.now(), **(more or {})}
+        if file:
+            it["file"], it["key"] = file, g["key"]
+        _prices(R,it, {k: old[k] for k in ("unit_cost", "labour", "waste") if old}, _per(R, it))
         R["items"].append(it)
         out.append(it)
     return out
 
 
 def table(R: dict) -> dict:
-    rows, total, old, bare, spelled = [], 0.0, 0, 0, {}
+    rows, total, old, bare, fresh, spelled = [], 0.0, 0, 0, 0, {}
     for it in R["items"]:
         q = quantity(R, it)
         c = cost(q, it)
         mats = materials(R, it, q)
         line = None if c["total"] is None else round(c["total"] + sum(m["total"] for m in mats), 2)
         past = superseded(R, it)
-        issue = [*q.get("issue", []), *(["formula"] if any(m.get("note") for m in mats) else [])]
+        issue = [*q.get("issue", []), *(["formula"] if any(m.get("note") for m in mats) else []), *(["output"] if any(x.get("crew") and not x.get("output") for x in (it, *(it.get("formulas") or []))) else [])]
         tags = {k: spelled.setdefault((k, it[k].casefold()), it[k]) for k in TAGS if it.get(k)}
-        rows.append({**{k: it.get(k) for k in SHOWN}, **tags, "pts": it.get("pts", [])[:2000],
-                     "quantity": q["value"], "unit": q["unit"], "one": q.get("one"), "base": q["base"], "issue": issue, "note": q.get("note", ""), "materials": mats, **c, "line_total": line, "superseded": past})
+        state = B.standing(R, it)
+        look = not past and unseen(it)
+        rows.append({**{k: it.get(k) for k in SHOWN}, **tags, "pts": it.get("pts", [])[:2000], "state": state, "unseen": look,
+                     "quantity": q["value"], "unit": q["unit"], "one": q.get("one"), "base": q["base"], "issue": issue, "note": q.get("note", ""), "materials": mats, **c, **hours(R, it, c.get("quantity_with_waste") or 0.0), "line_total": line, "superseded": past})
+        fresh += look
         if past:
             old += 1
-        else:
+        elif not state:
             total += line or 0.0
             bare += q["value"] is None
-    return {"items": rows, "total": round(total, 2), "currency": R.get("currency", "USD"), "units": R.get("take_units", "metric"), "superseded": old, "uncounted": bare, "bid": rates(R)}
+    return {"items": rows, "total": round(total, 2), "currency": R.get("currency", "USD"), "units": R.get("take_units", "metric"), "superseded": old, "uncounted": bare, "unseen": fresh, "bid": {**rates(R), "lines": B.named(rates(R))},
+            "alternates": R.get("alternates") or [], "crews": P.crews(R), "exchange": R.get("exchange") or {}, "quotes": len(R.get("quotes") or []), "letter": R.get("letter") or {}}
 
 
 SHOWN = ("id", "name", "kind", "set", "page", "mark", "assembly", "unit_cost", "labour", "waste", "source", "colour", "pattern", "depth", "width", "slope", "formulas", "holes", "flag", "flag_note", "from",
-         "gives", "times", "drop", "drops", "sides", "openings", "pack", "show", "match", *TAGS)
+         "gives", "times", "drop", "drops", "sides", "openings", "pack", "show", "match", "plant", "sub", "crew", "output", "alternate", "omitted_by", "file", "key", *TAGS)
+
+
+def unseen(it: dict) -> bool:
+    """Nobody has looked at it since the program made it: a counted symbol, a copy, a file, or a measurement carried to a new issue."""
+    return bool(it.get("auto") or it.get("flag")) and it.get("seen") != it["id"]
+
+
+def hours(R: dict, rec: dict, qty: float) -> dict:
+    """The hours of a crew for a quantity: how long it works, and the hours of all its people together."""
+    c = P.crew(R, rec["crew"]) if rec.get("crew") and rec.get("output") else None
+    if c is None:
+        return {}
+    h = qty / rec["output"]
+    return {"crew_hours": round(h, 4), "hours": round(h * P.heads(c), 4)}
 
 
 def superseded(R: dict, it: dict) -> bool:
@@ -492,7 +585,7 @@ def save_recipe(name: str, kind: str, formulas: list) -> dict:
     if not name:
         raise S.ReviewError("A recipe needs a name.")
     probe = {"kind": kind if kind in S.TAKE else "area"}
-    _shape(probe, {"formulas": formulas})
+    _shape(probe, {"formulas": formulas}, None)
     if not probe["formulas"]:
         raise S.ReviewError("A recipe needs at least one line.")
     rec = {"name": name, "kind": probe["kind"], "formulas": probe["formulas"]}
@@ -518,25 +611,36 @@ def _write_recipes(rows: list, json, os) -> None:
     os.replace(tmp, recipes_path())
 
 
-def export_rows(R: dict) -> list:
-    t = table(R)
-    names = {sid: s["name"] for sid, s in R["sets"].items()}
-    rows = [["Id", "Item", "Kind", "Set", "Page", "Mark", "Assembly", "Quantity", "Unit", "Waste %", "Quantity with waste", "Unit cost", "Labour per unit", "Material", "Labour", "Total"]]
-    for r in t["items"]:
-        if r["superseded"]:
+def from_list(R: dict, ids: list | None = None, dry: bool = False) -> dict:
+    """The prices of the job made those of the price list again, item by item and in the recipes: what would change, and the change itself."""
+    want, before = set(map(str, ids or [])), table(R)["total"]
+    trial = copy.deepcopy(R) if dry else R
+    out, odd = [], set()
+    for it in trial["items"]:
+        if want and it["id"] not in want or superseded(trial, it):
             continue
-        rows.append([r["id"], r["name"], r["kind"], names.get(r["set"] or "", "model" if r.get("source") == "model" else ""), r["page"] or "", r["mark"], r["assembly"],
-                     None if r["quantity"] is None else round(r["quantity"], 4), r["unit"], r["waste"], None if r.get("order") is None else round(r["order"], 4),
-                     r["unit_cost"], r["labour"], r["material"], r["labour_cost"], r["total"]])
-        for m in r["materials"]:
-            rows.append([r["id"], "%s: %s" % (r["name"], m["name"]), "recipe", "", "", "", r["assembly"], m["quantity"], m["unit"], "", "", m["unit_cost"], m["labour"], m["material"], m["labour_cost"], m["total"]])
-    rows.append(["", "Total", "", "", "", "", "", "", "", "", "", "", "", "", "", t["total"]])
-    return rows
-
-
-def bid_rows(R: dict) -> list:
-    b = bid(R)
-    r = b["rates"]
-    rows = [["Assembly", "Material", "Labour", "Total"]] + [[g["name"], g["material"], g["labour"], g["total"]] for g in b["groups"]]
-    rows += [["Direct cost", "", "", b["direct"]], ["Overhead %g%%" % r["overhead"], "", "", b["overhead"]], ["Profit %g%%" % r["profit"], "", "", b["profit"]], ["Tax %g%%" % r["tax"], "", "", b["tax"]], ["Bid", "", "", b["total"]]]
-    return rows
+        q = quantity(trial, it)
+        rows = [(it, it["name"], q["base"], C.UNITS[q["base"]][q["unit"]])]
+        rows += [(f, f["name"], C.DIMENSION[f["unit"]], C.UNITS[C.DIMENSION[f["unit"]]][f["unit"]]) for f in it.get("formulas") or [] if f["unit"] in C.DIMENSION]
+        for rec, name, base, per in rows:
+            new, why = P.known(trial, name, base)
+            if why:
+                odd.add(why)
+            if not new:
+                continue
+            had = {k: rec.get(k) or 0.0 for k in P.COSTS}
+            now = {k: new[k] / per for k in P.COSTS}
+            if all(abs(had[k] - now[k]) < 1e-6 for k in P.COSTS):
+                continue
+            out.append({"id": it["id"], "item": it["name"], "name": name, "was": round(sum(had.values()), 4), "now": round(sum(now.values()), 4)})
+            for k, v in now.items():
+                if v or k in ("unit_cost", "labour"):
+                    rec[k] = v
+                else:
+                    rec.pop(k, None)
+            for k in ("crew", "output"):
+                rec.pop(k, None)
+            if new.get("crew") and new.get("output"):
+                _crew(trial, rec, {"crew": new["crew"], "output": new["output"] * per})
+    after = table(trial)["total"]
+    return {"rows": out, "before": before, "after": after, "change": round(after - before, 2), "odd": sorted(odd), "dry": dry}

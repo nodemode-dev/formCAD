@@ -28,7 +28,7 @@ const rect = (b: number[], cls: string, pad: number): SVGRectElement => svg('rec
 
 export function overNodes(): SVGElement[] {
   const out: SVGElement[] = [];
-  for (const l of bim.rlit) if (l.set === bim.rset && l.page === bim.rpage) out.push(rect(l.box, `rv-lit is-${l.what}`, 1));
+  for (const l of bim.rlit) if (!l.laid && l.set === bim.rset && l.page === bim.rpage) out.push(rect(l.box, `rv-lit is-${l.what}`, 1));
   const f = bim.rfinds;
   if (f && f.set === bim.rset) f.list.forEach((x, i) => {
     if (x.page !== bim.rpage) return;

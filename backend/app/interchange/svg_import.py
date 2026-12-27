@@ -4,6 +4,7 @@ import math
 import re
 import xml.etree.ElementTree as ET
 
+from app.interchange import svg_style, svg_text
 from app.interchange.errors import InterchangeError, Report
 
 MM_PER_PX = 25.4 / 96.0
@@ -199,6 +200,11 @@ class Importer:
         self.notes = set()
         self.layer_names = {}
         self.page = (1.0, 1.0)
+        self.sheet = svg_style.Sheet()
+        self.look = {}
+        self.wide = MM_PER_PX
+        self.ids = {}
+        self.within = []
 
     def skip(self, what: str) -> None:
         self.skipped[what] = self.skipped.get(what, 0) + 1
@@ -241,6 +247,14 @@ class Importer:
             m = (MM_PER_PX, 0.0, 0.0, MM_PER_PX, 0.0, 0.0)
         flip = (1.0, 0.0, 0.0, -1.0, 0.0, h)
         base = mul(flip, m)
+        for el in root.iter():
+            if self.tag(el) == "style":
+                self.sheet.add(el.text)
+            if el.get("id"):
+                self.ids.setdefault(el.get("id"), el)
+        self.look = svg_style.held({}, root, "svg", self.sheet)
+        if self.sheet.unread:
+            self.notes.add("%d style rule%s that depend on where an element stands were not used." % (self.sheet.unread, "" if self.sheet.unread == 1 else "s"))
         self.walk(root, base, 0, "0", True)
 
     def tag(self, el) -> str:
@@ -282,36 +296,101 @@ class Importer:
             if not isinstance(ch.tag, str):
                 continue
             if t in SKIPPED:
-                if t not in ("title", "desc", "metadata", "namedview", "style"):
+                if t not in ("title", "desc", "metadata", "namedview", "style", "defs", "symbol"):
                     self.skip(t)
-                elif t == "style" and (ch.text or "").strip():
-                    self.skip("style rules")
                 continue
             if self.hidden(ch):
                 continue
             self.elements += 1
             if self.elements > MAX_ELEMENTS:
                 raise InterchangeError("The SVG has more than %d elements." % MAX_ELEMENTS, "toolarge")
-            if t in CONTAINERS:
-                cm = mul(m, parse_transform(ch.get("transform")))
-                if t == "svg" and ch.get("x") is not None:
-                    pass
-                self.walk(ch, cm, depth + 1, self.layer_for(ch, layer))
-            elif t in SHAPES:
-                try:
-                    self.shape(ch, t, mul(m, parse_transform(ch.get("transform"))), layer)
-                except InterchangeError:
-                    raise
-                except Exception as err:
-                    self.skip("shapes that could not be read")
-                    self.notes.add("A %s was skipped: %s" % (t, err))
-            elif t in ("use", "text", "image", "foreignobject", "tspan"):
-                self.skip({"use": "use references", "text": "text", "image": "embedded images", "foreignobject": "foreign objects", "tspan": "text"}[t])
-            else:
-                self.skip(t)
+            outer = self.look
+            self.look = svg_style.held(outer, ch, t, self.sheet)
+            try:
+                self.child(ch, t, m, depth, layer)
+            finally:
+                self.look = outer
+
+    def child(self, ch, t, m, depth, layer) -> None:
+        cm = mul(m, parse_transform(ch.get("transform")))
+        if t in CONTAINERS:
+            self.walk(ch, cm, depth + 1, self.layer_for(ch, layer))
+        elif str(self.look.get("visibility") or "").lower() in ("hidden", "collapse"):
+            return
+        elif t in SHAPES:
+            try:
+                self.drawn(ch, t, cm, layer)
+            except InterchangeError:
+                raise
+            except Exception as err:
+                self.skip("shapes that could not be read")
+                self.notes.add("A %s was skipped: %s" % (t, err))
+        elif t == "use":
+            self.used(ch, cm, depth, layer)
+        elif t == "text":
+            for e in svg_text.entities(ch, cm, self.look, self.sheet, self.tag, lambda s: None if parse_length(s) is None else parse_length(s) / MM_PER_PX, apply):
+                e.layer = layer
+                self.ents.append(e)
+        elif t in ("image", "foreignobject", "tspan"):
+            self.skip({"image": "embedded images", "foreignobject": "foreign objects", "tspan": "text"}[t])
+        else:
+            self.skip(t)
+
+    def used(self, el, m, depth, layer) -> None:
+        """A copy of an element drawn elsewhere in the file."""
+        name = str(el.get("href") or el.get("{http://www.w3.org/1999/xlink}href") or "")
+        what = self.ids.get(name[1:]) if name.startswith("#") else None
+        if what is None or name in self.within or len(self.within) >= 16:
+            self.skip("use references")
+            return
+        px = lambda k: (parse_length(el.get(k)) or 0.0) / MM_PER_PX
+        m = mul(m, (1.0, 0.0, 0.0, 1.0, px("x"), px("y")))
+        t = self.tag(what)
+        box = [float(v) for v in NUM.findall(what.get("viewBox") or "")]
+        if t in ("symbol", "svg") and len(box) == 4 and box[2] > 0 and box[3] > 0:
+            w, h = px("width") or box[2], px("height") or box[3]
+            s = min(w / box[2], h / box[3])
+            m = mul(m, (s, 0.0, 0.0, s, 0.5 * (w - s * box[2]) - s * box[0], 0.5 * (h - s * box[3]) - s * box[1]))
+        self.within.append(name)
+        outer = self.look
+        self.look = svg_style.held(outer, what, t, self.sheet)
+        try:
+            if t == "symbol":
+                self.walk(what, m, depth + 1, layer)
+            elif not self.hidden(what):
+                self.child(what, t, m, depth + 1, layer)
+        finally:
+            self.look = outer
+            self.within.pop()
+
+    def drawn(self, el, t, m, layer) -> None:
+        """A shape in its colour, and behind it its filling when the file names one."""
+        at, self.rings = len(self.ents), []
+        self.wide = math.sqrt(abs(m[0] * m[3] - m[1] * m[2]))
+        self.shape(el, t, m, layer)
+        fill = svg_style.colour(self.look.get("fill") or "none", svg_style.colour(self.look.get("color")))
+        if self.look.get("fill") and not fill:
+            self.notes.add("Fillings with a gradient or a pattern came in as outlines only.")
+        if fill in ("", "none") or t == "line":
+            return
+        loops = [r for r in self.rings or map(ring_of, self.ents[at:]) if r]
+        if loops:
+            from app.doc.entities import Hatch
+
+            self.ents.insert(at, Hatch(pattern="SOLID", solid=True, loops=[{"vertices": r} for r in loops], layer=layer, color=svg_style.ink(fill)))
 
     def add(self, ent, layer) -> None:
         ent.layer = layer
+        look = self.look
+        rgb = svg_style.colour(look.get("stroke") or "none", svg_style.colour(look.get("color")))
+        if rgb == "none":
+            rgb = svg_style.colour(look.get("fill") or "none", svg_style.colour(look.get("color")))
+        elif look.get("stroke-width"):
+            w = parse_length(look["stroke-width"])
+            if w:
+                ent.lineweight = svg_style.weight(w / MM_PER_PX * self.wide)
+        if rgb and rgb != "none":
+            ent.color = svg_style.ink(rgb)
         self.ents.append(ent)
 
     def count(self, n: int) -> None:
@@ -332,8 +411,15 @@ class Importer:
             x, y, w, h = f("x"), f("y"), f("width"), f("height")
             if w <= 0 or h <= 0:
                 return
-            if (el.get("rx") not in (None, "0") or el.get("ry") not in (None, "0")):
-                self.skip("rounded rectangle corners")
+            given = [f(k) if el.get(k) not in (None, "", "auto") else None for k in ("rx", "ry")]
+            rx, ry = given[0] if given[0] is not None else given[1] or 0.0, given[1] if given[1] is not None else given[0] or 0.0
+            rx, ry = min(rx, w / 2), min(ry, h / 2)
+            if rx > 0 and ry > 0:
+                arc = "A%r %r 0 0 1 " % (rx, ry)
+                turns = [(x + w, y + ry), (x + w - rx, y + h), (x, y + h - ry), (x + rx, y)]
+                sides = [(x + w - rx, y), (x + w, y + h - ry), (x + rx, y + h), (x, y + ry)]
+                self.path("M%r %r" % (x + rx, y) + "".join(("L%r %r" % s if math.dist(s, turns[i - 1]) > 1e-9 else "") + arc + "%r %r" % c for i, (s, c) in enumerate(zip(sides, turns))) + "Z", m, layer)
+                return
             pts = [apply(m, x, y), apply(m, x + w, y), apply(m, x + w, y + h), apply(m, x, y + h)]
             self.add(LwPolyline.from_points(pts, closed=True), layer)
         elif t in ("circle", "ellipse"):
@@ -529,6 +615,7 @@ class Importer:
                 runs.append(("P", ("line", seg[1], seg[2])))
             elif kind == "C":
                 runs.append(("B", (seg[1], seg[2], seg[3], seg[4])))
+        self.rings.append(filling(runs, m, det))
         groups = []
         for typ, data in runs:
             if groups and groups[-1][0] == typ:
@@ -588,6 +675,44 @@ class Importer:
                 self.add(sp, layer)
 
 
+def filling(runs, m, det):
+    """What a part of a path fills, as corners with arcs. The filling of an open part is closed by a straight line."""
+    out = []
+    for kind, run in runs:
+        if kind == "B":
+            for t in (i / 12.0 for i in range(12)):
+                u = 1.0 - t
+                w = (u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t)
+                out.append({"p": list(apply(m, *(sum(c * q[n] for c, q in zip(w, run)) for n in (0, 1)))), "bulge": 0.0})
+            last = run[3]
+        else:
+            bulge = math.tan(run[3][6] / 4.0) if run[0] == "arc" else 0.0
+            out.append({"p": list(apply(m, *run[1][:2])), "bulge": -bulge if det < 0 else bulge})
+            last = run[2]
+    if out:
+        end = list(apply(m, *last[:2]))
+        if math.dist(end, out[0]["p"]) > 1e-9:
+            out.append({"p": end, "bulge": 0.0})
+    return out if len(out) > 2 or any(v["bulge"] for v in out) else None
+
+
+def ring_of(e):
+    """The outline of a closed object as corners with arcs, or None."""
+    if e.kind == "lwpolyline":
+        return [{"p": list(v["p"]), "bulge": v["bulge"]} for v in e.vertices]
+    if e.kind == "circle":
+        x, y = e.center[:2]
+        return [{"p": [x - e.radius, y], "bulge": 1.0}, {"p": [x + e.radius, y], "bulge": 1.0}]
+    if e.kind == "ellipse":
+        (x, y), (a, b) = e.center[:2], e.major[:2]
+        ts = [math.tau * k / 96 for k in range(96)]
+        return [{"p": [x + a * math.cos(t) - e.ratio * b * math.sin(t), y + b * math.cos(t) + e.ratio * a * math.sin(t)], "bulge": 0.0} for t in ts]
+    return None
+
+
+DOCTYPE = re.compile(rb"<!DOCTYPE\s+svg[^<>\[\]]*>", re.I)
+
+
 def read_svg_bytes(data: bytes, gz: bool = False):
     if gz or data[:2] == b"\x1f\x8b":
         if data[:2] != b"\x1f\x8b":
@@ -601,6 +726,7 @@ def read_svg_bytes(data: bytes, gz: bool = False):
             raise InterchangeError("The SVGZ file expands to more than 64 MiB.", "toolarge")
     if len(data) > MAX_BYTES:
         raise InterchangeError("The SVG file is larger than 64 MiB.", "toolarge")
+    data = DOCTYPE.sub(b"", data[:65536], count=1) + data[65536:]
     head = data[:65536].lower()
     if b"<!doctype" in head or b"<!entity" in data[:1048576].lower():
         raise InterchangeError("The SVG declares a document type or entities, which are not accepted.", "unsafe")

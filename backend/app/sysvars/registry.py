@@ -15,6 +15,7 @@ _NUM = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 
 _lock = threading.RLock()
 _session: dict = {}
+_kept: set = set()
 _loaded = False
 
 
@@ -49,19 +50,26 @@ def _ensure_loaded() -> None:
                     vd = BY_NAME.get(name)
                     if vd is not None and vd.profile:
                         try:
-                            _session[name] = _coerce(vd, val)
+                            _session[name] = _check(vd, _coerce(vd, val), None)
+                            _kept.add(name)
                         except SysvarError:
                             pass
-            except (OSError, ValueError):
+            except (OSError, ValueError, AttributeError):
                 pass
         _loaded = True
+
+
+def chosen(name: str) -> bool:
+    """Whether somebody set this one, now or before the last start."""
+    _ensure_loaded()
+    return name in _kept
 
 
 def _save_profile() -> None:
     path = _profile_path()
     if path is None:
         return
-    data = {v.name: _session[v.name] for v in VARS if v.profile and v.name in _session}
+    data = {v.name: _session[v.name] for v in VARS if v.name in _kept and v.name in _session}
     try:
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data), encoding="utf-8")
@@ -384,8 +392,10 @@ def set_var(doc, name: str, value, radians: bool = False, create: bool = True):
         raise SysvarError(why)
     if vd.scope == "session":
         with _lock:
+            same = key in _kept and _session.get(key) == v
             _session[key] = v
-            if vd.profile:
+            if vd.profile and not same:
+                _kept.add(key)
                 _save_profile()
         events.publish({"type": "sysvar", "name": key, "value": v, "doc": None})
         return v

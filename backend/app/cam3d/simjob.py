@@ -6,7 +6,7 @@ import uuid
 
 import numpy as np
 
-from app.cam import gen, limits, model, store
+from app.cam import gen, limits, model, standing, store
 from app.cam import toolpath as T
 from app.cam.limits import CamError, Cancelled
 from app.cam3d import machines, simulate, simulate5
@@ -166,6 +166,7 @@ def start(doc, body: dict, wait=False) -> SimJob:
             job.result = out["result"]
             job.result["setup"] = sid
             name_collisions(job.result.get("collisions"), inp["ops"])
+            standing.remember(doc, inp["ops"], job.result.get("collisions"))
             job.state_data = out["state"]
             job.state_data["tools"] = [o["tool"] for o in inp["ops"]]
             job.state = "done"

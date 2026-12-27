@@ -104,5 +104,7 @@ export async function bringSurface(): Promise<boolean> {
   if (!r) return false;
   const made = ((r.result as Json).made ?? []) as string[];
   toast(made.length ? `${made.join(', ')} ${t('added')}` : t('The file holds no surface and no road.'), made.length ? 'info' : 'error');
+  const left = ((r.result as Json).left_out ?? []) as Json[];
+  if (left.length) toast(left.map((x) => `${t('Left out')}: ${x.name}. ${x.why}`).join(' '), 'error');
   return made.length > 0;
 }

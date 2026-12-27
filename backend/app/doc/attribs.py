@@ -154,7 +154,7 @@ def _local_text(adef, value, att) -> Text:
     """The text in the coordinates of the block: like its definition, or as the drawing it came from has it (`own`)."""
     own = (att or {}).get("own") or {}
     shift = (att or {}).get("shift") or [0.0, 0.0]
-    t = Text(text=str(value), style=adef.style, **{k: own.get(k, getattr(adef, k)) for k in PLACE})
+    t = Text(text=str(value), style=(att or {}).get("style") or adef.style, **{k: own.get(k, getattr(adef, k)) for k in PLACE})
     p, ap = own.get("position", adef.position), own.get("align_point", adef.align_point)
     t.position = [p[0] + shift[0], p[1] + shift[1], 0.0]
     t.align_point = [ap[0] + shift[0], ap[1] + shift[1], 0.0] if ap is not None else None

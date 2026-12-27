@@ -1,7 +1,7 @@
 import { ApiError, token } from './api';
 
 export type AgentsChoice = 'ask' | 'allowed' | 'blocked';
-export type AgentsProfile = 'standard' | 'full' | 'restricted';
+export type AgentsProfile = 'standard' | 'full' | 'restricted' | 'readonly';
 export type AgentsHeadless = 'allow' | 'refuse';
 export type AgentAnswer = 'deny' | 'once' | 'session' | 'always';
 export type AgentProof = 'key' | 'connection' | 'name' | 'none';

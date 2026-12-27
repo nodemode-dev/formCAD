@@ -199,7 +199,7 @@ export class DocStore {
   async saveAs(id: string | null = this.activeId, suggested = ''): Promise<boolean> {
     const doc = this.docs.find((d) => d.id === id);
     if (!doc) return false;
-    const path = await pickSavePath(suggested || (doc.path ?? `${doc.name.replace(/\.fcad$/i, '')}.fcad`));
+    const path = await pickSavePath(suggested || (doc.path || `${doc.name.replace(/\.fcad$/i, '')}.fcad`));
     return path ? this.writeAs(doc, path) : false;
   }
 

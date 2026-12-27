@@ -29,7 +29,7 @@ export const TOOL_SETS: Readonly<Record<string, readonly ToolGroup[]>> = {
     { id: 'finish', name: 'Finish', menu: 'part', first: ['pt-fillet', 'pt-chamfer', 'pt-shell', 'pt-draft'] },
     { id: 'repeat', name: 'Repeat', menu: 'part', first: ['pt-pattern', 'pt-mirror'] },
     { id: 'sheet', name: 'Sheet Metal', menu: 'sheetmetal', whole: true, first: ['sm-base', 'sm-edge', 'sm-flat'] },
-    { id: 'inspect', name: 'Inspect', menu: 'part', first: ['pt-mass', 'pt-materials'] },
+    { id: 'inspect', name: 'Inspect', menu: 'part', first: ['pt-mass', 'pt-materials', 'pt-drawing'] },
     VIEW, OUTPUT,
   ],
   assembly: [
@@ -116,16 +116,16 @@ export function shownTools(group: ToolGroup, menus: Readonly<Record<ToolMenu, ()
   return group.first.filter((id) => listed.has(id));
 }
 
-const KEPT = 2;
-
+/** How many tools of each group fit. The longest group gives up its last tool first; every group keeps two as long as it can, then one. */
 export function fitTools(widths: readonly (readonly number[])[], heads: readonly number[], room: number, gap: number): number[] {
+  let kept = 2;
   const counts = widths.map((w) => w.length);
   const groupWidth = (g: number): number => Math.max(heads[g], widths[g].slice(0, counts[g]).reduce((a, b) => a + b, 0)) + gap;
   let total = widths.reduce((sum, _w, g) => sum + groupWidth(g), 0);
   while (total > room) {
     let pick = -1;
-    for (let g = 0; g < counts.length; g++) if (counts[g] > KEPT && (pick < 0 || counts[g] >= counts[pick])) pick = g;
-    if (pick < 0) break;
+    for (let g = 0; g < counts.length; g++) if (counts[g] > kept && (pick < 0 || counts[g] >= counts[pick])) pick = g;
+    if (pick < 0) { if (kept === 1) break; kept = 1; continue; }
     const before = groupWidth(pick);
     counts[pick]--;
     total -= before - groupWidth(pick);

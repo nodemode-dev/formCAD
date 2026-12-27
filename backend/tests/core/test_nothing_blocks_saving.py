@@ -144,7 +144,7 @@ def test_a_worker_that_does_not_even_start_leaves_the_status_and_the_window_alon
     kernel_service.stop()
     assert quick(lambda: kernel_service.soon(0.3)) is None
     state = quick(kernel_service.status)
-    assert state["available"] is False and "starting" in state["message"]
+    assert state["running"] is False and "starting" in state["message"]
     quick(lambda: engine.get("/api/health"))
     quick(kernel_service.stop, 8.0)
 

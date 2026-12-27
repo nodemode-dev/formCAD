@@ -1,4 +1,6 @@
+import { SCENE_MEDIA, unpackScene } from '../canvas/packed';
 import type { DisplayItem, DisplayPayload } from '../canvas/types';
+import { entered } from './entering';
 
 export interface Health { ok: boolean; version: string }
 
@@ -11,6 +13,8 @@ export interface Capabilities {
   kernel: KernelInfo;
   ifc: 'ready' | 'install' | 'none';
   desktop: boolean;
+  projectsDir?: string;
+  newDrawings?: { chosen: boolean; metric: boolean };
 }
 
 export interface CommandMeta { name: string; aliases: string[]; group: string; label: string; description: string; menu: string }
@@ -40,6 +44,7 @@ export interface CommandLineState {
   snapOverride?: string | null;
   selection?: Array<string | number>;
   suspended?: string | null;
+  ucs?: { origin: number[]; angle: number; world: boolean; name: string };
 }
 
 export interface SnapPayload { mode: string; handle: string | number | null; at: [number, number]; aperture?: number }
@@ -97,7 +102,7 @@ export interface CalcRequest { expression?: string; variables?: Record<string, u
 export interface CalcResult { ok: boolean; kind?: string; value?: unknown; text?: string; error?: string; needsPick?: string; units?: Record<string, Record<string, number>> }
 
 export interface FileItem { name: string; path: string; size: number; modified: number | string; kind: string }
-export interface KernelStatus { available: boolean; version: string | null; installing: boolean; progress: number; message: string; newer?: string }
+export interface KernelStatus { available: boolean; version: string | null; installing: boolean; progress: number; message: string; newer?: string; running?: boolean; removable?: boolean; downloadMb?: number; diskMb?: number }
 export interface UndoResult { rev: number; label: string }
 
 export class ApiError extends Error {
@@ -165,8 +170,8 @@ async function stillWorking(path: string): Promise<boolean> {
 
 export const stopWork = (id: string): Promise<{ stopping: boolean }> => call('POST', `/api/busy/${encodeURIComponent(id)}/stop`);
 
-export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {};
+export async function call<T>(method: string, path: string, body?: unknown, accept?: string): Promise<T> {
+  const headers: Record<string, string> = accept ? { Accept: accept } : {};
   const tok = token();
   if (tok) headers['X-FormCAD-Token'] = tok;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -195,6 +200,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
     throw new ApiError(res.status, message);
   }
   if (res.status === 204) return undefined as T;
+  if (accept && res.headers.get('Content-Type') === SCENE_MEDIA) return unpackScene(await res.arrayBuffer()) as T;
   return await res.json() as T;
 }
 
@@ -220,7 +226,7 @@ export const api = {
 
   display: (id: string, since?: number, space?: string): Promise<DisplayPayload> => {
     const q = [since === undefined ? '' : `since=${since}`, space ? `space=${encodeURIComponent(space)}` : ''].filter(Boolean).join('&');
-    return call('GET', `/api/docs/${enc(id)}/display${q ? `?${q}` : ''}`);
+    return call('GET', `/api/docs/${enc(id)}/display${q ? `?${q}` : ''}`, undefined, `${SCENE_MEDIA}, application/json`);
   },
 
   underlay: async (id: string, handle: string | number): Promise<Blob> => {
@@ -243,8 +249,8 @@ export const api = {
     return await res.text();
   },
 
-  sendInput: (id: string, text: string): Promise<CommandLineState> => call('POST', `/api/docs/${enc(id)}/input`, { text }),
-  runCommand: (id: string, command: string, args?: Record<string, unknown>): Promise<CommandLineState> => call('POST', `/api/docs/${enc(id)}/command`, args === undefined ? { command } : { command, args }),
+  sendInput: async (id: string, text: string): Promise<CommandLineState> => (await entered(), call('POST', `/api/docs/${enc(id)}/input`, { text })),
+  runCommand: async (id: string, command: string, args?: Record<string, unknown>): Promise<CommandLineState> => (await entered(), call('POST', `/api/docs/${enc(id)}/command`, args === undefined ? { command } : { command, args })),
   cancelCommand: (id: string): Promise<CommandLineState> => call('POST', `/api/docs/${enc(id)}/cancel`),
   sendCanvasInput: (id: string, body: CanvasInput): Promise<CommandLineState> => call('POST', `/api/docs/${enc(id)}/input`, body),
   preview: (id: string, point: [number, number], snap?: SnapPayload): Promise<{ items: DisplayItem[] }> => call('POST', `/api/docs/${enc(id)}/preview`, snap ? { point, snap } : { point }),

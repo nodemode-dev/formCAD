@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
 from app.param import store as S
-from app.part import features_core, hook, names, rebuild, registry, store, tree
+from app.part import features_core, fits, hook, names, rebuild, registry, store, tree
 from app.part.registry import PartError, RefLost
 from app.solid.work import SolidError
 
@@ -124,7 +124,11 @@ def _read(doc_id: str, fn):
 
 @router.get("/{doc_id}/part")
 def part_tree(doc_id: str) -> dict:
-    return _read(doc_id, tree.listing)
+    def run(doc):
+        fits.check_once(doc)
+        return {**tree.listing(doc), **fits.notice(doc)}
+
+    return _read(doc_id, run)
 
 
 @router.get("/{doc_id}/part/types")

@@ -489,14 +489,40 @@ def v_apply(ctx, args):
     ops = args.get("ops")
     if not isinstance(ops, list) or not ops:
         raise LO.LayerError("Give a list of operations (ops).")
-    return LO.apply_ops(ctx.doc, [o for o in ops if isinstance(o, dict)])
+    return LO.apply_ops(ctx.doc, [whole(str(o.get("op", "")).lower(), o) for o in ops if isinstance(o, dict)])
+
+
+TAKES = {
+    "new": ("name", "props", "current", *LO.PROPS), "set": ("name", "names", "props", "viewport", "vp", *LO.PROPS), "rename": ("name", "to"), "delete": ("name", "names", "objects"),
+    "current": ("name",), "merge": ("names", "target"),
+}
+OTHER_WORDS = {"into": "target", "colour": "color", "lineweight_mm": "lineweight_mm", "newVpFreeze": "new_vp_freeze", "plotStyle": "plot_style"}
+
+
+def whole(op, given) -> dict:
+    """One operation with its properties under props, whether they were given there or beside it. A name it does not know is refused."""
+    takes = TAKES.get(op)
+    if takes is None:
+        return dict(given)
+    out, props = {"op": op}, dict(given.get("props") or {})
+    for key, value in dict(given).items():
+        name = OTHER_WORDS.get(key, key)
+        if key in ("op", "props", "inputs"):
+            continue
+        if name not in takes and (name != "lineweight_mm" or "props" not in takes):
+            raise LO.LayerError("%s is not known here. It takes %s. Nothing was changed." % (key, ", ".join(takes)))
+        if op in ("new", "set") and (name in LO.PROPS or name == "lineweight_mm"):
+            props[name] = value
+        else:
+            out[name] = value
+    if op == "set" and not props and not out.get("vp"):
+        raise LO.LayerError("Say what to change: %s." % ", ".join(LO.PROPS))
+    return {**out, "props": props} if op in ("new", "set") else out
 
 
 def v_one(op):
     def run(ctx, args):
-        item = dict(args)
-        item["op"] = op
-        return LO.apply_ops(ctx.doc, [item])
+        return LO.apply_ops(ctx.doc, [whole(op, args)])
 
     return run
 

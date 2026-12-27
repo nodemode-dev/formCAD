@@ -24,6 +24,9 @@ def fit(h: dict, sid: str, old: float, new: float) -> list:
         elif k == "stair" and _near(e["rise"], old):
             v = {"rise": new, "risers": max(2, round(new / (e["rise"] / e["risers"])))}
             stairs.append(e["id"])
+        elif k == "ramp" and _near(e["rise"], old):
+            v["rise"] = new
+            stairs.append(e["id"])
         elif k == "beam" and _near(e["z"], old):
             v = {"z": new, **({"z2": new} if _near(e["z2"], old) else {})}
         elif k in ("roof", "slab") and _near(e.get("offset"), old):
@@ -38,7 +41,7 @@ def fit(h: dict, sid: str, old: float, new: float) -> list:
             M.edit(h, e["id"], v)
         done.append(e["id"])
     for s in stairs:
-        if any(o["kind"] == "opening" and o["name"] == "Stair %s" % s for o in h["elements"].values()):
+        if any(o["kind"] == "opening" and o["name"] in ("Stair %s" % s, "Ramp %s" % s) for o in h["elements"].values()):
             try:
                 placing.stair_opening(h, s)
             except M.BuildingError:

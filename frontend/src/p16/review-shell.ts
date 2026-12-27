@@ -1,4 +1,5 @@
 import '../styles/review.css';
+import '../styles/review-pdf.css';
 import { el } from '../ui/dom';
 import { reviewBars } from './review-bar';
 import { bindKeys } from './review-keys';

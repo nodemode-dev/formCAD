@@ -6,7 +6,7 @@ from app.cmd.commands.surfaces import ask_style
 from app.cmd.context import CommandError, CommandUndone
 from app.cmd.registry import command, executes
 from app.param import store as S
-from app.part import carry, direct, outlines, store, tree
+from app.part import carry, direct, openings, outlines, store, tree
 from app.part.registry import PartError
 from app.render import looks
 from app.solid.work import SolidError
@@ -416,8 +416,8 @@ def surface_of(args) -> dict:
 @executes("facedraw")
 def facedraw_exec(ctx, args):
     target = surface_of(args)
-    out = run(direct.draw, ctx.doc, target, many(args.get("shapes")))
     pull = args.get("pull")
+    out = run(direct.draw, ctx.doc, target, many(args.get("shapes")), bool(pull))
     if pull:
         shape = many(args.get("shapes"))[-1]
         at = args.get("at") or centre_of(shape)
@@ -630,6 +630,8 @@ def compplace(ctx):
 
 @executes("compplace")
 def compplace_exec(ctx, args):
+    if args.get("normal") is not None and args.get("matrix") is None:
+        return run(openings.place, ctx.doc, args.get("component"), args.get("at"), args["normal"], float(args.get("degrees") or 0.0))
     return run(direct.place, ctx.doc, args.get("component"), args.get("at"), args.get("matrix"), float(args.get("degrees") or 0.0))
 
 

@@ -9,7 +9,8 @@ from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
 from app.doc import scene_objs
-from app.interchange import dwgkept, dwgplain, dwgread, dxfobjs, mtextcolumns, sheetfile
+from app.interchange import dwgfast, dwgfit, dwgkept, dwgplain, dwgraw, dwgread, dxfobjs, mtextcolumns, sheetfile
+from app.interchange.dxfcommon import _u_escapes
 from app.text import linepattern
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
@@ -263,20 +264,7 @@ def _tables_extra(doc, recs: dict) -> dict:
 
 
 def _records(info: dict) -> dict:
-    cod = info.get("codec")
-    if not cod:
-        return {}
-    import app.interchange.dwgcodec  # noqa: F401
-    from app.interchange.dwgcodec import common
-
-    c, classes, omap = cod
-    out = {}
-    for h, loc in omap:
-        try:
-            out[h] = common.decode_object(c.objects, c.ver, classes, loc + c.base)
-        except Exception:
-            continue
-    return out
+    return info.get("records") or {}
 
 
 def _targets(doc, objs: dict, recs: dict, layers: dict, ltypes: dict, styles: dict, names: dict, spaces: dict) -> dict:
@@ -393,7 +381,7 @@ def build(info: dict):
     doc = ezdxf.new(DXFVER.get(info["version"], "R2018"), setup=False)
     recs = _records(info)
     if objs:
-        doc.entitydb.handles.reset("%X" % (max(objs) + 1))
+        doc.entitydb.handles.reset("%X" % (max(max(objs), info.get("last", 0)) + 1))
     _header_units(doc, info, recs)
     _alignment(objs, recs)
     ltypes = {}
@@ -568,6 +556,7 @@ def build(info: dict):
     skipped.update(imp.skipped)
     lines = [msg if n == 1 else "%s (%d times)" % (msg, n) for msg, n in notes.items()]
     return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names), "notes": lines,
+                 "maps": {"layers": layers, "ltypes": ltypes, "styles": styles, "names": names, "source": ctx["source"], "last": max(info.get("last", 0), max(objs, default=0))},
                  "classes": ([dxfobjs.CARRY_CLASS] if imp.carry_rows else []) + ([dwgkept.CLASS] if undecoded else [])}
 
 
@@ -786,7 +775,10 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
 
 
 def _dimension_normal(o) -> tuple:
-    """The extrusion direction, the first value of a dimension after its class version. The reader of the objects stops before it."""
+    """The extrusion direction, the first value of a dimension after its class version. The older reader of the objects stops before it."""
+    if "extrusion" in o.fields:
+        n = o.fields["extrusion"]
+        return n if all(map(math.isfinite, n)) and any(n) else (0.0, 0.0, 1.0)
     r = o.data
     at = r.p
     try:
@@ -1048,21 +1040,26 @@ def _text_attrs(f: dict) -> dict:
 
 def to_dxf(path: str, out: str, held: dict | None = None) -> dict:
     """`held` receives the entities that skip the text; the reader of the DXF puts them back."""
-    info = dwgread.read(path)
+    simple = {} if hasattr(held, "spaces") else None
+    info = dwgread.read(path, simple)
     info["source_dir"] = os.path.dirname(os.path.abspath(path))
     try:
         doc, stats = build(info)
+        maps = stats.pop("maps")
         dxfobjs.add_classes(doc, stats.pop("classes", ()))
         if held is not None:
             held.update(dwgplain.lift(doc))
+        marked = "utf-8-sig" if doc.dxfversion < "AC1021" and simple is not None else None
         try:
-            doc.saveas(out)
+            doc.saveas(out, encoding=marked)
         except Exception:
             lost = sheetfile.sift(doc)
             if not lost:
                 raise
             stats["notes"] += lost
-            doc.saveas(out)
+            doc.saveas(out, encoding=marked)
+        if simple:
+            dwgfast.fill(held, simple, doc, info["records"], maps)
     except (ValueError, TypeError, KeyError, AssertionError, AttributeError, IndexError, ezdxf.DXFError) as err:
         raise dwgread.DwgUnsupported("The DWG could not be turned into a drawing (%s)." % str(err)[:60])
     stats["version"] = info["version"]
@@ -1226,7 +1223,8 @@ def _eed_tags(data: bytes, ver: int, layer_name) -> list:
                 p += 2 + 2 * m
             else:
                 m = data[p]
-                s = data[p + 3:p + 3 + m].decode("cp1252", "replace")
+                page = data[p + 1] or data[p + 2]
+                s = _u_escapes(data[p + 3:p + 3 + m].decode(dwgread.text_codec(page), "replace"))
                 p += 3 + m
             out.append((1000, s))
         elif k == 2:
@@ -1298,6 +1296,9 @@ class _Importer:
         return self.ctx["layers"].get(h, "0")
 
     def xdata(self, rec: dict) -> list:
+        return [(app, rows) for app, rows in self.all_xdata(rec) if not dwgfit.is_mark(app, rows)]
+
+    def all_xdata(self, rec: dict) -> list:
         out = []
         for item in rec.get("eed") or []:
             app = self.appnames.get(_ref(item.get("app")))
@@ -1809,7 +1810,11 @@ class _Importer:
             values = [(code, r[key]) for bit, key, code in ((0x8, "h_margin", 40), (0x10, "v_margin", 41), (0x400000, "data_height", 140),
                                                             (0x100000, "title_height", 140), (0x200000, "header_height", 140))
                       if tflags & bit and key in r]
-            tflags &= 0x8 | 0x10 | 0x100000 | 0x200000 | 0x400000
+            if tflags & 1:
+                values.insert(0, (280, int(r.get("title_suppressed", 1))))
+            if tflags & 2:
+                values.insert(tflags & 1, (281, 1))
+            tflags &= 0x1 | 0x2 | 0x8 | 0x10 | 0x100000 | 0x200000 | 0x400000
         t += [(342, self.hx(style)), (343, self.hx(r.get("block_header"))), (11, r.get("direction", (1, 0, 0))), (90, flags),
               (91, len(heights)), (92, len(widths)), (93, tflags), (94, 0), (95, 0), (96, 0)]
         t += values
@@ -1821,7 +1826,9 @@ class _Importer:
     def common(self, name: str, rec: dict, handle: str) -> list:
         fn = getattr(self, "o_" + name.lower(), None)
         if fn is None:
-            if not self.carried(name) or not dxfobjs.carriable(rec):
+            if self.carried(name) and not dxfobjs.carriable(rec):
+                rec = dwgraw.opened(rec)
+            if rec is None or not self.carried(name):
                 return None
             self.carry_rows[name] = self.cpp.get(name) or ""
             return self.head(dxfobjs.CARRY_TYPE, rec, handle) + dxfobjs.pack(rec, self.carry_rows[name], self.hx, self.ver, name) + self.tail(rec)
@@ -2480,7 +2487,7 @@ class _Importer:
     def carried(self, name: str) -> bool:
         from ezdxf.entities import factory
 
-        return bool(name) and name in self.cpp and name not in factory.ENTITY_CLASSES and name not in DXF_NAMES and not name.startswith("TYPE_")
+        return bool(name) and name in self.cpp and (name in dwgraw.ALSO or name not in factory.ENTITY_CLASSES) and name not in DXF_NAMES and not name.startswith("TYPE_")
 
     def native(self, name: str, r: dict, handle: str):
         from ezdxf.entities import factory
@@ -2633,8 +2640,12 @@ class _Importer:
                 e.setup_columns(cols)
         elif n == "IMAGE" and e.dxftype() == "IMAGE":
             d.brightness, d.contrast, d.fade = (max(0, min(100, int(r.get(k, v)))) for k, v in (("brightness", 50), ("contrast", 50), ("fade", 0)))
-        elif n == "SPLINE" and e.dxftype() == "SPLINE" and float(r.get("fit_tol") or 0.0) > 1e-9:
-            d.fit_tolerance = float(r["fit_tol"])
+        elif n == "SPLINE" and e.dxftype() == "SPLINE":
+            if float(r.get("fit_tol") or 0.0) > 1e-9:
+                d.fit_tolerance = float(r["fit_tol"])
+            for app, rows in self.all_xdata(r) if r.get("eed") else ():
+                if dwgfit.is_mark(app, rows):
+                    dwgfit.given_back(e, rows)
         elif n == "POINT" and r.get("x_angle") and e.dxftype() == "POINT":
             d.angle = math.degrees(float(r["x_angle"]))
         elif n == "LEADER" and e.dxftype() == "LEADER":

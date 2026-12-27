@@ -80,7 +80,7 @@ def apply(rb, t, recs) -> None:
         body = d.get(held[path]) if path in held else None
         if body is not None and body.kind != "solidbody":
             body = None
-        memo = (e.wid, tuple(rows) if rows else None, body.handle if body is not None else 0)
+        memo = (e.wid, tuple(rows) if rows else None, body.handle if body is not None else 0, body.blob if body is not None else "")
         if body is not None and body.blob and (rb.cache.sides.get("L" + path) == memo or rb.fitting):
             rb.cache.sides["L" + path] = memo
             if not CO.is_unit(rows) and not rb.fitting:
@@ -103,7 +103,7 @@ def apply(rb, t, recs) -> None:
             seen[lane] = look_of(body)
         elif body.blob != blob or body.face_ids != fids or body.edge_ids != eids or (body.source or {}).get("op") != "part-body":
             fill(d, d.modify(body.handle), blob, fids, eids, {**flin, **elin}, summary, lane, path)
-        rb.cache.sides["L" + path] = (e.wid, tuple(rows) if rows else None, held[path])
+        rb.cache.sides["L" + path] = (e.wid, tuple(rows) if rows else None, held[path], blob)
     live = {r for r in recs}
     looks = {k: v for k, v in looks.items() if k in live and k not in seen}
     for key, val in (("lanes", held), ("looks", looks)):

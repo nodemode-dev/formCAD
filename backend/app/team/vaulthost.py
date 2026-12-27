@@ -78,9 +78,30 @@ def chunks_in(v: Vault, c, listing: bytes) -> set:
     return set(json.loads(v.get(c, listing))["chunks"])
 
 
+def parents_first(rows: list) -> list:
+    """The clocks of the computers differ, so the time says nothing about which version came first."""
+    if any(type(r) is not dict or type(r.get("hash")) is not str or type(r.get("parents")) is not list for r in rows):
+        return rows
+    left = {r["hash"]: r for r in rows}
+    out: list = []
+    for r in rows:
+        trail = [r["hash"]]
+        while trail:
+            at = left.get(trail[-1])
+            if at is None:
+                trail.pop()
+                continue
+            before = [p for p in at["parents"] if type(p) is str and p in left and p not in trail]
+            if before:
+                trail.append(before[0])
+            else:
+                out.append(left.pop(trail.pop()))
+    return out
+
+
 def add_versions(v: Vault, c, doc: str, rows: list, trees: dict) -> int:
     added = 0
-    for r in rows:
+    for r in parents_first(rows):
         if type(r) is not dict:
             raise bad("A version is not in the expected form.")
         vh = h(r.get("hash"))

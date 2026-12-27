@@ -7,21 +7,22 @@ import { AwayCard } from './review-file';
 import { Carry, grabNodes } from './review-grab';
 import { Handles } from './review-handles';
 import { addMark, allMarks, kept, lookOf, markOf, onSheet, picks, send } from './review-marks';
-import { boxOf, caught, read, WORDY, type Box } from './review-math';
+import { boxOf, caught, read, REMOVAL, SPOKEN, WORDY, type Box } from './review-math';
 import { PageLinks, staleNotice } from './review-notice';
 import { unlockSet } from './review-out';
 import { Legend, overNodes, svg } from './review-over';
-import { shots } from './review-pages';
-import { lengthOf, scaleOf, stopTyping, typeOn, typing } from './review-type';
+import { looks, shots } from './review-pages';
+import { fillHere } from './review-parts';
+import { lengthOf, letGo, scaleOf, stopTyping, typeOn, typing } from './review-type';
 import { PageZoom } from './review-zoom';
 import { bim, type Json } from './store';
 
 export { MARK_COLOURS } from './review-draw';
 
 const SNAPS = new Set(['calibrate', 'known', 'length', 'area', 'hole', 'verify', 'pair', 'region', 'mark:dimension', 'mark:area', 'mark:perimeter', 'mark:volume', 'mark:angle', 'mark:line', 'mark:polyline', 'mark:polygon']);
-const TWO = new Set(['known', 'symbol', 'verify', 'region', 'pair','mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout', 'mark:ellipse', 'mark:dimension', 'mark:textbox', 'mark:link', 'mark:image']);
+const TWO = new Set(['redact', 'known', 'symbol','verify', 'region', 'pair','mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout', 'mark:ellipse', 'mark:dimension', 'mark:textbox', 'mark:link', 'mark:image']);
 const ONE = new Set(['mark:text', 'mark:stamp', 'punch', 'voice']);
-const BOXES = new Set(['symbol', 'region', 'mark:rect', 'mark:cloud', 'mark:highlight', 'mark:ellipse', 'mark:textbox', 'mark:image', 'mark:link']);
+const BOXES = new Set(['redact', 'symbol','region', 'mark:rect', 'mark:cloud', 'mark:highlight', 'mark:ellipse', 'mark:textbox', 'mark:image', 'mark:link']);
 const RINGS = new Set(['area', 'hole', 'mark:area', 'mark:polygon', 'mark:volume']);
 const NEED: Record<string, number> = { area: 3, polygon: 3, perimeter: 2, volume: 3, angle: 3, polyline: 2, ink: 2, dimension: 2, line: 2, arrow: 2, callout: 2, cloud: 2, rect: 2, ellipse: 2, highlight: 2, textbox: 2, image: 2, link: 2 };
 const SCALED = new Set(['length', 'area', 'mark:dimension', 'mark:area', 'mark:perimeter', 'mark:volume']);
@@ -112,7 +113,7 @@ class ReviewView {
     stage.appendChild(this.box);
     this.zoom = new PageZoom(this.view, this.frame, () => this.size, () => this.hand && !bim.rtool, () => { this.handles.paint(this.zoom.pixel()); void this.sharpen(); });
     this.zoom.least = 0.25;
-    this.view.addEventListener('pointerdown', () => { this.drawn = false; this.swallow = typing(); if (!this.swallow) this.focus(); }, true);
+    this.view.addEventListener('pointerdown', (e) => { this.drawn = false; letGo(e.target); this.swallow = typing(); if (!this.swallow) this.focus(); }, true);
     new ResizeObserver(() => this.zoom.refit()).observe(this.view);
     this.svgEl.addEventListener('click', (e) => this.click(e));
     this.svgEl.addEventListener('dblclick', (e) => {
@@ -154,6 +155,7 @@ class ReviewView {
     setClass(this.box, 'is-off', !on);
     if (!on) { stopTyping(false); return; }
     this.onShow?.();
+    void req('POST', '/api/review/ready').catch(() => undefined);
     this.zoom.refit();
     if (!document.activeElement?.closest('.bim-panel, .cv-dialog')) this.focus();
   }
@@ -252,7 +254,7 @@ class ReviewView {
   }
 
   private async sharpen(): Promise<void> {
-    if (!bim.rcompare && this.key && !this.key.endsWith(`dpi=${this.dpi()}`)) void this.sync();
+    if (!bim.rcompare && this.key && !this.key.includes(`dpi=${this.dpi()}|`)) void this.sync();
     await this.closeUp();
   }
 
@@ -371,7 +373,7 @@ class ReviewView {
     const dpi = this.dpi();
     const tail = cmp ? `review/compare.png?a_set=${encodeURIComponent(cmp.a_set)}&a_page=${cmp.a_page}&b_set=${encodeURIComponent(cmp.b_set)}&b_page=${cmp.b_page}${cmp.m ? `&m=${cmp.m.join(',')}` : ''}`
       : `review/sets/${encodeURIComponent(bim.rset)}/pages/${bim.rpage}.png?dpi=${dpi}`;
-    const key = `${bim.docId}|${tail}`;
+    const key = `${bim.docId}|${tail}${cmp ? '' : `|${looks(bim.reviewSet())}`}`;
     if (!this.carry.busy) this.paintMarks();
     this.paintDraft();
     this.over.replaceChildren(...(cmp ? bim.rlit.filter((l) => l.set === cmp.a_set && l.page === cmp.a_page).map((l) => svg('rect', { x: l.box[0] - 1, y: l.box[1] - 1, width: l.box[2] - l.box[0] + 2, height: l.box[3] - l.box[1] + 2, class: `rv-lit is-${l.what}` })) : overNodes()));
@@ -391,6 +393,7 @@ class ReviewView {
         if (mine !== this.seq || !shot) return;
         this.showPicture(shot.url, false);
         setText(this.note, '');
+        if (this.near) void this.closeUp();
         this.warm(dpi);
         return;
       }
@@ -453,7 +456,7 @@ class ReviewView {
     let words = '';
     if (pts.length > 1 && tool === 'mark:angle') { const a = read(pts, 1).angle; words = a === null ? '' : `${a.toFixed(1)}°`; } else if (scale && SCALED.has(tool)) {
       const r = read(pts, scale), mm = (v: number): string => (v >= 1e5 ? `${(v / 1000).toFixed(2)} m` : `${v.toFixed(0)} mm`);
-      words = RINGS.has(tool) && pts.length > 2 ? `${r.area.toFixed(2)} m² · ${mm(r.perimeter)}` : pts.length > 2 ? `${mm(read(pts.slice(-2), scale).length)} · ${t('Total')} ${mm(r.length)}` : mm(r.length);
+      words = RINGS.has(tool) && pts.length > 2 ? `${r.area.toFixed(2)} m² · ${mm(r.perimeter)}${r.crossed ? ` · ${t('crosses itself')}` : ''}` : pts.length > 2 ? `${mm(read(pts.slice(-2), scale).length)} · ${t('Total')} ${mm(r.length)}` : mm(r.length);
     }
     setClass(this.chip, 'is-off', !words);
     if (!words) return;
@@ -473,6 +476,8 @@ class ReviewView {
       const find = target.closest<SVGElement>('[data-find]')?.dataset.find;
       const mark = target.closest<SVGElement>('[data-mark]')?.dataset.mark;
       const item = target.closest<SVGElement>('[data-item]')?.dataset.item;
+      const field = target.closest<SVGElement>('[data-field]')?.dataset;
+      if (field?.field !== undefined && !mark) { void fillHere(this.frame, field.field, Number(field.at), this.size).then(() => this.focus()); return; }
       if (find !== undefined && bim.rfinds) { const f = bim.rfinds.list[Number(find)]; f.keep = !f.keep; bim.emit(); }
       else if (link && (!mark || e.ctrlKey || e.metaKey)) { const [s, p] = link.split('|'); bim.setPage(s, Number(p)); }
       else if (url && (!mark || e.ctrlKey || e.metaKey)) window.open(url, '_blank', 'noopener');
@@ -514,9 +519,9 @@ class ReviewView {
     void this.audio.play().catch((err) => toast(String(err), 'error'));
   }
 
-  private async mark(kind: string, pts: number[][]): Promise<void> {
+  private async mark(kind: string, pts: number[][], asked: Promise<string | null> | null): Promise<void> {
     const least = NEED[kind] ?? 1;
-    if (pts.length < least) { if (pts.length > 1 || least === 3) toast(t(least === 3 ? 'This markup needs three points or more; finish with Enter or a double-click.' : 'This markup needs two points or more.'), 'info'); return; }
+    if (pts.length < least) { if (asked) stopTyping(false); if (pts.length > 1 || least === 3) toast(t(least === 3 ? 'This markup needs three points or more; finish with Enter or a double-click.' : 'This markup needs two points or more.'), 'info'); return; }
     const look = lookOf(kind), body: Json = {}, box = boxOf(pts), last = pts[pts.length - 1];
     if (WORDY.has(kind)) {
       const said = ropts.text || await typeOn(this.frame, { at: kind === 'textbox' ? [box[0], box[1]] : last, page: this.size, width: kind === 'textbox' ? box[2] - box[0] : undefined, size: look.font_size, colour: look.colour });
@@ -524,7 +529,17 @@ class ReviewView {
       if (!said) return;
       body.text = said;
     }
-    if (kind === 'stamp') Object.assign(body, { text: ropts.stamp, custom: true });
+    else if (ropts.text) body.text = ropts.text;
+    if (kind === 'stamp') {
+      const said: Json = {};
+      for (const [, ask] of ropts.stamp.matchAll(/\{\?([^{}\n]{1,60})\}/g)) {
+        const v = await typeOn(this.frame, { at: last, page: this.size, one: true, hint: ask.trim() });
+        this.focus();
+        if (!v) return;
+        said[ask.trim()] = v;
+      }
+      Object.assign(body, { text: ropts.stamp, custom: true, said });
+    }
     if (kind === 'callout') body.link = { set: bim.rset, page: ropts.link || bim.rpage };
     if (kind === 'link') {
       const said = ropts.url || await typeOn(this.frame, { at: [box[0], box[1]], page: this.size, start: 'https://', one: true, width: Math.max(80, box[2] - box[0]), hint: t('Web address') });
@@ -540,10 +555,20 @@ class ReviewView {
       body.depth = depth;
     }
     if (kind === 'image') { if (!ropts.image) return; body.image = ropts.image; }
+    const doc = bim.docId;
     const made = await addMark(kind, pts, body);
+    if (asked) void asked.then((said) => { if (said && made && doc === bim.docId && markOf(String(made.id))) void send([{ op: 'edit', id: String(made.id), text: said }]); });
     if (!made || kept.keep) return;
     if (bim.rtool === `mark:${kind}`) bim.setTool('');
     if (made.set === bim.rset && made.page === bim.rpage) picks.set([String(made.id)]);
+  }
+
+  /** Opens the box for the words of a shape at once, before the engine has the shape. */
+  private askWords(kind: string, pts: number[][]): Promise<string | null> | null {
+    if (bim.rtool !== `mark:${kind}` || !SPOKEN.has(kind) || pts.length < (NEED[kind] ?? 1) || ropts.text || window.matchMedia('(pointer: coarse)').matches) return null;
+    const box = boxOf(pts), look = lookOf(kind);
+    return typeOn(this.frame, { at: [box[0], box[1]], page: this.size, size: look.font_size, colour: look.colour, above: true,
+      loose: (key) => { this.focus(); if (key) this.view.dispatchEvent(key); } });
   }
 
   private async askScale(pts: number[][], tool: 'known' | 'region'): Promise<number | null> {
@@ -559,10 +584,12 @@ class ReviewView {
   async finish(): Promise<void> {
     if (this.ending) return;
     this.ending = true;
+    const near = 2.5 * this.zoom.pixel();
+    const clear = (): number[][] => bim.rdraft.filter((p, i, all) => !i || bim.rtool === 'mark:ink' || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > near);
+    const asked = this.askWords(bim.rtool.slice(5), clear());
     try { await this.pending; } finally { this.ending = false; }
     const tool = bim.rtool;
-    const near = 2.5 * this.zoom.pixel();
-    const pts = bim.rdraft.filter((p, i, all) => !i || tool === 'mark:ink' || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > near);
+    const pts = clear();
     bim.rdraft = [];
     this.hover = null;
     this.paintDraft();
@@ -614,8 +641,10 @@ class ReviewView {
       } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
       setText(this.note, '');
       bim.emit();
+    } else if (tool === 'redact') {
+      if (pts.length > 1) await addMark('rect', pts.slice(0, 2), { colour: 'red', fill: 'black', opacity: 0.6, subject: REMOVAL });
     } else if (tool.startsWith('mark:')) {
-      await this.mark(tool.slice(5), pts);
+      await this.mark(tool.slice(5), pts, asked);
     } else if (tool === 'punch') {
       if (!ropts.punch.trim()) { toast(t('Type the punch item title in the Review panel first.'), 'info'); return; }
       await bim.reviewCall('POST', 'punch', { ...base, at: pts[0], title: ropts.punch, assignee: ropts.assignee, priority: ropts.priority });

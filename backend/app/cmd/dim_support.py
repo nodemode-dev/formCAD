@@ -4,7 +4,7 @@ import math
 
 from app.cmd.context import CommandError
 from app.cmd.draw_support import with_jig
-from app.dim import assoc, regen
+from app.dim import assoc, features, regen
 from app.dim import vars as DV
 from app.dim.vec import ang_of, dot, sub
 from app.doc import geom
@@ -77,10 +77,34 @@ def seg_nearest(poly: LwPolyline, p):
         den = dx * dx + dy * dy
         t = 0.0 if den < 1e-18 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / den))
         q = (a[0] + dx * t, a[1] + dy * t)
+        arc = features.segment_arc(poly, i) if poly.vertices[i].get("bulge") else None
+        if arc is not None:
+            f = min(1.0, max(0.0, features.segment_link(poly, i, p)["f"]))
+            q = geom.polar(arc[0], arc[1], arc[2] + arc[3] * f)
         dd = math.hypot(p[0] - q[0], p[1] - q[1])
         if best is None or dd < best[0]:
             best = (dd, i)
     return best[1] if best else None
+
+
+def arc_source(ent, pick):
+    """An arc, or the arc segment of a polyline under the pick as an arc, with the links of its centre and ends."""
+    if isinstance(ent, Arc):
+        return ent, {k: {"h": ent.handle, "t": k} for k in ("center", "start", "end")}
+    if not isinstance(ent, LwPolyline):
+        return None
+    i = seg_nearest(ent, pick)
+    found = None if i is None else features.segment_arc(ent, i)
+    if found is None:
+        return None
+    c, r, a0, sweep = found
+    ends = [{"h": ent.handle, "t": "vertex", "i": i}, {"h": ent.handle, "t": "vertex", "i": (i + 1) % len(ent.vertices)}]
+    a1 = a0 + sweep
+    if sweep < 0:
+        a0, a1 = a1, a0
+        ends.reverse()
+    arc = Arc(center=list(c), radius=r, start_angle=geom.norm_angle(a0), end_angle=geom.norm_angle(a1))
+    return arc, {"center": {"h": ent.handle, "t": "segcenter", "i": i}, "start": ends[0], "end": ends[1]}
 
 
 def arc_ends(ent):

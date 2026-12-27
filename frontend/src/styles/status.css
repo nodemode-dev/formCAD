@@ -50,7 +50,7 @@
 .cv-jobs-empty { margin: 0; padding: var(--space-2) var(--space-1); color: var(--text-muted); }
 .cv-jobs-empty[hidden] { display: none; }
 
-@media (max-width: 1999px) { .cv-st-mem, .cv-st-engine, .cv-st-units { display: none; } }
+@media (max-width: 1999px) { .cv-st-mem, .cv-st-engine { display: none; } }
 @media (max-width: 1839px) { .cv-status .cv-st-cost { display: none; } }
 @media (max-width: 1699px) { .cv-st-coord { width: 176px; } .cv-st-layer { width: 96px; } .cv-status .cv-st-kernel { width: 120px; } .cv-status .cv-st-cons { width: 120px; } .cv-status .cv-st-3d { width: 150px; } .cv-status .cv-st-3d .v3-st-mode { width: 76px; } }
 @media (max-width: 1439px) { .cv-status .cv-st-kernel { width: 104px; } .cv-status .cv-st-cons { width: 100px; } .cv-status .cv-st-auto.is-off { display: none; } }
