@@ -707,21 +707,41 @@ def _clean_notes(book, page, boxes: list) -> tuple:
 
 
 def words_in(src, boxes: dict) -> dict:
-    """The text that lies in the boxes of each page (sheet millimetres), one entry for each line."""
+    """The text whose letters have their middle in the boxes of each page (sheet millimetres), one entry for each run. A letter
+    that a box only touches does not count: how wide it is depends on the fonts of the computer."""
+    import ctypes
+
+    import pypdfium2.raw as praw
+
     out = {}
     with opened(src) as pdf:
         for n, rows in boxes.items():
             pg = pdf[int(n) - 1]
             tp = pg.get_textpage()
             frame, turn = visible(pg), pg.get_rotation()
+            letters = []
+            for i in range(tp.count_chars()):
+                c = praw.FPDFText_GetUnicode(tp.raw, i)
+                v = [ctypes.c_double() for _ in range(4)]
+                if c in (0, 10, 13, 0xFFFE):
+                    letters.append(("\n", None))
+                elif chr(c).isspace() or not praw.FPDFText_GetCharBox(tp.raw, i, *(ctypes.byref(x) for x in v)):
+                    letters.append((" ", None))
+                else:
+                    x, y = (v[0].value + v[1].value) / 2, (v[2].value + v[3].value) / 2
+                    letters.append((chr(c), _boxed((x, y, x, y), frame, turn)))
             got_ = []
             for b in rows:
-                a, c = pdf_point(b[:2], frame, turn), pdf_point(b[2:], frame, turn)
-                s = tp.get_text_bounded(min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])) or ""
-                got_ += [" ".join(x.split()) for x in s.replace("\r", "\n").split("\n") if x.strip()]
+                run = "".join(c if at is None or b[0] <= at[0] <= b[2] and b[1] <= at[1] <= b[3] else "\n" for c, at in letters)
+                got_ += [" ".join(x.split()) for x in run.split("\n") if x.strip()]
             out[n] = got_
             pg.close()
     return out
+
+
+def _bare(words: str) -> str:
+    """Words without the signs around them: a comma that went along must not hide a name in the bookmarks."""
+    return re.sub(r"^[\W_]+|[\W_]+$", "", words)
 
 
 def letters_left(src, boxes: dict) -> int:
@@ -878,7 +898,7 @@ def remove(src, target: str, boxes: dict, marks: list, gone: dict, uid: str, pic
     if not boxes:
         raise PdfError("Nothing is marked for removal.")
     told = words_in(src, boxes)
-    phrases = sorted({w for rows in told.values() for w in rows if len(w.replace(" ", "")) >= 4}, key=len, reverse=True)
+    phrases = sorted({w for rows in told.values() for w in map(_bare, rows) if len(w.replace(" ", "")) >= 4}, key=len, reverse=True)
     by: dict = {}
     for m in marks:
         by.setdefault(int(m["page"]), []).append(m)

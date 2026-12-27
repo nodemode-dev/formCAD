@@ -139,6 +139,19 @@ def test_marked_words_go_from_bookmarks_fields_and_facts_and_undo_brings_the_set
     assert doc.engine.status_of("POST", doc.url("/review/sets/%s/redact" % sid), json={"path": str(tmp_path / "x.pdf"), "places": [{"page": 1}]}) == 400
 
 
+@pytest.mark.parametrize("more", [0.0, 0.7, 1.6])
+def test_a_box_that_takes_the_comma_along_still_clears_the_name_from_the_bookmarks(doc, tmp_path, more):
+    src, out = tmp_path / "s.pdf", tmp_path / "o.pdf"
+    src.write_bytes(pdfs.sheets(1, words=lambda i: "House of John Secret, sheet A-101", more=[b"null", b"<< /Type /Outlines /First 8 0 R /Last 8 0 R /Count 1 >>", b"<< /Title (Plan of John Secret) /Parent 7 0 R /Dest [3 0 R /Fit] >>"],
+                    catalog=b"/Outlines 7 0 R"))
+    sid = pdfs.add_set(doc, src)
+    doc.post("/review/sets/%s/redact/mark" % sid, {"words": ["john secret"]})
+    [m] = [m for m in doc.get("/review")["marks"]]
+    (x0, y0), (x1, y1) = m["pts"]
+    r = cut(doc, sid, out, [[x0 - more / 2, y0, x1 + more, y1]])
+    assert r["bookmarks"] == 1 and r["still"] == [] and b"Secret" not in everything(out)
+
+
 def test_a_picture_that_another_page_only_names_does_not_travel_along(doc, tmp_path):
     res = b"/Resources << /XObject << /Im 7 0 R >> >>"
     objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>", b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R %s >>" % res, pdfs.stream(b"q 160 0 0 120 20 20 cm /Im Do Q"),
