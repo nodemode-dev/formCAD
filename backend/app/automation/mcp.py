@@ -213,7 +213,7 @@ def t_display(a):
         out["bodies_3d"] = bodies
         out["note"] = "Solid and mesh bodies are drawn only in the 3D view, so they are not in this 2D display list."
     if a.get("include"):
-        out["display"] = payload[: min(int(a.get("max_chars", 20000)), MAX_TEXT // 2)]
+        out["display"] = payload[: min(int(a.get("max_chars", 20000)), MAX_TEXT // 2)].decode("utf-8", "replace")
     return _result(out)
 
 
