@@ -115,7 +115,7 @@ export class PlanView {
     });
     this.ask.addEventListener('blur', () => this.shut());
     bim.onPick(() => { void this.around(); this.draw(); });
-    bim.onSwitch(() => { this.data = null; this.under = null; this.key = ''; this.underKey = ''; this.fitted = ''; this.near = null; this.storey = ''; this.pts = []; this.shut(); });
+    bim.onSwitch(() => { this.data = null; this.under = null; this.key = ''; this.underKey = ''; this.fitted = ''; this.near = null; this.storey = ''; this.pts = []; this.shut(); window.setTimeout(() => { if (!this.data) this.draw(true); }, 400); });
   }
 
   get on(): boolean { return this.shown; }

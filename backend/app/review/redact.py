@@ -20,6 +20,8 @@ PICTURE_DPI = 250.0
 ONE = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 SPOKEN = ("/ActualText", "/Alt", "/E")
 PAINT = {b"S": (0, 1, 0), b"s": (0, 1, 1), b"f": (1, 0, 0), b"F": (1, 0, 0), b"f*": (2, 0, 0), b"B": (1, 1, 0), b"B*": (2, 1, 0), b"b": (1, 1, 1), b"b*": (2, 1, 1), b"n": (0, 0, 0)}
+COLOURS = (b"g", b"G", b"rg", b"RG", b"k", b"K", b"cs", b"CS", b"sc", b"SC", b"scn", b"SCN")
+SHOWN = re.compile(rb"\b(?:Tj|TJ|Do|BI)\b|\)\s*['\"]")
 GRID = 1000.0
 
 
@@ -134,6 +136,7 @@ class State:
         self.tc = self.tw = self.tl = self.rise = 0.0
         self.tz, self.mode = 1.0, 0
         self.lw = 1.0
+        self.tiles: dict = {}
 
     def copy(self) -> "State":
         s = State(self.ctm)
@@ -221,6 +224,10 @@ class Sweep:
                     raise Hard("a font set by a graphics state")
                 if raw(g, "/LW") is not None:
                     st.lw = number(raw(g, "/LW"))
+                put(a, op)
+            elif op in COLOURS:
+                last = got(got(res, "/Pattern"), str(a[-1]), StreamObject) if a and isinstance(a[-1], NameObject) else None
+                st.tiles = {**st.tiles, op.isupper(): last is not None and bool(SHOWN.search(last.get_data()))}
                 put(a, op)
             elif op in (b"m", b"l", b"c", b"v", b"y", b"h", b"re"):
                 rawpath.append((a, op))
@@ -396,6 +403,8 @@ class Sweep:
                 put(a, o)
             put((), op)
             return
+        if fill and st.tiles.get(False) or line and st.tiles.get(True):
+            raise Hard("a fill pattern with words or pictures in it")
         frame = clip and len(path) == 1 and rawpath[0][1] == b"re"
         if frame and op == b"n":
             for a, o in rawpath:
@@ -848,10 +857,34 @@ def _plain(s: str) -> str:
     return " %s " % " ".join(re.sub(r"[\W_]+", " ", s.lower()).split())
 
 
+def _tiles(book):
+    """The text of every fill pattern; the text of a page does not have it."""
+    for o in range(1, int(book.reader.trailer.get("/Size", 0))):
+        tile = value(IndirectObject(o, 0, book.reader))
+        b = numbers(raw(tile, "/BBox")) if isinstance(tile, StreamObject) and number(raw(tile, "/PatternType")) == 1 else []
+        if len(b) != 4 or not SHOWN.search(tile.get_data()):
+            continue
+        form = StreamObject()
+        form._data = tile._data
+        form.update({k: v for k, v in dict.items(tile) if k not in ("/Matrix", "/Type")})
+        form[name("Subtype")] = name("Form")
+        one = io.BytesIO()
+        N.Small(book).write(one, book.add(form), ONE, b, 0)
+        with opened((one.getvalue(), "")) as pdf:
+            yield pdf[0].get_textpage().get_text_range() or ""
+
+
+def _alone(phrases: list) -> list:
+    """Each word of a short phrase that is written like a name: a surname can stand elsewhere without the first name."""
+    words = {w for p in phrases if 2 <= len(p.split()) <= 4 for w in map(_bare, p.split()) if len(w) >= 4 and w[0].isupper()}
+    return [*phrases, *sorted(words - set(phrases))]
+
+
 def _still(target: str, phrases: list) -> list:
     """Where the removed words can still be read in the new file."""
     if not phrases:
         return []
+    phrases = _alone(phrases)
     want = [(p, " ".join(p.lower().split())) for p in phrases]
     out = []
     with opened((target, "")) as pdf:
@@ -875,6 +908,8 @@ def _still(target: str, phrases: list) -> list:
     want = [(p, _plain(p)) for p in phrases if _plain(p).strip()]
     places = dict.fromkeys((where, p) for o in range(1, int(book.reader.trailer.get("/Size", 0))) for where, t in _texts(value(IndirectObject(o, 0, book.reader)), "file") for p, q in want if q in _plain(t))
     out += [{"where": where, "page": 0, "text": p} for where, p in places]
+    tiled = [_plain(t) for t in _tiles(book)]
+    out += [{"where": "Hatches","page": 0, "text": p} for p, q in want if any(q in t for t in tiled)]
     names = got(book.root, "/Names", DictionaryObject)
     if names is not None and raw(names, "/EmbeddedFiles") is not None:
         out.append({"where": "attached files", "page": 0, "text": ""})

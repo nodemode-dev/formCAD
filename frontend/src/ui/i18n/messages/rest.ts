@@ -6441,6 +6441,7 @@ const T: Record<string, string> = {
   mdtlv2z: "Nothing is marked for removal.",
   mbmwqhl: "The check of the new file still found something in a marked place on page {1}. Nothing was saved.",
   m8g1o6n: "a drawn font without a size",
+  mdp6uua: "a fill pattern with words or pictures in it",
   m58626e: "a flat matrix",
   mbumx8p: "a font set by a graphics state",
   my19y0l: "a font with its own code table",
