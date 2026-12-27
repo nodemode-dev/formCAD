@@ -400,6 +400,8 @@ def _sharp(poly):
             out.append(dict(follow, p=[found[i][0], found[i][1]]))
         elif i not in gone:
             out.append(dict(row, p=list(row["p"])))
+    if poly.closed and n - 1 in found:
+        out, was = [out[-1], *out[:-1]], {(k + 1) % len(out): w for k, w in was.items()}
     c = _clone(poly)
     c.vertices = out
     return c, was
