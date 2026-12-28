@@ -53,10 +53,11 @@ def test_without_flat_faces_the_levels_stay():
     assert opkit.with_flats([3.0, 2.0, 1.0], [], 0.5, 4.0, 1.0, 0.2) == [3.0, 2.0, 1.0]
 
 
-@pytest.mark.parametrize("name, made_up", [("1:2:3", True), ("Bracket", False)])
+@pytest.mark.parametrize("name, made_up", [("0:1:3", True), ("=>[0:1:1:2]", True), ("Bracket", False)])
 def test_a_number_of_the_kernel_is_no_name(name, made_up):
     from app.interchange import stepfacts
 
     text = "DATA;\n#1=PRODUCT('P1','Bracket','',(#9));\n#2=PRODUCT_DEFINITION_FORMATION('','',#1);\n#3=PRODUCT_DEFINITION('d','',#2,#9);\n#4=NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','%s','',#8,#3,$);\nENDSEC;\n" % name
     out, count = stepfacts.Facts(text).named()
+    assert not stepfacts.auto("1:20")
     assert (count == 1) is made_up and "'Bracket','',#8" in out
