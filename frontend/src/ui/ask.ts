@@ -31,7 +31,7 @@ const SAME: Readonly<Record<string, string>> = {
 /** Verbs that carry little when a noun stands beside them, and words found with nearly every tool. */
 const LIGHT: Readonly<Record<string, number>> = { back: 0.3, open: 0.7, whole: 0.6, measure: 1.5, delete: 1.5, count: 1.4, list: 1.4, price: 1.3, amount: 0.8, change: 0.8, print: 1.3, mirror: 1.3, move: 1.2, copy: 1.2, draw: 0.35, create: 0.2, place: 0.35, insert: 0.4, line: 0.8, side: 0.6, plan: 0.5, drawing: 0.5, part: 0.4, shape: 0.5, house: 0.6, wall: 0.75, room: 0.75, middle: 0.5, long: 0.6, wide: 0.55, tall: 0.6, far: 0.7, thick: 0.75, gap: 0.6, top: 0.5, corner: 0.8, edge: 0.8, block: 0.7, page: 0.6, pdf: 0.7, big: 0.7, small: 0.6, floor: 0.8, plate: 0.6, deep: 0.6 };
 
-const plain = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['\u2019]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const plain = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').replace(/['\u2019]/g, '').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
 const EAST = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/;
 
 function stem(w: string): string {
@@ -55,6 +55,13 @@ const key = (w: string): string => { let k = KEYS.get(w); if (k === undefined) K
 
 /** Turns of speech whose small words carry the meaning. */
 const TURNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b(black|blank)(ed|ing)? (it |this |that |the |a )?(\w+ )?(\w+ )?out\b/g, ' redact $4 $5 '], [/\b(remove|delete|erase|hide|take|cut|gone)\b(?!.{0,40}\b(comment|mark|note)s?\b)(.{0,40})\b(for good|for ever|forever|permanently)\b/g, ' redact $3 '],
+  [/\b(hide|cover|remove|blacken|censor)\b(.{0,40})\bbefore (i|we|it|this|the \w+)( (send|share|publish|post|mail|hand|give|goes|go|is|gets)\b)/g, ' redact $2 '], [/\b(nobody|no one|none) (can|could|should|may|must) (ever )?(read|see|get|recover|find)\b/g, ' redact '],
+  [/\bno longer (want|need|like|wanted|needed)\b/g, ' delete '], [/\b(dont|don.t|do not|never) (want|need|like) (.{2,40}?)\b(any ?more|any longer|after all|back)\b/g, ' undo delete $3 '], [/\b(turned|came|comes|come) out (too )?(\w+)\b/g, ' change $3 '], [/\b(clicked|counted|marked|measured|drew|placed) (.{1,20}? )?(twice|double|two times)\b/g, ' undo delete '],
+  [/\b(save|export|ready|file)\b.{0,16}\bfor (a |the )?(3 ?d|three d) ?print\w*/g, ' export file printer '], [/\b(how (many|much) )?cubic (met(re|er)s?|feet|foot|yards?|cm|centimet(re|er)s?|inch(es)?)\b/g, ' amount volume '], [/\bzoom(ing)? (in|out|closer|nearer)( closer| nearer| a bit| more)?/g, ' zoom $2 '],
+  [/\b(shape|form|copy) of (this|that|the|a|one) (\w+) (out of|from)\b/g, ' subtract $3 '], [/\b(take|cut|subtract|remove) (this|that|the|a|one) (cylinder|ball|sphere|cone|body|solid|block|box|tube|shape) (out of|from|away from)\b/g, ' subtract $3 '],
+  [/\b(write|show|put|say) (down |on |in )?(the |its |their )?(length|width|height|size|distance|dimension)s?\b/g, ' dimension size '], [/\b(in|into|through|onto) (the|this|that|my|each|every|both) (?=(\w+ ){0,1}(wall|roof|floor|ceiling|house|room|building|plate|block|part|box|drawing)s?\b)/g, ' where '],
+  [/\b(change|make|turn|paint|colou?r)?\b ?.{0,30}\b(should|must|ought to|has to|needs? to) be (a )?(red|green|blue|yellow|black|white|grey|gray|orange|purple|pink|brown)\b.{0,12}$/g, ' change color property '],
   [/\bis (this|that|it|the) (\w+ )?(\w+er) than\b/g, ' measure $2 $3 '], [/\b(what|whats) (is )?the (thickness|width|height|length|depth|size|diameter)\b/g, ' measure $3 '],
   [/\bhow many\b|\bnumber of\b/g, ' count '], [/\bhow (far|long|wide|tall|high|deep|thick|broad|big)\b/g, ' measure $1 '], [/\bhow heavy\b/g, ' weight '], [/\bhow much (is|does|do|will|would) (it|this|that|the \w+) (cost|weigh)/g, ' $3 '], [/\bhow much\b/g, ' amount '],
   [/\b(start|begin) (me |it )?(off )?(with|by)\b/g, ' '], [/\b(stops?|ends?) (too )?(early|short|before)\b/g, ' extend reach '], [/\b(swap|switch|exchange|reverse)\b.{0,18}\bleft and right\b/g, ' mirror mirrored '],
@@ -78,13 +85,19 @@ const TURNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bline(d)? up\b/g, ' align '], [/\bfill(ed)? (it |this |that |the \w+ )?in\b/g, ' fill '], [/\bside by side\b|\bnext to each other\b/g, ' beside '], [/\ball (the way )?(round|around)\b/g, ' around '],
 ];
 
+/** Turns of speech that need their numbers, read before the numbers go. */
+const NUMBERED: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b(\d+([.,]\d+)?|one|an?) ?(mm|cm|centimet(re|er)s?|millimet(re|er)s?|inch(es)?|in)\b.{0,24}\b(is|are|equals?|means?|stands? for|represents?)\b.{0,16}\b(\d+([.,]\d+)?|one|an?|ten|two|five) ?(m|met(re|er)s?|cm|centimet(re|er)s?|feet|foot|ft|yards?|km)\b/g, ' set the scale '],
+  [/\b(go|get|jump|skip|move|turn|straight) (straight |directly |right |over )?(to|on) (the )?(page|sheet|number|no) ?(number |no )?\d+/g, ' goto page '],
+];
+
 /** After these words comes the place of a thing, not the thing. */
 const PLACE = new Set(['between', 'under', 'over', 'behind', 'beside', 'near', 'above', 'below', 'from', 'for', 'towards', 'toward', 'next', 'at', 'against', 'along', 'when', 'inside', 'outside', 'where']);
 
 /** The words that say what is wanted, in their order. Text without spaces is taken two signs at a time. */
 export function wanted(text: string, aside?: Set<string>): string[] {
   const out: string[] = [];
-  let said = text.toLowerCase().replace(/\b1 ?([:/]|to|in) ?\d{1,4}\b/g, ' one to ten ').replace(/\b\d+([.,]\d+)?( ?(mm|cm|m|metres?|meters?))? ?(x|by) ?\d+([.,]\d+)?/g, ' oblongsize ').replace(/\d( ?(mm|cm|m|metres?|meters?|centimet(re|er)s?|millimet(re|er)s?))? (wide|long|deep)\b.{0,12}\d( ?(mm|cm|m|metres?|meters?|centimet(re|er)s?|millimet(re|er)s?))? (high|tall|wide|deep)\b/g, ' oblongsize ').replace(/\b\d+([.,]\d+)?( ?(x|by) ?\d+([.,]\d+)?)+/g, ' ').replace(/(?<![:/\d])\b\d+([.,]\d+)?(?! ?[:/]) ?(mm|cm|km|m|metres?|meters?|centimet(re|er)s?|millimet(re|er)s?|inch(es)?|feet|foot|degrees?|percent|%)?(?!\w)/g, ' '), after = false;
+  let said = NUMBERED.reduce((s, [a, b]) => s.replace(a, b), text.toLowerCase()).replace(/\b1 ?([:/]|to|in) ?\d{1,4}\b/g, ' one to ten ').replace(/\b\d+([.,]\d+)?( ?(mm|cm|m|metres?|meters?))? ?(x|by) ?\d+([.,]\d+)?/g, ' oblongsize ').replace(/\d( ?(mm|cm|m|metres?|meters?|centimet(re|er)s?|millimet(re|er)s?))? (wide|long|deep)\b.{0,12}\d( ?(mm|cm|m|metres?|meters?|centimet(re|er)s?|millimet(re|er)s?))? (high|tall|wide|deep)\b/g, ' oblongsize ').replace(/\b\d+([.,]\d+)?( ?(x|by) ?\d+([.,]\d+)?)+/g, ' ').replace(/(?<![:/\d])\b\d+([.,]\d+)?(?! ?[:/]) ?(mm|cm|km|m|metres?|meters?|centimet(re|er)s?|millimet(re|er)s?|inch(es)?|feet|foot|degrees?|percent|%)?(?!\w)/g, ' '), after = false;
   for (const [a, b] of TURNS) said = said.replace(a, b);
   for (const w of plain(said).split(' ')) {
     if (PLACE.has(w) && out.length) after = true;
@@ -108,6 +121,9 @@ export interface Index { rows: Said[]; rare: Map<string, number>; tools: Map<str
 const pairsOf = (w: string[]): Set<string> => new Set(w.slice(1).map((x, i) => `${w[i]} ${x}`));
 
 /** Reads the tools once; asking is quick after that. In other languages the beginnings of words are compared, because their endings change. */
+/** How much the name of a tool counts. A wish that begins with it and gives two sizes means that tool. */
+const NAME = 0.95;
+
 export function learnTools(tools: readonly Tool[], english = true): Index {
   const cut = english ? 99 : 6;
   const rows: Said[] = [], held = new Map<string, Set<string>>();
@@ -119,7 +135,7 @@ export function learnTools(tools: readonly Tool[], english = true): Index {
       for (const x of w) all.add(x);
       rows.push({ id: t.id, words: new Set(w), pairs: pairsOf(w), own });
     };
-    add(t.label, 0.95);
+    add(t.label, NAME);
     for (const p of (PHRASES[t.id] ?? '').split('/')) add(p, 1);
     add(t.more, 0.3);
     add(t.about, english ? 0.25 : 0.6);
@@ -135,7 +151,7 @@ const FIRST = new Set(['delete', 'measure', 'move', 'copy', 'count', 'turn', 'mi
 const ASIDE = 0.55;
 
 function weigh(ix: Index, text: string): Map<string, number> {
-  const aside = new Set<string>(), w = wanted(text, aside).map((x) => x.slice(0, ix.cut)), q = new Set(w), pairs = pairsOf(w), best = new Map<string, number[]>();
+  const aside = new Set<string>(), w = wanted(text, aside).map((x) => meant(ix, x.slice(0, ix.cut))), q = new Set(w), pairs = pairsOf(w), best = new Map<string, number[]>();
   const heavy = (x: string): number => ix.rare.get(x) ?? 1.5, less = (x: string): number => (aside.has(x) ? ASIDE : x === w[0] && FIRST.has(x) || x === 'change' ? 1.6 : 1);
   let whole = 0;
   for (const x of q) whole += (ix.rare.has(x) ? heavy(x) : 0.6) * less(x);
@@ -147,13 +163,43 @@ function weigh(ix: Index, text: string): Map<string, number> {
     let near = 0;
     for (const p of r.pairs) if (pairs.has(p)) near += 1;
     const said = hit / size, told = hit / whole;
-    const v = (r.own < 0.9 ? r.own * told : r.own * (0.5 * said + 0.5 * told)) * (hit / (hit + 2.5)) * (1 + 0.12 * Math.min(3, near));
+    const called = r.own === NAME && q.has('oblongsiz') && r.words.size === 1 && r.words.has(w[0]) ? 1.8 : 1;
+    const v = called * (r.own < 0.9 ? r.own * told : r.own * (0.5 * said + 0.5 * told)) * (hit / (hit + 2.5)) * (1 + 0.12 * Math.min(3, near));
     const list = best.get(r.id);
     if (list) list.push(v); else best.set(r.id, [v]);
   }
   const out = new Map<string, number>();
   for (const [id, v] of best) { v.sort((a, b) => b - a); out.set(id, (v[0] + 0.25 * (v[1] ?? 0) + 0.1 * (v[2] ?? 0)) * (ix.tools.get(id)?.place ?? 1)); }
   return out;
+}
+
+/** How many letters were changed, left out, added or swapped between two words, up to the limit. */
+function slips(a: string, b: string, most: number): number {
+  if (Math.abs(a.length - b.length) > most) return most + 1;
+  let two: number[] = [], one = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      const same = a[i - 1] === b[j - 1] ? 0 : 1;
+      row[j] = Math.min(one[j] + 1, row[j - 1] + 1, one[j - 1] + same);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], two[j - 2] + 1);
+    }
+    [two, one] = [one, row];
+  }
+  return one[b.length];
+}
+
+/** A word that no tool knows may be a known one with a wrong letter, or two in a long word. The first letter is taken as right, and a word of four letters may only have two of them swapped. */
+function meant(ix: Index, word: string): string {
+  if (ix.cut < 99 || ix.rare.has(word) || word.length < 4) return word;
+  let best = word, least = word.length < 8 ? 1 : 2;
+  const seen = (w: string): number => ix.rare.get(SAME[w] ?? w) ?? 0;
+  for (const known of [...ix.rare.keys(), ...Object.keys(SAME).filter((k) => ix.rare.has(SAME[k]))]) {
+    if (known[0] !== word[0] || known.length < 4 || word.length === 4 && [...known].sort().join('') !== [...word].sort().join('')) continue;
+    const n = Math.min(slips(word, known, least), known.endsWith('e') ? slips(word, known.slice(0, -1), least) : 9);
+    if (n < least || n === least && (best === word || seen(known) < seen(best))) { best = known; least = n; }
+  }
+  return SAME[best] ?? best;
 }
 
 const LEAST = 0.1, VAGUE = 0.26;
@@ -181,7 +227,7 @@ export function askTools(ix: Index, text: string, most: number, usual: readonly 
 
 export type Where = 'drawing' | 'part' | 'assembly' | 'building' | 'review' | 'takeoff' | 'site' | 'steel';
 const ALWAYS = /^(undo|redo|save|save-as|open|new|close|home|copy|paste|select-all|zoom-fit|theme-|language|manual|guided-round|settings|help|report-issue|ui-zoom|prefs-|x:(plot|exportpdf|export|units|drawingrecovery|recover)$|live-panel)/;
-const TAKEOFF = /^tr-(scale|length|surface|count|hole|symbols|prices|letter|export-takeoff|to-review)$|^dock-panel-bimtakeoff$/, BOTH = /^tr-(add|prev|next|whole|scale)$|^rvw-/;
+const TAKEOFF = /^tr-(scale|length|surface|volume|count|hole|symbols|prices|letter|export-takeoff|to-review)$|^dock-panel-bimtakeoff$/, BOTH = /^tr-(add|prev|next|whole|scale|goto|zoom-in|zoom-out)$|^rvw-/;
 const SOLID = new Set(['Part', 'Model', 'Sheet Metal', 'Form', 'Mesh']);
 
 /** How much a tool belongs to the kind of work that is open. The tools of another kind stay findable, further down. */
@@ -195,10 +241,10 @@ export function placeOfTool(id: string, group: string, where: Where): number {
   if (/^trade-/.test(id)) return 0.45;
   if (id.startsWith('tr-') || id.startsWith('rvw-') || /^dock-panel-bim(review|takeoff)$/.test(id)) return where === 'site' && group === 'Civil' || where === 'steel' && group === 'Steel' ? 1 : 0.3;
   const building = id.startsWith('p16-') || id.startsWith('dock-panel-bim') || group === 'BIM' || id === 'export-ifc';
-  if (where === 'building' || where === 'site' || where === 'steel') return building ? 1 : ALWAYS.test(id) ? 0.7 : 0.35;
+  if (where === 'building' || where === 'site' || where === 'steel') return building || id === 'dx-walk' ? 1 : /^v3-(view|section|home)/.test(id) || ALWAYS.test(id) ? 0.7 : 0.35;
   if (building) return 0.3;
   const solid = SOLID.has(group) || /^(v3-(?!toggle)|pt-|dx-|sm-|fm-|pl-)/.test(id);
-  if (where === 'drawing') return id.startsWith('toggle-') || ALWAYS.test(id) ? 0.95 : solid || /^(p1\d|u8-|rn-|an1-|u7-|u9)/.test(id) || group === 'Assembly' || group === 'Surface' || group === 'Curve' ? 0.4 : group === 'Parametric' || group === 'Sketch' ? 0.6 : 1;
+  if (where === 'drawing') return id.startsWith('toggle-') || ALWAYS.test(id) ? 0.95 : solid || /^(p1\d|u8-|rn-|an1-|u7-|u9)|^dock-panel-(additive|cam|sim|ec|render|form)/.test(id) || group === 'Assembly' || group === 'Surface' || group === 'Curve' ? 0.4 : group === 'Parametric' || group === 'Sketch' ? 0.6 : 1;
   if (where === 'assembly') return group === 'Assembly' || id.startsWith('u8-') || id.startsWith('p11-') ? 1 : solid ? 0.8 : ALWAYS.test(id) ? 0.9 : 0.5;
   return solid || id === 'v3-toggle' ? 1 : ALWAYS.test(id) || /^(p1[1-5]|rn-)/.test(id) ? 0.9 : group === 'Surface' || group === 'Curve' ? 0.6 : 0.5;
 }
