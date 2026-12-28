@@ -73,6 +73,7 @@ class ReviewView {
   private seq = 0;
   private size: [number, number] = [420, 297];
   private hover: number[] | null = null;
+  private dropped: { tool: string; place: string; pts: number[][] } | null = null;
   private inking = false;
   private audio: HTMLAudioElement | null = null;
   private over!: SVGGElement;
@@ -168,12 +169,38 @@ class ReviewView {
     return true;
   }
 
+  /** Whether the points that Escape took are still the last thing that was done on this sheet. */
+  get canBringBack(): boolean { const d = this.dropped; return !!d && !bim.rdraft.length && (!bim.rtool || bim.rtool === d.tool) && d.place === `${bim.docId}|${bim.rset}|${bim.rpage}`; }
+
+  bringBack(): boolean {
+    const d = this.dropped;
+    if (!d || !this.canBringBack) return false;
+    if (bim.rtool !== d.tool) bim.setTool(d.tool);
+    bim.rdraft = d.pts;
+    this.dropped = null;
+    this.paintDraft();
+    this.focus();
+    return true;
+  }
+
   get engaged(): boolean { return bim.rdraft.length > 0 || !!this.from || !!bim.rtool || !!bim.rsel || !!bim.rcompare; }
 
   /** Esc: first the points, then the tool, then the selection. */
   cancel(): boolean {
     if (bim.rtool === 'mark:count' && bim.rdraft.length) { void this.finish(); return true; }
-    if (bim.rdraft.length || this.from) { bim.rdraft = []; this.hover = null; this.from = null; this.net = null; this.inking = false; this.paintDraft(); return true; }
+    if (bim.rdraft.length || this.from) {
+      if (bim.rdraft.length > 2 && !TWO.has(bim.rtool) && bim.rtool !== 'mark:ink') {
+        this.dropped = { tool: bim.rtool, place: `${bim.docId}|${bim.rset}|${bim.rpage}`, pts: bim.rdraft };
+        toast(t('The points were taken back.'), 'info', { actions: [{ label: t('Bring them back'), run: () => { this.bringBack(); } }] });
+      }
+      bim.rdraft = [];
+      this.hover = null;
+      this.from = null;
+      this.net = null;
+      this.inking = false;
+      this.paintDraft();
+      return true;
+    }
     if (bim.rtool) { bim.rpair = null; bim.setTool(''); return true; }
     if (bim.rcompare) { bim.rcompare = null; bim.emit(); return true; }
     if (bim.rsel) { picks.set([]); return true; }
@@ -501,6 +528,7 @@ class ReviewView {
       await this.finish();
       return;
     }
+    this.dropped = null;
     bim.rdraft = [...bim.rdraft, raw];
     const i = bim.rdraft.length - 1;
     this.paintDraft();
