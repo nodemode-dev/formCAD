@@ -36,6 +36,17 @@ def test_signs_that_say_it_and_the_sign_of_the_job_are_not_asked(bring):
     assert bring("Item,Price\nA,$12\n", currency="CAD", dry=True)["asked"] == []
 
 
+def test_the_currency_of_a_row_goes_before_what_was_said_for_its_sign(bring, engine):
+    assert bring("Item,Price,Currency\nPipe,kr 12,NOK\nBolt,kr 15,\nRod,$ 4,AUD\nNut,$ 3,\n", signs={"kr": "DKK", "$": "CAD"})["read"] == 4
+    assert {r["name"]: r["currency"] for r in engine.get(LIST)["rows"]} == {"Pipe": "NOK", "Bolt": "DKK", "Rod": "AUD", "Nut": "CAD"}
+
+
+def test_a_dollar_with_letters_before_it_is_known_or_has_choices(bring):
+    look = bring("Item,Price\nA,AU$ 20\nB,CA$ 9\nC,QQ$ 5\n", dry=True)
+    assert {x["currency"] for x in look["money"]} == {"AUD", "CAD"}
+    assert [(x["sign"], "USD" in x["could"]) for x in look["asked"]] == [("QQ$", True)]
+
+
 def test_everything_is_turned_and_the_file_s_own_price_is_written_down(bring, engine):
     bring("Item,Unit,Price,Labour\nTile,m2,$12,3\nMortar,kg,2,\n", signs={"$": "USD"}, to="EUR", rates={"USD": 0.92}, source="European Central Bank, 2026-12-24")
     got = {r["name"]: r for r in engine.get(LIST)["rows"]}
@@ -49,6 +60,13 @@ def test_everything_is_turned_and_the_file_s_own_price_is_written_down(bring, en
 def test_a_currency_without_a_rate_stops_the_import(bring):
     with pytest.raises(Refused, match="what one USD is worth in EUR"):
         bring("Item,Price\nA,US$ 12\n", to="EUR")
+
+
+def test_another_currency_without_a_rate_says_that_the_prices_keep_their_numbers(doc, plan):  # noqa: F811
+    plan(name="Tile", unit_cost=20)
+    put = lambda **k: doc.command("takeoffjob", what="currency", values=k)["result"]  # noqa: E731
+    assert "the prices of 1 item keep their numbers and now count as EUR" in put(currency="EUR")["note"]
+    assert "note" not in put(currency="USD", rate=2) and "note" not in put(currency="USD")
 
 
 def test_rates_come_from_the_web_only_when_a_person_agreed(engine, monkeypatch):

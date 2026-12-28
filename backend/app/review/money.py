@@ -15,14 +15,21 @@ def options(mark: str) -> tuple:
     return COULD.get(mark.lower().rstrip("."), ())
 
 
+def choices(mark: str) -> tuple:
+    """What a person can pick for a sign, also for a dollar that nobody here knows."""
+    return options(mark) or (COULD["$"] if mark.endswith("$") else ())
+
+
 def clear(mark: str, given: str, cur: str, signs: dict | None = None) -> str:
-    """The currency of a sign that several countries use: what was said for it, else that of the row or the job when it is one of them, else nothing."""
+    """The currency of a sign that several countries use: that of the row when it is one of them, else what was said for the sign, else that of the job when it is one of them, else nothing."""
+    if given and given in options(mark):
+        return given
     said = (signs or {}).get(mark) or (signs or {}).get(mark.lower().rstrip("."))
-    return said or next((c for c in (given, cur) if c and c in options(mark)), "")
+    return said or (cur if cur in options(mark) else "")
 
 
 def unclear(marks: list) -> str:
-    return "; ".join("%s can mean %s" % (m, " or ".join(options(m)) or "several currencies") for m in marks) + ". Say which one it is."
+    return "; ".join("%s can mean %s" % (m, " or ".join(choices(m)) or "several currencies") for m in marks) + ". Say which one it is."
 
 
 def _path() -> str:

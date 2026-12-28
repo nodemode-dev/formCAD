@@ -375,10 +375,13 @@ def set_units(R: dict, system: str, currency: str | None = None, rate: float | N
         _same_money(it, q, quantity(R, it))
     if currency is not None:
         cur, old = P.currency(currency), R.get("currency", "USD")
+        kept = sum(any(rec.get(k) for rec in (it, *(it.get("formulas") or [])) for k in P.COSTS) for it in R["items"]) if rate is None and cur != old else 0
         if rate is not None and cur != old:
             _exchanged(R, old, cur, _size(rate, "The exchange rate", 1e6, P.number))
         R["currency"] = cur
         R["exchange"] = {k: v for k, v in (R.get("exchange") or {}).items() if k != cur} if rate is not None or cur == old else {}
+        if kept:
+            return {"units": system, "currency": cur, "note": "No rate was given, so the prices of %d item%s keep their numbers and now count as %s. To turn them into %s, set the currency back to %s, then give rate: what one %s is worth in %s." % (kept, "" if kept == 1 else "s", cur, cur, old, old, cur)}
     return {"units": system, "currency": R.get("currency", "USD")}
 
 
