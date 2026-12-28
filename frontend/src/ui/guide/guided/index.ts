@@ -86,7 +86,7 @@ class Guided {
     '<section class="cv-guided" role="complementary" hidden>' +
     `<header class="cv-guide-head"><span class="cv-guided-mark" aria-hidden="true">${icon('bulbOn', 14)}</span><span class="cv-guide-name"></span><span class="cv-guide-count"></span><button class="cv-icon-btn cv-guided-fold" type="button" aria-expanded="true">${icon('chevronDown', 14)}</button><button class="cv-icon-btn cv-guided-off" type="button">${icon('close', 14)}</button></header>` +
     `<div class="cv-guided-body"><label class="cv-guided-search">${icon('search', 14)}<input class="cv-input" type="search" spellcheck="false" autocomplete="off"></label>` +
-    '<div class="cv-guided-now" aria-live="polite"><p class="cv-guided-from"></p><h2 class="cv-guided-title"></h2><p class="cv-guided-text"></p><p class="cv-guided-hint"></p><div class="cv-guided-list" role="list"></div></div>' +
+    '<div class="cv-guided-now" aria-live="polite"><p class="cv-guided-from"></p><h2 class="cv-guided-title"></h2><p class="cv-guided-text"></p><p class="cv-guided-hint"></p><div class="cv-guided-list" role="group"></div></div>' +
     '<dl class="cv-guided-facts"><dt></dt><dd class="cv-guided-type"></dd><dt></dt><dd class="cv-guided-place"></dd><dt></dt><dd class="cv-guided-keys"></dd></dl>' +
     '<footer class="cv-guide-foot"><button class="cv-btn cv-btn-ghost cv-guided-left" type="button"></button><button class="cv-btn cv-guided-right" type="button"></button></footer></div></section>');
   private readonly ring = el<HTMLElement>('<div class="cv-guided-ring" aria-hidden="true" hidden></div>');
@@ -121,7 +121,17 @@ class Guided {
     this.click('.cv-guided-right', () => { if (this.at >= 0) this.walk(this.at + 1); else this.use(this.subject()); });
     q(this.root, '.cv-guided-list').addEventListener('click', (e) => {
       const row = (e.target as Element).closest<HTMLElement>('[data-found]');
-      if (row) this.choose(row.dataset.found ?? '');
+      if (!row) return;
+      this.choose(row.dataset.found ?? '');
+      // A row chosen with Enter goes away, so the keyboard goes on at the button that starts the tool.
+      if (!e.detail) q<HTMLElement>(this.root, '.cv-guided-right').focus();
+    });
+    q(this.root, '.cv-guided-list').addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, rows = Array.from(this.root.querySelectorAll<HTMLElement>('[data-found]')), at = rows.indexOf(document.activeElement as HTMLElement);
+      if (!step || at < 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      (at + step < 0 ? this.input : rows[Math.min(rows.length - 1, at + step)]).focus();
     });
     this.input.addEventListener('input', () => { this.at = -1; this.unring(); this.paint(); });
     this.input.addEventListener('keydown', (e) => {
@@ -419,7 +429,7 @@ class Guided {
     setText(q(this.root, '.cv-guided-hint'), hint);
     patchList(q(this.root, '.cv-guided-list'), rows, {
       key: (r) => r.id,
-      create: () => el('<button class="cv-guided-row" type="button" role="listitem"><span class="cv-guided-icon" aria-hidden="true"></span><b></b><small></small></button>'),
+      create: () => el('<button class="cv-guided-row" type="button"><span class="cv-guided-icon" aria-hidden="true"></span><b></b><small></small></button>'),
       update: (n, r: Row) => {
         n.dataset.found = r.id;
         const ic = toolIcon(commands, r.id);
