@@ -82,6 +82,21 @@ def test_a_beam_on_a_falling_carrier_is_coped_for_the_height_it_meets_and_a_stee
     assert [q["members"] for q in out["skipped"]] == [[p, steep]] and "steeper" in out["skipped"][0]["why"]
 
 
+def test_a_brace_that_runs_through_a_beam_is_named_and_one_that_stays_clear_is_not():
+    def frame(top):
+        h = M.blank()
+        for x in (0, 6000):
+            M.add(h, {"kind": "column", "at": [x, 0], "height": 4000, "profile": "HEB200", "material": "Steel"})
+        beam = M.add(h, {"kind": "beam", "start": [0, 0], "end": [6000, 0], "z": 3900, "profile": "IPE300"})["id"]
+        brace = M.add(h, {"kind": "beam", "start": [0, 0], "end": [6000, 0], "z": 400, "z2": top, "profile": "L80X8"})["id"]
+        DT.autopilot(h)
+        return beam, brace, [r for r in DT.checks(h) if r["check"].startswith("brace clear") and not r["ok"]]
+
+    beam, brace, rows = frame(3900)
+    assert (brace, beam) in {(r["connection"], r["part"]) for r in rows} and all(r["overlap_mm3"] > 50 for r in rows)
+    assert not [r for r in frame(3300)[2] if r["check"] == "brace clear of another member"]
+
+
 def test_a_plate_through_a_flange_is_named_by_the_check():
     h = M.blank()
     p = M.add(h, {"kind": "beam", "start": [0, 0], "end": [8000, 0], "z": 5000, "profile": "W16X40"})["id"]
