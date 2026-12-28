@@ -6,7 +6,7 @@ import uuid
 import numpy as np
 
 from app.bim import faithful, federation, links
-from app.building import authoring, spf, zones
+from app.building import authoring, curtainparts, spf, zones
 from app.building import model as M
 from app.services import bim
 
@@ -124,7 +124,7 @@ def _curtain(p: dict, m: np.ndarray) -> dict | None:
         x0, y0, x1, y1 = (float(c) for c in str(v["Axis"]).split())
         ends = [m @ np.array([x, y, 0.0, 1.0]) for x, y in ((x0, y0), (x1, y1))]
         return {"kind": "curtain", "start": [round(float(c), 3) for c in ends[0][:2]], "end": [round(float(c), 3) for c in ends[1][:2]], "height": float(v["Height"]), "rows": int(v["Rows"]), "cols": int(v["Columns"]),
-                "mullion": float(v["Mullion"]), "offset": float(v.get("Offset") or 0.0), "name": p.get("name") or "", "guid": p["guid"], "storey_guid": (p.get("container") or {}).get("guid") or ""}
+                "mullion": float(v["Mullion"]), **({"panels": curtainparts.heard(v["Panels"])} if v.get("Panels") else {}), "offset": float(v.get("Offset") or 0.0), "name": p.get("name") or "", "guid": p["guid"], "storey_guid": (p.get("container") or {}).get("guid") or ""}
     except (KeyError, TypeError, ValueError):
         return None
 

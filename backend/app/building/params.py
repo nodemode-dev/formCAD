@@ -16,7 +16,7 @@ OWN = {
     "stair": ("start", "direction", "type", "width", "rise", "risers", "going", "shape", "turn", "material", "waist", "winders", "first", "radius"),
     "ramp": ("start", "direction", "width", "rise", "slope", "shape", "turn", "flight", "landing", "thickness", "material"),
     "railing": ("type", "host", "side", "path", "height", "spacing", "infill", "material"),
-    "curtain": ("start", "end", "type", "height", "rows", "cols", "mullion", "material"),
+    "curtain": ("start", "end", "type", "height", "rows", "cols", "mullion", "material", "panels"),
     "door": (*HOLE, "type", "swing", "side", "frame", "leaves", "cols", "rows", "material", "look", "external"),
     "window": (*HOLE, "type", "swing", "frame", "leaves", "cols", "rows", "material", "look", "external"),
     "space": ("outline", "holes", "height", "thickness", "number", "finishes", "department", "occupancy", "follow", "loose", "room_type"),

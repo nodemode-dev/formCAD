@@ -372,6 +372,12 @@ def normalise(h: dict, raw: dict) -> dict:
         e["rows"] = int(num(raw.get("rows", 3), "rows", 1, 200))
         e["cols"] = int(num(raw.get("cols", 4), "cols", 1, 500))
         e["mullion"] = num(raw.get("mullion", 60), "mullion", 10, 500)
+        if raw.get("panels"):
+            from app.building import curtainparts
+
+            own = curtainparts.panels(raw["panels"], e["rows"], e["cols"])
+            if own:
+                e["panels"] = own
     elif kind in HOSTED:
         host = h["elements"].get(str(raw.get("host") or ""))
         if not host or host["kind"] != "wall":
@@ -542,6 +548,16 @@ def edit(h: dict, eid: str, values: dict, back: bool = False) -> dict:
         merged["own"] = types.drift(h, merged)
     from app.building import edges, holding
 
+    if old["kind"] == "curtain" and values.get("panels") and not back:
+        from app.building import curtainparts
+
+        rows, cols = (int(num(merged.get(k), k, 1, 500)) for k in ("rows", "cols"))
+        said = curtainparts.panels(values["panels"], 500, 500)
+        gone = [k for k in said if int(k.split("-")[0]) > rows or int(k.split("-")[1]) > cols]
+        if gone:
+            raise BuildingError("Panel %s is not in this curtain wall; it has %d rows and %d columns." % (gone[0], rows, cols))
+        plain = [str(k) for k, v in values["panels"].items()] if isinstance(values["panels"], dict) else ["%s-%s" % (r.get("row"), r.get("col")) for r in values["panels"] if isinstance(r, dict)]
+        merged["panels"] = {**{k: v for k, v in (old.get("panels") or {}).items() if k not in plain}, **said}
     if old["kind"] == "wall":
         merged["start"], merged["end"] = pt(merged["start"], "start"), pt(merged["end"], "end")
         if math.dist(merged["start"], merged["end"]) < 1.0:

@@ -92,7 +92,7 @@ def test_classes_zones_status_and_curtain_walls_come_back(docs, bim, tmp_path, s
     add = lambda **what: source.post("/building/elements", what)["result"]["id"]
     box = [[0, 0], [6000, 0], [6000, 4000], [0, 4000]]
     walls = [add(kind="wall", start=a, end=b, thickness=200, height=3000, name="W%d" % i, external=True) for i, (a, b) in enumerate(zip(box, box[1:] + box[:1]))]
-    glass = add(kind="curtain", start=[9000, 0], end=[13000, 3000], height=2800, rows=2, cols=3, mullion=50, name="Front", offset=100)
+    glass = add(kind="curtain", start=[9000, 0], end=[13000, 3000], height=2800, rows=2, cols=3, mullion=50, name="Front", offset=100, panels={"1-2": {"kind": "solid", "thickness": 80, "material": "Dark steel"}, "2-3": "open"})
     room = add(kind="space", name="Office", number="1", outline=[[100, 100], [5900, 100], [5900, 3900], [100, 3900]], height=2700)
     source.patch("/building/elements/%s" % walls[0], {"classification": {"system": "Uniclass 2015", "code": "EF_25_10", "title": "Größe / 壁"}, "status": "existing"})
     source.post("/building/elements/%s/pset" % walls[0], {"pset": "Client data", "values": {"Asset": "A-17", "Life": 60, "Checked": True}})
@@ -110,6 +110,7 @@ def test_classes_zones_status_and_curtain_walls_come_back(docs, bim, tmp_path, s
     front = E["Front"]
     assert (front["kind"], front["rows"], front["cols"], front["mullion"], front["height"], front["offset"]) == ("curtain", 2, 3, 50, 2800, 100)
     assert front["start"] == [9000, 0] and front["end"] == [13000, 3000]
+    assert front["panels"] == {"1-2": {"kind": "solid", "thickness": 80, "material": "Dark steel"}, "2-3": {"kind": "open"}}
     zone = next(iter(h["zones"].values()))
     assert (zone["name"], zone["kind"], zone["spaces"]) == ("Fire A", "fire", [E["Office"]["id"]])
 
