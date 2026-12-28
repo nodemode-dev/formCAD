@@ -1040,6 +1040,9 @@ class Writer:
                         ml.add_leader_line(side, pts)
                     ml.build(insert=Vec2(e.content_pos[0], e.content_pos[1]))
                     ent = ml.multileader
+                    if e.rotation and ent.context.mtext is not None:
+                        ent.context.mtext.text_direction = Vec3(math.cos(e.rotation), math.sin(e.rotation), 0.0)
+                        ent.context.mtext.rotation = float(e.rotation)
                     ent.dxf.layer = e.layer or "0"
                     self.leader_lines(ent, e)
                     return ent
@@ -1053,10 +1056,11 @@ class Writer:
             ent.set_vertices([_p3(p) + () for p in ld["pts"]])
             out.append(ent)
         if e.content_type != "block" and e.text:
-            mt = lay.new_entity("MTEXT", {**self.props(e), "insert": _p3(e.content_pos), "char_height": float(e.text_height or 2.5), "text": e.text})
+            mt = lay.new_entity("MTEXT", {**self.props(e), "insert": _p3(e.content_pos), "char_height": float(e.text_height or 2.5), "text": e.text, "rotation": math.degrees(e.rotation)})
             out.append(mt)
         elif e.block:
-            out.append(lay.new_entity("INSERT", {**self.props(e), "name": e.block, "insert": _p3(e.content_pos)}))
+            size = float(e.block_scale) or 1.0
+            out.append(lay.new_entity("INSERT", {**self.props(e), "name": e.block, "insert": _p3(e.content_pos), "xscale": size, "yscale": size, "zscale": size, "rotation": math.degrees(e.block_rotation)}))
         if not out:
             return None
         self.r.convert("multileader to leaders")
@@ -1085,7 +1089,7 @@ class Writer:
             data = LeaderData()
             data.has_last_leader_line = data.has_dogleg_vector = 1
             data.last_leader_point = runs[0][-1]
-            data.dogleg_vector = Vec3(1.0 if e.dogleg_dir >= 0 else -1.0, 0.0, 0.0)
+            data.dogleg_vector = Vec3(*e.way(), 0.0)
             data.dogleg_length = size.get("dogleg_length", 0.0) if e.has_landing else 0.0
             data.index = i
             for j, pts in enumerate(runs):

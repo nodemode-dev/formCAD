@@ -19,6 +19,15 @@ def _pair(p) -> list:
     return [float(p[0]), float(p[1])]
 
 
+def upright(v) -> tuple:
+    """A direction as an angle at which text can be read, from above -90 to 90 degrees, and the side it goes to."""
+    a = math.atan2(v[1], v[0])
+    if a > math.pi / 2 + 1e-9 or a <= -math.pi / 2 + 1e-9:
+        a = math.remainder(a + math.pi, 2 * math.pi)
+        return (0.0 if abs(a) < 1e-12 else a), -1.0
+    return (0.0 if abs(a) < 1e-12 else a), 1.0
+
+
 @entity_kind
 @dataclass
 class MLeader(Entity):
@@ -45,6 +54,11 @@ class MLeader(Entity):
     dogleg_length: Any = None
     text_style: Any = None
     size_scale: float = 1.0
+    rotation: float = 0.0
+
+    def way(self) -> list:
+        """The direction in which the short line leaves the landing towards the text."""
+        return [self.dogleg_dir * math.cos(self.rotation), self.dogleg_dir * math.sin(self.rotation)]
 
     def move_by(self, d) -> None:
         dx, dy = float(d[0]), float(d[1])
@@ -62,9 +76,11 @@ class MLeader(Entity):
             ld["pts"] = [_pair(xf.pt(p)) for p in ld["pts"]]
         for mb in self.more_blocks:
             mb["pos"] = _pair(xf.pt(mb["pos"]))
-        if xf.flip or xf.mode == "rotate":
-            probe = xf.vec([self.dogleg_dir, 0.0])
-            self.dogleg_dir = 1.0 if probe[0] >= 0 else -1.0
+        if xf.flip:
+            probe = xf.vec(self.way())
+            self.rotation, self.dogleg_dir = upright(probe)
+        elif xf.mode == "rotate":
+            self.rotation += xf.angle
         self.size_scale *= xf.k
         self.block_scale *= xf.k
         if xf.mode == "rotate":
@@ -87,7 +103,8 @@ class MLeader(Entity):
     def bounds(self):
         pts = self.leader_points() + [self.landing, self.content_pos]
         if self.has_landing and self.leaders:
-            pts.append([self.landing[0] + self.dogleg_dir * float(self.dogleg_length or 0.0), self.landing[1]])
+            u, far = self.way(), float(self.dogleg_length or 0.0)
+            pts.append([self.landing[0] + u[0] * far, self.landing[1] + u[1] * far])
         return geom.bounds_of_points(pts)
 
     def snap_points(self):
@@ -108,7 +125,8 @@ class MLeader(Entity):
 def landing_end(e: MLeader, style: dict, factor: float = 1.0) -> list:
     if not e.has_landing:
         return [e.landing[0], e.landing[1]]
-    return [e.landing[0] + e.dogleg_dir * e.size_of("dogleg_length", style, factor), e.landing[1]]
+    u, far = e.way(), e.size_of("dogleg_length", style, factor)
+    return [e.landing[0] + u[0] * far, e.landing[1] + u[1] * far]
 
 
 def nearest_leader(e: MLeader, p) -> tuple:
