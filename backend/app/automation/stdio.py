@@ -1,6 +1,7 @@
 import json
 import os
 import queue
+import re
 import secrets
 import sys
 import threading
@@ -14,6 +15,17 @@ USUAL_PORT = 8290
 TIMEOUT = 300.0
 KEY_ENV = "FORMCAD_AGENT_KEY"
 CONNECTION = secrets.token_urlsafe(24)
+DATED = re.compile(r"[\w.-]{1,40}")
+
+
+def _plain_streams():
+    """The protocol is UTF-8 on every computer; Windows would read and write a pipe in its own code page. A byte that is none does not end the server.
+    Gives the way out to the client; everything else that prints goes to the log."""
+    for stream in (sys.stdin, sys.stdout):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    out, sys.stdout = sys.stdout, sys.stderr
+    return out
 
 
 def _emit(out, text: str) -> None:
@@ -68,8 +80,7 @@ def serve_headless(mode: str = "all", profile: str | None = None) -> int:
     from app.interchange import hooks
 
     hooks.install()
-    out = sys.stdout
-    sys.stdout = sys.stderr
+    out = _plain_streams()
     agents.HEADLESS["on"] = True
     server = Server(mode, profile)
     lines = Incoming(sys.stdin, server.handle_text)
@@ -187,8 +198,7 @@ def forward(url: str, token: str, text: str, version: str = "", agent: str = "",
 
 
 def serve_bridge(connect: str = "", profile: str = "", tools: str = "core") -> int:
-    out = sys.stdout
-    sys.stdout = sys.stderr
+    out = _plain_streams()
     version = ""
     agent = ""
 
@@ -203,7 +213,7 @@ def serve_bridge(connect: str = "", profile: str = "", tools: str = "core") -> i
     for line in lines:
         try:
             msg = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             _emit(out, _error(None, -32700, "Parse error."))
             continue
         rid = msg.get("id") if isinstance(msg, dict) else None
@@ -217,9 +227,13 @@ def serve_bridge(connect: str = "", profile: str = "", tools: str = "core") -> i
                 _emit(out, _error(rid, -32603, "%s Start FormCAD, then retry." % err))
             continue
         if method == "initialize" and isinstance(msg.get("params"), dict):
-            version = str(msg["params"].get("protocolVersion", ""))
+            said = msg["params"].get("protocolVersion", "")
+            version = said if isinstance(said, str) and DATED.fullmatch(said) else ""
             agent = client_name(msg) or agent
-        body, ok = forward(url, token, line, version, agent, profile, tools)
+        try:
+            body, ok = forward(url, token, line, version, agent, profile, tools)
+        except Exception as err:
+            body, ok = "%s: %s" % (type(err).__name__, err), False
         if rid is None or lines.off(rid):
             continue
         if ok:

@@ -135,6 +135,13 @@ def test_a_right_price_is_kept_and_an_answer_can_be_sent_back(agent, job):
     assert agent("takeoff_edit", {"what": "markups", "values": {"lines": lines}}, job)["ok"]
 
 
+def test_to_is_a_currency_for_a_price_list_and_a_list_of_sheets_for_a_copy():
+    from app.automation import takeoffwords as W
+
+    assert W.refusal({"what": "price_import", "values": {"path": "prices.csv", "to": "EUR", "rates": {"USD": 0.9}}}) == ""
+    assert "to is a list" in W.refusal({"what": "copy", "values": {"ids": ["T1"], "to": "2"}})
+
+
 def test_every_takeoff_job_is_described_and_its_words_are_read_by_the_engine(agent):
     import inspect
 
