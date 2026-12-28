@@ -35,6 +35,8 @@ export class Chrome {
   cube = true;
   ucs = true;
   hover: ChromePart = null;
+  /** The direction of the person's own coordinate system, counter-clockwise in radians. */
+  turn = 0;
   private menu: Menu | null = null;
   private width = 1;
   private height = 1;
@@ -56,7 +58,10 @@ export class Chrome {
     return [cx - PILL_W / 2, cy + PILL_DY - PILL_H / 2, PILL_W, PILL_H];
   }
 
-  private ucsOrigin(): [number, number] { return [UCS_LEFT, this.height - UCS_BOTTOM]; }
+  private ucsOrigin(): [number, number] {
+    const c = Math.cos(this.turn) * UCS_ARM, s = Math.sin(this.turn) * UCS_ARM;
+    return [UCS_LEFT - Math.min(0, c, -s), this.height - UCS_BOTTOM + Math.min(0, s, c)];
+  }
 
   hit(px: number, py: number): ChromePart {
     if (this.menu) {
@@ -75,8 +80,9 @@ export class Chrome {
     }
     if (this.ucs && this.height > 160) {
       const [ox, oy] = this.ucsOrigin();
-      const nearX = px >= ox - 6 && px <= ox + UCS_ARM + 14 && Math.abs(py - oy) <= 8;
-      const nearY = py <= oy + 6 && py >= oy - UCS_ARM - 14 && Math.abs(px - ox) <= 8;
+      const dx = px - ox, dy = oy - py, c = Math.cos(this.turn), s = Math.sin(this.turn), along = dx * c + dy * s, up = dy * c - dx * s;
+      const nearX = along >= -6 && along <= UCS_ARM + 14 && Math.abs(up) <= 8;
+      const nearY = up >= -6 && up <= UCS_ARM + 14 && Math.abs(along) <= 8;
       if (nearX || nearY) return 'ucs';
     }
     return null;
@@ -186,6 +192,10 @@ export class Chrome {
   private drawUcs(ctx: CanvasRenderingContext2D, th: Theme, ink: string): void {
     const [ox, oy] = this.ucsOrigin();
     const hot = this.hover === 'ucs';
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.rotate(-this.turn);
+    ctx.translate(-ox, -oy);
     ctx.setLineDash([]);
     ctx.lineWidth = hot ? 2 : 1;
     ctx.strokeStyle = css(th.axisX);
@@ -207,7 +217,7 @@ export class Chrome {
     ctx.textAlign = 'center';
     ctx.fillText('X', ox + UCS_ARM + 9, oy);
     ctx.fillText('Y', ox, oy - UCS_ARM - 9);
-    ctx.textAlign = 'start';
+    ctx.restore();
   }
 
   private drawMenu(ctx: CanvasRenderingContext2D, th: Theme): void {

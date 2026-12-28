@@ -989,9 +989,28 @@ def edge_group(ctx, args):
     return body, indices
 
 
+def as_feature(ctx, body, indices, method, params):
+    """A body of the feature tree is made anew at every change, so its edges are worked by a feature. None for every other body."""
+    from app.cmd.commands.direct import run, tell
+    from app.part import lanes
+    from app.part.direct import dress
+
+    if lanes.path_of(ctx.d, body.handle) is None:
+        return None
+    if params.get("continuity") == "g2" or "radii" in params or "radius2" in params:
+        ctx.say("This edge belongs to a body of the feature tree. The next change of the tree makes the body anew without it; the Fillet feature stays.")
+        return None
+    s = sw.scale(ctx.d)
+    sizes = {k: float(v) if k == "angle" else float(v) / s for k, v in params.items() if k in ("radius", "distance", "distance2", "angle")}
+    return tell(ctx, run(dress, ctx.doc, body.handle, "fillet" if method == "fillet_edge" else "chamfer", sizes, {"edges": [{"pid": int(body.edge_ids[i])} for i in indices]}))
+
+
 def treat(ctx, args, method, label, params):
     d = ctx.d
     body, indices = edge_group(ctx, args)
+    made = as_feature(ctx, body, indices, method, params)
+    if made is not None:
+        return {**made, "handle": body.handle}
     wid = guard(work.worker_id, d, body)
     res = guard(sw.call, d, method, {"id": wid, "edges": indices, **params})
     rep = res["report"]
@@ -1021,7 +1040,17 @@ def fillet_do(ctx, args, continuity):
     return treat(ctx, args, "fillet_edge", "fillet edge" if continuity == "g1" else "blend edge", params)
 
 
+def by_hand(ctx) -> bool:
+    """Whether a person answers the prompts; scripts, LISP routines and agents know them as they always were."""
+    from app.cmd import barred
+
+    routine = getattr(ctx.doc, "lisp_session", None)
+    return not barred.caller(ctx.runner) and ctx.runner.script is None and not (routine is not None and routine.running)
+
+
 def ask_edge_radius(ctx, name):
+    if not ctx.doc.subselection.get("edges") and by_hand(ctx):
+        yield ctx.word("Click the edges in the 3D view one after another, then press Enter")
     if not ctx.doc.subselection.get("edges"):
         ctx.say("Select the edges first.")
         return None

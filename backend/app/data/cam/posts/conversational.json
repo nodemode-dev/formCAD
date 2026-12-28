@@ -41,7 +41,8 @@
   "prefix": "",
   "start": 0,
   "step": 1,
-  "plus": true
+  "plus": true,
+  "inch_feed": 10
  },
  "axes": {
   "x": "X",
@@ -62,16 +63,25 @@
  },
  "templates": {
   "header": [
-   "BEGIN PGM {program} {units_code}"
+   "BEGIN PGM {pname} {units_code}"
   ],
   "footer": [
    "L Z+0 R0 FMAX M91",
    "L M5 M9",
    "L M30",
-   "END PGM {program} {units_code}"
+   "END PGM {pname} {units_code}"
   ],
   "tool_change": [
+   "L M5",
+   "L Z+0 R0 FMAX M91",
    "TOOL CALL {tool} Z"
+  ],
+  "approach": [
+   "L {xy} R0 FMAX",
+   "L {zw} R0 FMAX"
+  ],
+  "retract": [
+   "L Z+0 R0 FMAX M91"
   ],
   "spindle_cw": [
    "TOOL CALL Z S{rpm}",
@@ -119,7 +129,7 @@
    "  Q202={q} ;PLUNGING DEPTH ~",
    "  Q210=0 ;DWELL TIME AT TOP ~",
    "  Q203={top} ;SURFACE COORDINATE ~",
-   "  Q204={clear} ;2ND SET-UP CLEARANCE ~",
+   "  Q204={second} ;2ND SET-UP CLEARANCE ~",
    "  Q211={p} ;DWELL TIME AT DEPTH"
   ],
   "cycle_dwell": [
@@ -130,7 +140,7 @@
    "  Q202={q} ;PLUNGING DEPTH ~",
    "  Q210=0 ;DWELL TIME AT TOP ~",
    "  Q203={top} ;SURFACE COORDINATE ~",
-   "  Q204={clear} ;2ND SET-UP CLEARANCE ~",
+   "  Q204={second} ;2ND SET-UP CLEARANCE ~",
    "  Q211={p} ;DWELL TIME AT DEPTH"
   ],
   "cycle_peck": [
@@ -141,7 +151,7 @@
    "  Q202={q} ;PLUNGING DEPTH ~",
    "  Q210=0 ;DWELL TIME AT TOP ~",
    "  Q203={top} ;SURFACE COORDINATE ~",
-   "  Q204={clear} ;2ND SET-UP CLEARANCE ~",
+   "  Q204={second} ;2ND SET-UP CLEARANCE ~",
    "  Q211={p} ;DWELL TIME AT DEPTH"
   ],
   "cycle_chip": [
@@ -152,13 +162,13 @@
    "  Q202={q} ;PLUNGING DEPTH ~",
    "  Q210=0 ;DWELL TIME AT TOP ~",
    "  Q203={top} ;SURFACE COORDINATE ~",
-   "  Q204={clear} ;2ND SET-UP CLEARANCE ~",
+   "  Q204={second} ;2ND SET-UP CLEARANCE ~",
    "  Q212=0 ;DECREMENT ~",
    "  Q213=99999 ;NR OF BREAKS ~",
    "  Q205={q} ;MIN. PLUNGING DEPTH ~",
    "  Q211={p} ;DWELL TIME AT DEPTH ~",
    "  Q208=FMAX ;RETRACTION FEED RATE ~",
-   "  Q256=0.2 ;DIST FOR CHIP BRKNG"
+   "  Q256={chip} ;DIST FOR CHIP BRKNG"
   ],
   "cycle_at": "L X{x} Y{y} R0 FMAX M99",
   "comment": "; {text}",

@@ -1,5 +1,5 @@
 import { fmtLinear } from '../canvas/interact/units';
-import { api, token, type Capabilities, type KernelStatus } from '../io/api';
+import { api, token, type Capabilities, type CommandLineState, type KernelStatus } from '../io/api';
 import { events } from '../io/events';
 import type { Commands } from './commands';
 import { confirmAction } from './dialogs';
@@ -21,6 +21,15 @@ export interface StatusDeps {
 
 export interface CursorDetail { x: number; y: number; z?: number }
 
+type Plane = NonNullable<CommandLineState['ucs']>;
+
+/** A world point as the person's own coordinate system counts it. */
+export function inPlane(c: CursorDetail, u: Pick<Plane, 'origin' | 'angle'> | null): { x: number; y: number; z: number } {
+  if (!u) return { x: c.x, y: c.y, z: c.z ?? 0 };
+  const a = u.angle * Math.PI / 180, dx = c.x - (u.origin[0] ?? 0), dy = c.y - (u.origin[1] ?? 0);
+  return { x: dx * Math.cos(a) + dy * Math.sin(a), y: dy * Math.cos(a) - dx * Math.sin(a), z: (c.z ?? 0) - (u.origin[2] ?? 0) };
+}
+
 const SERVICE_NOTE = 'The engine is not running, so drawings cannot be created, opened or saved. Start it with ./formCAD boot.';
 const KEY_NOTE = 'This engine gave its key to the first page that opened it, so this page cannot use it. Go back to that page, or restart the engine to use this one.';
 
@@ -29,6 +38,8 @@ const UNIT_NAMES: Record<number, [string, string]> = {
   6: ['m', 'metres'], 7: ['km', 'kilometres'], 14: ['dm', 'decimetres'],
 };
 const LINEAR_NAMES: Record<number, string> = { 1: 'Scientific', 2: 'Decimal', 3: 'Engineering', 4: 'Architectural', 5: 'Fractional' };
+
+const KERNEL_ASK = 2000;
 
 interface MemoryProbe { usedJSHeapSize?: number }
 
@@ -51,6 +62,9 @@ export class StatusBar {
   private checked = false;
   private readonly host: HTMLElement;
   private kernelState: Pick<KernelStatus, 'available' | 'version' | 'installing' | 'progress' | 'newer'> | null = null;
+  private kernelFault = '';
+  private kernelAsk = 0;
+  private plane: Plane | null = null;
   private hintText = '';
   private errText = '';
   private errTimer = 0;
@@ -89,26 +103,22 @@ export class StatusBar {
 
     this.jobsBtn.addEventListener('click', () => this.list.toggle());
     this.busy.addEventListener('click', () => this.list.toggle());
-    this.kernel.addEventListener('click', () => { if (this.kernelState?.newer) void this.offerKernel(); else this.installKernel(); });
+    this.kernel.addEventListener('click', () => { if (this.kernelState?.newer) void this.offerKernel(); else void this.askInstall(); });
     d.jobs.onChange(() => this.syncJobs());
     d.sysvars.onChange(() => this.syncToggles());
     d.docs.onChange(() => this.syncToggles());
-    events.on('kernel', (e) => {
-      const base = this.kernelState ?? { available: false, version: null, installing: false, progress: 0 };
-      this.kernelState = {
-        available: typeof e.available === 'boolean' ? e.available : base.available,
-        version: e.version !== undefined ? e.version : base.version,
-        installing: typeof e.installing === 'boolean' ? e.installing : base.installing,
-        progress: typeof e.progress === 'number' ? e.progress : base.progress,
-        newer: e.newer ?? base.newer,
-      };
-      this.syncKernel();
-    });
+    events.on('kernel', (e) => this.takeKernel(e));
     events.onState((s) => {
-      const gone = s === 'closed';
+      const gone = s === 'closed' || s === 'connecting' && this.offline;
       if (gone !== this.offline) { this.offline = gone; this.showEngine(); }
     });
     document.addEventListener('formcad:cursor', (e) => this.setCursor((e as CustomEvent<CursorDetail | null>).detail));
+    for (const name of ['formcad:command-state', 'formcad:cmdline-applied']) document.addEventListener(name, (e) => {
+      const u = (e as CustomEvent<{ state?: CommandLineState }>).detail?.state?.ucs;
+      if (!u) return;
+      this.plane = u.world ? null : u;
+      setTitle(this.coord, u.world ? t('Cursor position') : `${t('Cursor position')}: ${u.name || t('Coordinate System')}`);
+    });
     document.addEventListener('formcad:hint', (e) => this.setHint(String((e as CustomEvent<string>).detail ?? '')));
     this.syncMemory();
     window.setInterval(() => this.syncMemory(), 5000);
@@ -144,7 +154,8 @@ export class StatusBar {
     const units = this.d.sysvars.num('LUNITS', 2);
     const prec = this.d.sysvars.num('LUPREC', loadPrefs().precision);
     const f = (n: number): string => fmtLinear(n, units, prec);
-    setText(this.coord, `X ${f(c.x)}  Y ${f(c.y)}  Z ${f(c.z ?? 0)}`);
+    const p = inPlane(c, this.plane);
+    setText(this.coord, `X ${f(p.x)}  Y ${f(p.y)}  Z ${f(p.z)}`);
   }
 
   setHint(text: string): void {
@@ -222,6 +233,7 @@ export class StatusBar {
     if (!k) text = '';
     else if (installing) { text = `${t('Installing kernel')} ${Math.round(Math.min(1, Math.max(0, k.progress > 1 ? k.progress / 100 : k.progress)) * 100)}%`; title = t('Downloading the kernel'); }
     else if (k.available) { text = `${t('Kernel')} ${k.version ?? ''}`.trim(); title = k.newer ? `${t('A newer geometry kernel can be downloaded')}: ${k.newer}` : t('The geometry kernel is installed'); }
+    else if (this.kernelFault) { text = t('Kernel not installed: try again'); title = this.kernelFault; }
     else { text = t('Install kernel'); title = t('Download the geometry kernel for 3D modeling'); }
     setText(q(this.kernel, '.cv-st-kernel-text'), text);
     setTitle(this.kernel, title);
@@ -234,23 +246,72 @@ export class StatusBar {
     setStyleVar(q(this.kernel, '.cv-st-kernel-bar'), '--p', `${installing ? p : 0}%`);
   }
 
+  private async kernelSize(): Promise<string> {
+    const s = await api.kernelStatus().catch(() => null);
+    return s?.downloadMb ? ` ${t('Download')}: ${s.downloadMb} MB.${s.diskMb ? ` ${t('On the disk')}: ${s.diskMb} MB.` : ''}` : '';
+  }
+
   private async offerKernel(): Promise<void> {
     const k = this.kernelState;
     if (!k?.newer) return;
-    if (await confirmAction(`${t('Kernel')} ${k.newer}`, t('Download the newer geometry kernel? The one you have keeps working until the new one is checked and running. Your drawings do not change.'), 'Download')) this.installKernel();
+    if (await confirmAction(`${t('Kernel')} ${k.newer}`, t('Download the newer geometry kernel? The one you have keeps working until the new one is checked and running. Your drawings do not change.') + await this.kernelSize(), t('Download'))) this.installKernel();
+  }
+
+  private async askInstall(): Promise<void> {
+    if (navigator.onLine === false) { this.installKernel(); return; }
+    if (await confirmAction(t('Install kernel'), t('Parts, solids and STEP files need the 3D kernel. It is a separate program that is downloaded once and checked. 2D drawing works without it.') + await this.kernelSize(), t('Download'))) this.installKernel();
+  }
+
+  private takeKernel(e: Partial<KernelStatus>): void {
+    const base = this.kernelState ?? { available: false, version: null, installing: false, progress: 0 };
+    this.kernelState = {
+      available: typeof e.available === 'boolean' ? e.available : base.available,
+      version: e.version !== undefined ? e.version : base.version,
+      installing: typeof e.installing === 'boolean' ? e.installing : base.installing,
+      progress: typeof e.progress === 'number' ? e.progress : base.progress,
+      newer: e.newer ?? base.newer,
+    };
+    if (this.kernelState.installing) { this.kernelFault = ''; this.askKernel(); }
+    else if (base.installing) this.installEnded(e.message ?? '');
+    this.syncKernel();
+  }
+
+  /** While an install runs the engine is asked too, so that a lost message cannot leave the button at some percent. */
+  private askKernel(): void {
+    if (this.kernelAsk) return;
+    this.kernelAsk = window.setTimeout(() => {
+      this.kernelAsk = 0;
+      if (!this.kernelState?.installing) return;
+      api.kernelStatus().then((s) => this.takeKernel(s), () => this.askKernel());
+    }, KERNEL_ASK);
+  }
+
+  /** An install that ended without a kernel says so on screen: the reason is on the button and in a notice that offers another try. */
+  private installEnded(message: string): void {
+    const k = this.kernelState;
+    this.kernelFault = !k || (k.available && !k.newer) ? '' : message || t('The kernel could not be installed');
+    if (this.kernelFault) toast(this.kernelFault, 'error', { actions: [{ label: t('Try again'), run: () => this.installKernel() }] });
   }
 
   installKernel(): void {
     const before = this.kernelState ?? { available: false, version: null, installing: false, progress: 0 };
+    if (navigator.onLine === false) {
+      this.installEnded(t('This computer is offline. The kernel is a download and needs a network once; 2D drawing works without it.'));
+      this.syncKernel();
+      return;
+    }
+    this.kernelFault = '';
     this.kernelState = { ...before, installing: true, progress: 0 };
     this.syncKernel();
     api.kernelInstall().then((s) => {
       this.kernelState = { available: s.available, version: s.version, installing: s.installing, progress: s.progress, newer: s.newer };
+      if (s.installing) this.askKernel();
+      else if (!this.kernelFault) this.installEnded(s.message ?? '');
       this.syncKernel();
     }).catch((e: unknown) => {
       this.kernelState = before;
+      this.installEnded(e instanceof Error ? e.message : '');
       this.syncKernel();
-      toast(e instanceof Error ? e.message : 'The kernel could not be installed', 'error');
     });
   }
 

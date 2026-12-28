@@ -1,7 +1,7 @@
 import copy
 import math
 
-from app.cmd import jig
+from app.cmd import jig, ucs
 from app.cmd.annot_grips import move_landing
 from app.cmd.context import CommandError
 from app.cmd.draw_support import pick_entity
@@ -53,11 +53,15 @@ def get_options(ctx, style) -> dict:
     return mem
 
 
-def constrain(prev, p, inc_deg: float):
+def axis_of(ctx) -> ucs.Plane:
+    return ucs.Plane(angle=ucs.current(ctx.doc).angle)
+
+
+def constrain(prev, p, inc_deg: float, axis: float = 0.0):
     if not inc_deg or inc_deg <= 0:
         return [p[0], p[1]]
     step = math.radians(inc_deg)
-    ang = round(math.atan2(p[1] - prev[1], p[0] - prev[0]) / step) * step
+    ang = round((math.atan2(p[1] - prev[1], p[0] - prev[0]) - axis) / step) * step + axis
     d = geom.dist(prev, p)
     return [prev[0] + d * math.cos(ang), prev[1] + d * math.sin(ang)]
 
@@ -73,12 +77,13 @@ def build_mleader(ctx, style, opts, pts=None, content_pt=None, text="", block=""
     dog = float(style["dogleg"]) * f
     gap = float(style["landing_gap"]) * f
     has = bool(opts["landing"])
+    plane = axis_of(ctx)
     leaders = []
     if pts and len(pts) >= 2 and ltype != "none":
         landing = [pts[-1][0], pts[-1][1], 0.0]
-        direction = 1.0 if landing[0] - pts[-2][0] >= 0 else -1.0
-        end = landing[0] + direction * (dog if has else 0.0)
-        content_pos = [end + direction * gap, landing[1], 0.0]
+        direction = 1.0 if plane.turn_back([landing[0] - pts[-2][0], landing[1] - pts[-2][1]])[0] >= -1e-9 else -1.0
+        run = plane.turn([direction * ((dog if has else 0.0) + gap), 0.0])
+        content_pos = [landing[0] + run[0], landing[1] + run[1], 0.0]
         leaders = [{"id": 1, "pts": [[p[0], p[1]] for p in pts]}]
     else:
         pt = content_pt if content_pt is not None else (pts[0] if pts else None)
@@ -90,15 +95,17 @@ def build_mleader(ctx, style, opts, pts=None, content_pt=None, text="", block=""
         ltype = "none"
     if not leaders and ctype == "none":
         raise CommandError("A multileader needs a leader line or content; nothing was drawn.")
-    return MLeader(style=style["name"], leaders=leaders, landing=landing, dogleg_dir=direction, has_landing=has, leader_type=ltype if leaders else "none", content_type=ctype, text=str(text) if ctype == "mtext" else "", content_pos=content_pos, block=block if ctype == "block" else "", block_attach=opts.get("attach", "extents"))
+    return MLeader(style=style["name"], leaders=leaders, landing=landing, dogleg_dir=direction, has_landing=has, leader_type=ltype if leaders else "none", content_type=ctype, text=str(text) if ctype == "mtext" else "", content_pos=content_pos, block=block if ctype == "block" else "", block_attach=opts.get("attach", "extents"), rotation=plane.angle, block_rotation=plane.angle)
 
 
 def content_first_points(ctx, style, opts, content_pt, tip, mids, factor=None):
     f = creation_factor(ctx, style) if factor is None else factor
     dog = float(style["dogleg"]) * f if opts["landing"] else 0.0
     gap = float(style["landing_gap"]) * f
-    direction = 1.0 if tip[0] <= content_pt[0] else -1.0
-    landing = [content_pt[0] - direction * (gap + dog), content_pt[1]]
+    plane = axis_of(ctx)
+    direction = 1.0 if plane.turn_back([content_pt[0] - tip[0], content_pt[1] - tip[1]])[0] >= -1e-9 else -1.0
+    run = plane.turn([direction * (gap + dog), 0.0])
+    landing = [content_pt[0] - run[0], content_pt[1] - run[1]]
     return [[tip[0], tip[1]]] + [[m[0], m[1]] for m in mids] + [landing]
 
 
@@ -107,8 +114,10 @@ def preview_shapes(ctx, style, opts, pts, q):
     path = [[p[0], p[1], 0.0] for p in pts] + [[q[0], q[1], 0.0]]
     out = [jig.poly(path)]
     if opts["landing"] and len(path) >= 2:
-        direction = 1.0 if path[-1][0] - path[-2][0] >= 0 else -1.0
-        out.append(jig.line(path[-1], [path[-1][0] + direction * float(style["dogleg"]) * f, path[-1][1]]))
+        plane = axis_of(ctx)
+        direction = 1.0 if plane.turn_back([path[-1][0] - path[-2][0], path[-1][1] - path[-2][1]])[0] >= -1e-9 else -1.0
+        run = plane.turn([direction * float(style["dogleg"]) * f, 0.0])
+        out.append(jig.line(path[-1], [path[-1][0] + run[0], path[-1][1] + run[1]]))
     return out
 
 
@@ -204,7 +213,7 @@ def ask_points(ctx, style, opts, pts, label="Specify next point", total=None):
         if q.kind != "point":
             break
         inc = opts["angle1"] if i == 0 else (opts["angle2"] if i == 1 else 0.0)
-        pts.append(constrain(pts[-1], q.value, inc))
+        pts.append(constrain(pts[-1], q.value, inc, axis_of(ctx).angle))
     return pts
 
 
@@ -306,7 +315,7 @@ def mleader_exec(ctx, args):
     for key, i in (("angle1", 0), ("angle2", 1)):
         inc = float(args.get(key, 0.0) or 0.0)
         if inc and len(pts) > i + 1:
-            pts[i + 1] = constrain(pts[i], pts[i + 1], inc)
+            pts[i + 1] = constrain(pts[i], pts[i + 1], inc, axis_of(ctx).angle)
     cp = args.get("content_point")
     if args.get("content_first") and cp is not None and pts:
         mids = pts[1:]
@@ -345,9 +354,10 @@ def edit_leaders(ctx, handle, add=(), remove=(), say=True) -> dict:
         if not ent.leaders:
             dog = ent.size_of("dogleg_length", style, f) if ent.has_landing else 0.0
             gap = ent.size_of("landing_gap", style, f)
-            direction = 1.0 if tip[0] <= ent.content_pos[0] else -1.0
-            ent.dogleg_dir = direction
-            ent.landing = [ent.content_pos[0] - direction * (gap + dog), ent.content_pos[1], 0.0]
+            seen = ucs.Plane(angle=ent.rotation).turn_back([ent.content_pos[0] - tip[0], ent.content_pos[1] - tip[1]])
+            ent.dogleg_dir = 1.0 if seen[0] >= -1e-9 else -1.0
+            u = ent.way()
+            ent.landing = [ent.content_pos[0] - u[0] * (gap + dog), ent.content_pos[1] - u[1] * (gap + dog), 0.0]
             ent.leader_type = "straight"
         ent.leaders.append({"id": ent.next_leader_id(), "pts": [tip, [ent.landing[0], ent.landing[1]]]})
         added += 1
@@ -604,6 +614,7 @@ def collect_mleaders(ctx, ents, loc, mode: str, width=None) -> int:
     dog = float(style["dogleg"]) * f if ent.has_landing else 0.0
     land = [left - gap - dog, placed[0][1][1] - first_h / 2.0]
     ent.dogleg_dir = 1.0
+    ent.rotation = 0.0
     ent.content_pos = [placed[0][1][0], placed[0][1][1], 0.0]
     ent.more_blocks = [{"block": e.block, "scale": e.block_scale, "rotation": e.block_rotation, "pos": [p[0], p[1]]} for e, p, _w, _h in placed[1:]]
     merged = list(ent.leaders)

@@ -23,7 +23,38 @@ def bfind_exec(ctx, args):
         raise CommandError(str(err))
 
 
-@command("bcobie", group=GROUP, label="Export COBie", description="Write the building's floors, spaces, types and components as a COBie workbook.", menu="BIM > Data > Export COBie", undoable=False)
+@command("bids", group=GROUP, label="Check Building against IDS", description="Check the building against an IDS file of information requirements, as its IFC export would be, and name the elements that fail.", menu="BIM > Data > Check IDS", undoable=False)
+def bids(ctx):
+    t = yield ctx.text("IDS file with the requirements (.ids)")
+    if t.kind != "text":
+        return
+    out = bids_exec(ctx, {"ids_path": t.value.strip()})
+    for s in out["specifications"]:
+        ctx.say("%s: %s, %d of %d pass." % (s["name"], "passed" if s["status"] else "failed", s["passed"], s["applicable"]))
+    bad = sorted({r["element"] or r["name"] for s in out["specifications"] for q in s["requirements"] for r in q["failed"]})
+    ctx.say("The building meets the IDS file." if out["passed"] else "%d elements fail: %s" % (len(bad), " ".join(bad[:40]) + (" ..." if len(bad) > 40 else "")))
+
+
+@executes("bids")
+def bids_exec(ctx, args):
+    from app.bim import requirements
+    from app.bim.store import BimStoreError
+    from app.building import identity
+    from app.cmd import barred
+    from app.routers.bim import _ids_path
+    from app.services import bim
+
+    try:
+        path = _ids_path(str(args.get("ids_path") or args.get("path") or ""))
+        why = barred.path_refusal(path, ctx.runner)
+        if why:
+            raise CommandError(why)
+        return requirements.check(M.header(ctx.d), identity.of(ctx.d), path, str(args.get("schema") or "IFC4"))
+    except (BimStoreError, bim.BimError, KeyError, M.BuildingError) as err:
+        raise CommandError(str(err))
+
+
+@command("bcobie",group=GROUP, label="Export COBie", description="Write the building's floors, spaces, types and components as a COBie workbook.", menu="BIM > Data > Export COBie", undoable=False)
 def bcobie(ctx):
     t = yield ctx.text("COBie workbook to write (.xlsx)")
     if t.kind != "text":

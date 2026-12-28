@@ -13,7 +13,7 @@ import { docCam, fillSelect, guard, mini, progressBar, reportBox, req, secs, sec
 
 const MACHINES: Array<[string, string]> = [['mill3', '3-axis mill'], ['mill5', '5-axis mill'], ['lathe', 'Lathe'], ['laser', 'Sheet cutter']];
 const SLOTS: Array<[string, string]> = ['G54', 'G55', 'G56', 'G57', 'G58', 'G59', 'G59.1', 'G59.2', 'G59.3'].map((c, i) => [String(i + 1), c]);
-const ORIGINS: Array<[string, string]> = [['stock_top_min', 'Stock top, minimum corner'], ['stock_top_center', 'Stock top, centre'], ['stock_bottom_min', 'Stock bottom, minimum corner'], ['model', 'Model origin'], ['custom', 'Custom point']];
+const ORIGINS: Array<[string, string]> = [['stock_top_min', 'Stock top, minimum corner'], ['stock_top_center', 'Stock top, centre'], ['stock_bottom_min', 'Stock bottom, minimum corner'], ['model', 'Part top, minimum corner'], ['custom', 'Custom point']];
 const STOCKS: Array<[string, string]> = [['from_model', 'Model bounds plus offsets'], ['box', 'Box'], ['cylinder', 'Cylinder'], ['tube', 'Tube']];
 const GEOM_LABEL: Record<string, string> = { stock: 'Stock outline', rect: 'Rectangle', polygons: 'Polygons', entities: 'Selected curves', section: 'Section of the model', removal: 'Material to remove', points: 'Point list', model_holes: 'Holes in the model' };
 const num = (label: string, name: string, unit = 'mm'): FieldSpec => ({ name, type: 'number', label, unit });
@@ -191,6 +191,9 @@ export function camPanel(): DockPanel {
           const steps = (f.steps as Json[]).map((s) => `, ${t('counterbore')} ${d2(s.diameter)}`).join('') + (f.sinks as Json[]).map((s) => `, ${t('countersink')} ${d2(s.diameter)} x ${d2(s.angle)}°`).join('');
           return `${Number(f.count) > 1 ? `${String(f.count)} x ` : ''}⌀${d2(f.diameter)} ${f.through ? t('through') : `${t('to')} ${d2(f.bottom)}`}${steps}`;
         }
+        if (f.kind === 'top') return `${t('Stock on top')}, ${d2(Number(f.top) - Number(f.bottom))}`;
+        if (f.kind === 'around') return `${t('Stock around what rises')}, ${t('to')} Z${d2(f.bottom)}`;
+        if (f.kind === 'outside') return `${t('Stock outside the outline')}, ${t('width')} ${d2(f.width)}`;
         return `${f.kind === 'pocket' ? t('Pocket') : t('Open pocket')}, ${t('depth')} ${d2(Number(f.top) - Number(f.bottom))}, ${t('width')} ${d2(f.width)}`;
       };
       const paintFeat = (): void => patchList(fList, found, {
@@ -204,7 +207,8 @@ export function camPanel(): DockPanel {
           setText(q(r, '.u8-row-sub'), String(f.id));
           const n = q(r, '.u8-row-name');
           setText(n, describe(f));
-          if (n.title !== String(f.guess ?? '')) n.title = String(f.guess ?? '');
+          const tip = String(f.guess ?? f.note ?? '');
+          if (n.title !== tip) n.title = tip;
           setClass(r, 'is-selected', wanted.has(String(f.id)));
         },
       });
@@ -245,10 +249,14 @@ export function camPanel(): DockPanel {
       const postSel = selectCtl('Post', []);
       let postFor = '';
       const pre = el('<pre class="cm-pre" tabindex="0" aria-label="Post output"></pre>');
-      const postMsg = reportBox(3);
+      const postMsg = reportBox(4);
+      const postNote = el('<p class="u8-note cm-postnote"></p>');
+      const postWarn = el('<p class="u8-note cm-postwarn" role="alert"></p>');
+      const paintPost = (): void => setText(postNote, t(cam.posts.find((p) => p.id === postSel.get())?.proof ?? ''));
+      postSel.input.addEventListener('change', paintPost);
       const outName = el<HTMLInputElement>('<input class="cv-input cm-path" type="text" spellcheck="false" aria-label="Output file">');
       outName.placeholder = t('Output file (blank asks)');
-      sPost.body.append(postSel.el, buttons(button('Preview code', () => { void preview(); }), button('Export code...', () => { void exportCode(); }, 'primary')), outName, postMsg.el, pre);
+      sPost.body.append(postSel.el, postNote, buttons(button('Preview code', () => { void preview(); }), button('Export code...', () => { void exportCode(); }, 'primary')), outName, postMsg.el, postWarn, pre);
 
       live.append(sSetups.root, sFeat.root, sOps.root, sPath.root, sPost.root);
 
@@ -392,7 +400,8 @@ export function camPanel(): DockPanel {
         const shown = lines.slice(0, 400).join('\n');
         if (pre.textContent !== shown) pre.textContent = shown;
         const w = (r.warnings as string[] | undefined) ?? [];
-        postMsg.set([`${typeof r.lines === 'number' ? r.lines : lines.length} ${t('lines')} · ${String(r.extension ?? '')}`, ...w.slice(0, 2)], w.length > 0);
+        postMsg.set([`${typeof r.lines === 'number' ? r.lines : lines.length} ${t('lines')} · ${String(r.extension ?? '')}`, ...w.slice(0, 3)], w.length > 0);
+        setText(postWarn, w.join(' '));
       }
 
       async function exportCode(): Promise<void> {
@@ -401,7 +410,12 @@ export function camPanel(): DockPanel {
         const name = outName.value.trim() || await pickPath('save', t('Export machine code'), `program.${ext}`, [{ name: post?.name ?? 'Machine code', extensions: [ext] }], t('Export'));
         if (!name) return;
         const r = await guard(() => req<Json>('POST', docCam('/export'), { ...postBody(), out: name }));
-        if (r) { postMsg.set([`${t('Wrote')} ${String(r.path ?? name)}`, `${String(r.lines ?? '')} ${t('lines')}`.trim()]); toast(t('Machine code written.'), 'info'); }
+        if (!r) return;
+        const w = (r.warnings as string[] | undefined) ?? [];
+        postMsg.set([`${t('Wrote')} ${String(r.path ?? name)}, ${String(r.lines ?? '')} ${t('lines')}`, ...w.slice(0, 3)], w.length > 0);
+        setText(postWarn, w.join(' '));
+        if (w.length) toast(`${t('Machine code written, but do not run it before you have read this:')} ${w[0]}`, 'error');
+        else toast(t('Machine code written.'), 'info');
       }
 
       const paintForms = (): void => {
@@ -482,6 +496,7 @@ export function camPanel(): DockPanel {
           const want = ({ mill3: 'linuxcnc', mill5: 'linuxcnc_5axis', lathe: 'lathe_linuxcnc', laser: 'cut_grbl_laser' } as Record<string, string>)[cur?.machine ?? ''];
           if (want && cam.posts.some((p) => p.id === want)) setValue(postSel.input as HTMLSelectElement, want);
         }
+        paintPost();
         void ops;
       };
 

@@ -1,6 +1,7 @@
 import datetime
 import hashlib
 import math
+import unicodedata
 import zlib
 
 from app.output.sheet import PT_PER_MM
@@ -352,7 +353,8 @@ def to_unicode_cmap(font):
         chunk = pairs[k:k + 100]
         lines.append("%d beginbfchar" % len(chunk))
         for gid, cp in chunk:
-            lines.append("<%04X> <%s>" % (gid, chr(cp).encode("utf-16-be").hex().upper()))
+            shown = unicodedata.normalize("NFKC", chr(cp)).strip() if 0xFB50 <= cp <= 0xFEFF or 0x2E80 <= cp <= 0x2FDF else ""
+            lines.append("<%04X> <%s>" % (gid, (shown or chr(cp)).encode("utf-16-be").hex().upper()))
         lines.append("endbfchar")
     lines += ["endcmap", "CMapName currentdict /CMap defineresource pop", "end", "end"]
     return "\n".join(lines).encode("ascii")
@@ -361,10 +363,10 @@ def to_unicode_cmap(font):
 def write_font(pdf, font, tag):
     data = font.subset_bytes()
     base = "%s+%s" % (tag, "".join(c for c in font.family if c.isalnum()) or "Font")
-    ff = pdf.stream("/Length1 %d" % len(data), data)
-    fd = pdf.add("<< /Type /FontDescriptor /FontName /%s /Flags 4 /FontBBox [%s] /ItalicAngle %s /Ascent %s /Descent %s /CapHeight %s /StemV 80 /FontFile2 %d 0 R >>" % (base, " ".join(num(v) for v in font.bbox), num(font.italic), num(font.ascent), num(font.descent), num(font.cap), ff))
+    ff = pdf.stream("/Subtype /CIDFontType0C" if font.cff else "/Length1 %d" % len(data), data)
+    fd = pdf.add("<< /Type /FontDescriptor /FontName /%s /Flags 4 /FontBBox [%s] /ItalicAngle %s /Ascent %s /Descent %s /CapHeight %s /StemV 80 /%s %d 0 R >>" % (base, " ".join(num(v) for v in font.bbox), num(font.italic), num(font.ascent), num(font.descent), num(font.cap), "FontFile3" if font.cff else "FontFile2", ff))
     ws = " ".join("%d [%s]" % (g, num(font.width(g))) for g in sorted(font.gids))
-    cid = pdf.add("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %d 0 R /DW 1000 /W [%s] /CIDToGIDMap /Identity >>" % (base, fd, ws))
+    cid = pdf.add("<< /Type /Font /Subtype /%s /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %d 0 R /DW 1000 /W [%s]%s >>" % ("CIDFontType0" if font.cff else "CIDFontType2", base, fd, ws, "" if font.cff else " /CIDToGIDMap /Identity"))
     tu = pdf.stream("", to_unicode_cmap(font))
     return pdf.add("<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>" % (base, cid, tu))
 

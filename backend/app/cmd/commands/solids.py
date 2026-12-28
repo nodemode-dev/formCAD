@@ -332,14 +332,35 @@ def boolean_exec(ctx, op, base_handles, tool_handles):
 
 @command("massprop", aliases=("massprops",), group="inquiry", label="Mass Properties", description="Volume, surface area, centre of mass and inertia of a solid.", menu="Tools > Inquiry > Region/Mass Properties", undoable=False)
 def massprop_cmd(ctx):
-    sel = yield ctx.select("Select a solid", pick_one=True)
+    sel = yield ctx.select("Select a solid or a region", pick_one=True)
     if sel.kind != "selection":
         return
     found = bodies_of(ctx, sel.value)
-    if not found:
-        ctx.say("Select a solid.")
+    if found:
+        report_mass(ctx, found[0], 1.0)
         return
-    report_mass(ctx, found[0], 1.0)
+    flat = regions_of(ctx, sel.value)
+    if flat:
+        report_region(ctx, flat)
+    else:
+        ctx.say("Select a solid or a region.")
+
+
+def regions_of(ctx, handles):
+    found = [ctx.d.get(h) for h in handles]
+    return [e for e in found if e is not None and e.kind == "region"]
+
+
+def report_region(ctx, regions):
+    """Area, perimeter and centre of one or more regions together."""
+    parts = [(e.area(), e.perimeter(), e.centroid()) for e in regions]
+    area = sum(a for a, _p, _c in parts)
+    around = sum(p for _a, p, _c in parts)
+    c = [sum(a * m[k] for a, _p, m in parts if m) / area if area else 0.0 for k in (0, 1)]
+    ctx.say("Area: %s" % ctx.fd(area))
+    ctx.say("Perimeter: %s" % ctx.fd(around))
+    ctx.say("Centroid: %s, %s" % (ctx.fd(c[0]), ctx.fd(c[1])))
+    return {"area": area, "perimeter": around, "centroid": c, "regions": len(regions)}
 
 
 def report_mass(ctx, body, density):
@@ -356,9 +377,12 @@ def report_mass(ctx, body, density):
 
 @executes("massprop")
 def massprop_exec(ctx, args):
-    found = bodies_of(ctx, [int(h) for h in args.get("handles") or ([args["handle"]] if args.get("handle") else [])])
+    asked = [int(h) for h in args.get("handles") or ([args["handle"]] if args.get("handle") else [])]
+    found, flat = bodies_of(ctx, asked), regions_of(ctx, asked)
+    if not found and flat:
+        return report_region(ctx, flat)
     if not found:
-        raise CommandError("Give the handle of a solid.")
+        raise CommandError("Give the handle of a solid or a region.")
     return report_mass(ctx, found[0], float(args.get("density", 1.0)))
 
 

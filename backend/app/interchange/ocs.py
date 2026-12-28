@@ -7,7 +7,6 @@ import math
 from app.dim import dimgrips
 from app.doc import geom, patterns
 from app.doc import tables as T
-from app.doc.entities import Polyline3d
 
 FLAT = 1e-9
 UP = [0.0, 0.0, 1.0]
@@ -258,20 +257,6 @@ def _plain(f: dict) -> dict:
 def _spun(p, angle: float) -> tuple:
     c, s = math.cos(angle), math.sin(angle)
     return c * p[0] - s * p[1], s * p[0] + c * p[1]
-
-
-def untilted(ent, normal):
-    """A flat polyline of straight pieces in a tilted plane as a 3D polyline, else None."""
-    from ezdxf.math import OCS
-
-    if ent.kind != "lwpolyline" or ent.thickness or ent.const_width or any(v.get("bulge") or v.get("sw") or v.get("ew") for v in ent.vertices):
-        return None
-    ocs = OCS(normal)
-    out = Polyline3d(points=[[float(c) for c in ocs.to_wcs((v["p"][0], v["p"][1], ent.elevation))] for v in ent.vertices], closed=ent.closed)
-    for name in ("handle", "layer", "color", "linetype", "lineweight", "ltscale", "transparency", "visible", "plot_style", "xdata", "reactors", "annotation_scales"):
-        setattr(out, name, getattr(ent, name))
-    out.extra = {k: v for k, v in ent.extra.items() if k != "old_style"}
-    return out
 
 
 _KINDS = {

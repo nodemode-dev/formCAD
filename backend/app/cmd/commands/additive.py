@@ -144,11 +144,13 @@ def export_run(ctx, args):
     path = args.get("file") or args.get("path")
     if not path:
         raise CommandError("Give file, the output file name.")
-    kind = str(args.get("kind") or "gcode").lower()
+    kind = str(args.get("kind") or ("3mf" if str(path).lower().endswith(".3mf") else "gcode")).lower()
     tid = run(plate_of, ctx, args)
     plate = json.loads(json.dumps(store.need(store.header(ctx.d), "plates", tid)))
     if kind == "3mf":
-        out = run(service.export_3mf, ctx.doc, plate, str(path))
+        out = run(service.export_3mf, ctx.doc, plate, str(path), str(args.get("unit") or ""))
+        for line in out["warnings"]:
+            ctx.say(line)
     elif kind == "gcode":
         res = service.result_for(ctx.doc.id, tid)
         if res is None or res.hash != service.fingerprint(ctx.doc, plate, store.need(store.header(ctx.d), "profiles", plate["profile"])):

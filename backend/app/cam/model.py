@@ -258,15 +258,12 @@ def stock_origin(doc, setup) -> list:
     on = w.get("origin_on", "custom")
     if on == "custom":
         return list(w["origin"])
-    if on == "model":
-        lo, hi = model_bounds_mm(doc, setup)
-        return [float(lo[0]), float(lo[1]), float(hi[2])]
-    lo, hi = stock_extent_model(doc, setup)
-    if on == "stock_top_min":
-        return [float(lo[0]), float(lo[1]), float(hi[2])]
-    if on == "stock_top_center":
-        return [float((lo[0] + hi[0]) / 2.0), float((lo[1] + hi[1]) / 2.0), float(hi[2])]
-    return [float(lo[0]), float(lo[1]), float(lo[2])]
+    lo, hi = model_bounds_mm(doc, setup) if on == "model" else stock_extent_model(doc, setup)
+    r = rot_from(setup)
+    c = _box_corners(lo, hi) @ r
+    lo, hi = c.min(axis=0), c.max(axis=0)
+    x, y = (lo[:2] + hi[:2]) / 2.0 if on == "stock_top_center" else lo[:2]
+    return (r @ np.array([x, y, lo[2] if on == "stock_bottom_min" else hi[2]])).tolist()
 
 
 def resolve_wcs(doc, setup) -> dict:
@@ -437,7 +434,7 @@ def _poly_rings(paths, z, m) -> list:
     return rings
 
 
-def build_region(doc, setup, geometry, tool_radius=0.0, section_z=None, tris=None) -> list:
+def build_region(doc, setup, geometry, tool_radius=0.0, section_z=None, tris=None, block=None) -> list:
     d = doc.drawing
     g = geometry or {}
     kind = g.get("kind")
@@ -450,7 +447,7 @@ def build_region(doc, setup, geometry, tool_radius=0.0, section_z=None, tris=Non
     if kind == "entities":
         return geom.normalize(_entity_rings(d, g.get("handles") or [], m))
     if kind == "stock":
-        return geom.normalize(stock_polygon(doc, setup))
+        return geom.normalize(block or stock_polygon(doc, setup))
     if kind in ("section", "removal"):
         z = g.get("z", section_z)
         if z is None:
@@ -467,7 +464,7 @@ def build_region(doc, setup, geometry, tool_radius=0.0, section_z=None, tris=Non
             out = geom.difference(geom.union([r for r in solid if geom.is_ccw(r)]), solid)
         else:
             margin = tool_radius * 1.1 + float(g.get("margin", 1.0))
-            out = geom.difference(geom.offset(stock_polygon(doc, setup), margin), solid)
+            out = geom.difference(geom.offset(block or stock_polygon(doc, setup), margin), solid)
         clip = g.get("clip")
         if clip:
             a, b = clip["min"], clip["max"]

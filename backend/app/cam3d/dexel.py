@@ -119,6 +119,70 @@ class DexelStock:
             np.maximum(self.top, self.bot, out=self.top)
         return hit_rapid
 
+    def reach(self, P, cu: Cutter, R):
+        """Pairs of a point and a cell under the tool there, with the height of the tool over the cell."""
+        w = self.window(R)
+        i0 = np.floor((P[:, 0] - self.x0) / self.cell).astype(np.int64)
+        j0 = np.floor((P[:, 1] - self.y0) / self.cell).astype(np.int64)
+        for di in range(-w, w + 1):
+            ci = i0 + di
+            okx = (ci >= 0) & (ci < self.nx)
+            if not okx.any():
+                continue
+            dx = self.x0 + (ci + 0.5) * self.cell - P[:, 0]
+            for dj in range(-w, w + 1):
+                cj = j0 + dj
+                rho = np.hypot(dx, self.y0 + (cj + 0.5) * self.cell - P[:, 1])
+                k = np.nonzero(okx & (cj >= 0) & (cj < self.ny) & (rho <= R))[0]
+                if len(k):
+                    yield k, ci[k] * self.ny + cj[k], P[k, 2] + cu.under(rho[k])
+
+    def rapids_into(self, P, order, cuts, cut_order, cu: Cutter):
+        """How deep each rapid point goes into the stock as it stands at that moment: now, less what the cuts with a lower order take away."""
+        deep = np.zeros(len(P))
+        top, bot = self.top.reshape(-1), self.bot.reshape(-1)
+        ks, cells, zs = [], [], []
+        low = P[:, 2] < self.zmax - 1e-3
+        if not low.any():
+            return deep
+        at = np.nonzero(low)[0]
+        for k, flat, z in self.reach(P[at], cu, max(cu.R - 0.75 * self.cell, 0.25 * cu.R)):
+            m = (z < top[flat] - 1e-3) & (top[flat] > bot[flat] + 1e-9)
+            if m.any():
+                ks.append(at[k[m]])
+                cells.append(flat[m])
+                zs.append(z[m])
+        if not ks:
+            return deep
+        ks, cells, zs = np.concatenate(ks), np.concatenate(cells), np.concatenate(zs)
+        now = top[cells].copy()
+        if len(cuts):
+            used, rank = np.unique(cells, return_inverse=True)
+            place = np.full(len(top), -1, dtype=np.int64)
+            place[used] = np.arange(len(used))
+            cr, co, cz = [], [], []
+            for k, flat, z in self.reach(cuts, cu, cu.R):
+                r = place[flat]
+                m = r >= 0
+                if m.any():
+                    cr.append(r[m])
+                    co.append(cut_order[k[m]])
+                    cz.append(z[m])
+            if cr:
+                cr, co, cz = np.concatenate(cr), np.concatenate(co), np.concatenate(cz)
+                span = int(max(order.max(), cut_order.max())) + 2
+                key = cr * span + co
+                s = np.argsort(key, kind="stable")
+                key, cr, cz = key[s], cr[s], cz[s]
+                wide = 4.0 * (float(np.ptp(cz)) + 1.0)
+                least = np.minimum.accumulate(cz - cr * wide) + cr * wide
+                i = np.searchsorted(key, rank * span + order[ks]) - 1
+                ok = (i >= 0) & (cr[np.maximum(i, 0)] == rank)
+                now[ok] = np.minimum(now[ok], least[i[ok]])
+        gap = np.maximum(now, bot[cells]) - np.maximum(zs, bot[cells])
+        np.maximum.at(deep, ks, np.where(gap > 1e-3, gap, 0.0))
+        return deep
+
     def clearance_body(self, P, under, rmax, ids, label, record, coarse: int):
         c = self.cell * coarse
         if c <= 0:

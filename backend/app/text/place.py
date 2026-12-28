@@ -11,7 +11,8 @@ def emit(sink, fs, glyph, x, y, h, wf, shear, sx, sy, ckey, fill):
     m = affine(h * wf * sx, 0.0, h * shear * sx, h * sy, x * sx, y * sy)
     runs = getattr(sink, "runs", None)
     if runs is not None and glyph.src is not None:
-        runs.append((glyph.src, m, ckey))
+        k = glyph.size
+        runs.append((glyph.src, (m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4], m[5]), ckey))
         return
     if glyph.strokes is not None and fs_is_stroke(glyph):
         for arr in glyph.strokes:

@@ -1,4 +1,6 @@
 """What stands on a storey goes along when the storey gets another height."""
+import math
+
 from app.building import holding
 from app.building import model as M
 
@@ -24,10 +26,15 @@ def fit(h: dict, sid: str, old: float, new: float) -> list:
         elif k == "stair" and _near(e["rise"], old):
             v = {"rise": new, "risers": max(2, round(new / (e["rise"] / e["risers"])))}
             stairs.append(e["id"])
+        elif k == "ramp" and _near(e["rise"], old):
+            v["rise"] = new
+            stairs.append(e["id"])
         elif k == "beam" and _near(e["z"], old):
             v = {"z": new, **({"z2": new} if _near(e["z2"], old) else {})}
         elif k in ("roof", "slab") and _near(e.get("offset"), old):
             v["offset"] = new
+        elif k == "roof" and e.get("bound") and e["roof"] != "flat" and _near(float(e.get("offset") or 0.0) + max((abs(float(r.get("o") or 0.0)) for r in e["bound"] if r), default=0.0) * math.tan(math.radians(e["slope"])), old):
+            v["offset"] = float(e["offset"]) + new - old
         if not v:
             continue
         if (e.get("attach") or {}).get("top"):
@@ -38,7 +45,7 @@ def fit(h: dict, sid: str, old: float, new: float) -> list:
             M.edit(h, e["id"], v)
         done.append(e["id"])
     for s in stairs:
-        if any(o["kind"] == "opening" and o["name"] == "Stair %s" % s for o in h["elements"].values()):
+        if any(o["kind"] == "opening" and o["name"] in ("Stair %s" % s, "Ramp %s" % s) for o in h["elements"].values()):
             try:
                 placing.stair_opening(h, s)
             except M.BuildingError:

@@ -1,4 +1,5 @@
 import contextvars
+import hashlib
 import hmac
 import json
 import os
@@ -14,30 +15,56 @@ TOKEN_FILE = "session.token"
 OPEN_PATHS = {"/api/health"}
 TOKEN = secrets.token_urlsafe(32)
 KEY_ENV = "FORMCAD_WINDOW_KEY_STDOUT"
-PAGE = {"given": False, "withheld": 0}
+PAGE_COOKIE = "formcad-page"
+PAGE_FILE = "page.secret"
+PAGE = {"given": False, "withheld": 0, "secret": secrets.token_urlsafe(32), "cookie": PAGE_COOKIE}
 
 
 def stdout_mode() -> bool:
     return os.environ.get(KEY_ENV) == "1"
 
 
-def page_token() -> str | None:
-    if stdout_mode() or PAGE["given"]:
+def page_token(cookies: str = "") -> str | None:
+    """The token for the first page that asks. Until a window has claimed the engine, a browser that had a page before gets it again:
+    a page that was reloaded or cut off while the engine started must not lock its own user out."""
+    if stdout_mode() or PAGE["given"] and (window_key.STATE["claimed"] or not _same(_cookie(cookies), PAGE["secret"])):
         PAGE["withheld"] += 1
         return None
     PAGE["given"] = True
     return TOKEN
 
 
-def write_token(data: Path) -> Path:
-    path = data / TOKEN_FILE
+def page_cookie() -> str:
+    return "%s=%s; Path=/; HttpOnly; SameSite=Strict" % (PAGE["cookie"], PAGE["secret"])
+
+
+def _cookie(cookies: str) -> str:
+    return next((v for k, _, v in (c.strip().partition("=") for c in cookies.split(";")) if k == PAGE["cookie"]), "")
+
+
+def _write_private(path: Path, words: str) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(TOKEN)
+        handle.write(words)
     try:
         os.chmod(path, 0o600)
     except OSError:
         pass
+
+
+def write_token(data: Path) -> Path:
+    path = data / TOKEN_FILE
+    _write_private(path, TOKEN)
+    # A browser keeps cookies per computer, not per port, so two engines with their own data folders need names of their own.
+    PAGE["cookie"] = "%s-%s" % (PAGE_COOKIE, hashlib.sha256(str(data).encode("utf-8", "replace")).hexdigest()[:10])
+    try:
+        kept = (data / PAGE_FILE).read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        kept = ""
+    if len(kept) >= 32:
+        PAGE["secret"] = kept
+    else:
+        _write_private(data / PAGE_FILE, PAGE["secret"])
     return path
 
 
@@ -67,8 +94,8 @@ def _origin_key(value: str) -> tuple[str, str, int | None] | None:
     return parts.scheme.lower(), parts.hostname.lower(), port
 
 
-def _same(given: str | None) -> bool:
-    return bool(given) and hmac.compare_digest(given.encode("utf-8"), TOKEN.encode("utf-8"))
+def _same(given: str | None, held: str = "") -> bool:
+    return bool(given) and hmac.compare_digest(given.encode("utf-8"), (held or TOKEN).encode("utf-8"))
 
 
 RUN_TOKENS: dict[str, tuple[str, ...]] = {}

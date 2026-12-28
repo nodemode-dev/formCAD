@@ -71,8 +71,7 @@ def bounds(p):
 
 def check(p):
     shape = store.shape_of(p.get("id"))
-    analyzer = BRepCheck_Analyzer(shape)
-    return {"valid": bool(analyzer.IsValid()), "summary": store.summarize(shape)}
+    return {"valid": bool(BRepCheck_Analyzer(shape).IsValid()), "summary": store.summarize(shape)}
 
 
 def tessellate(p):

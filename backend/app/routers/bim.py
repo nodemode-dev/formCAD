@@ -9,17 +9,18 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
-from app.bim import federation, links, store
+from app.bim import federation, ifctext, links, opening, store
 from app.building import model as bmodel
 from app.building import service as bservice
 from app.bim.federation import FederationError
 from app.bim.store import BimStoreError
-from app.core import guard, reach
+from app.core import config, guard, reach
 from app.core.outputs import OutputRefused, checked
+from app.doc import container
 from app.doc.document import CommandFailed
 from app.doc.fastcopy import no_collect
 from app.doc.service import DocumentFault, service
-from app.services import bim
+from app.services import bim, kernel
 
 router = APIRouter(tags=["bim"])
 
@@ -38,6 +39,7 @@ class PathBody(BaseModel):
     path: str = ""
     name: str = ""
     version: str = "3.0"
+    steps: bool = False
 
 
 class IdsBody(BaseModel):
@@ -151,8 +153,8 @@ def _summary(h: dict, doc) -> dict:
     models = []
     for mid in h["order"]:
         m = h["models"][mid]
-        models.append({k: m[k] for k in ("id", "name", "path", "visible", "opacity")} | {"edits": len(m["journal"]), "exists": os.path.isfile(m["path"])})
-    hb = bmodel.header(doc.drawing)
+        models.append({k: m[k] for k in ("id", "name", "path", "visible", "opacity")} | {"edits": len(m["journal"]), "exists": os.path.isfile(m["path"]), "reading": opening.reading(doc.id, mid), "damage": m.get("damage") or ""})
+    hb =bmodel.header(doc.drawing)
     if bservice.has_geometry(hb):
         models.insert(0, {"id": bservice.MODEL_ID, "name": (hb.get("project") or {}).get("name") or "Building model", "path": "", "visible": hb.get("visible", True), "opacity": 1.0, "edits": 0, "exists": True, "native": True})
     from app.routers import site as rsite
@@ -179,13 +181,25 @@ def _summary(h: dict, doc) -> dict:
 
     if rstruct.has_results(doc):
         models.append({"id": rstruct.MODEL_ID, "name": "Analysis results", "path": "", "visible": True, "opacity": 1.0, "edits": 0, "exists": True, "native": True, "analysis": True})
-    return {"rev": doc.rev, "kind": doc.kind, "schema": h["schema"], "area": h["area"], "areas": list(store.AREAS), "origin": h["origin"], "models": models, "bcf": h["bcf"], "ids": h["ids"], "worker": bim.status()}
+    return {"rev": doc.rev, "kind": doc.kind, "schema": h["schema"], "area": h["area"], "areas": list(store.AREAS), "origin": h["origin"], "models": models, "bcf": h["bcf"], "ids": h["ids"], "worker": _worker()}
+
+
+def _worker() -> dict:
+    """The state of the BIM worker. One that is installed counts as ready before it runs: it starts with the first model."""
+    state = bim.status()
+    if state["available"] or state["installing"] or bim._failed_at or config.is_android():
+        return state
+    found = bim.resolve()
+    if found is None:
+        return state
+    return {**state, "available": True, "path": found[1], "source": found[2], "message": "BIM worker ready. It starts with the first IFC model.", "newer": kernel.newer(bim.record(), bim.root(), found[2], "FORMCAD_BIM_RELEASE")}
 
 
 @router.get("/bim/worker")
-def worker_status() -> dict:
-    bim.probe()
-    return bim.status()
+def worker_status(start: bool = False) -> dict:
+    if start:
+        bim.probe()
+    return _worker()
 
 
 @router.post("/bim/worker/refresh")
@@ -196,6 +210,19 @@ def worker_refresh() -> dict:
 @router.post("/bim/worker/install")
 def worker_install() -> dict:
     return bim.start_install()
+
+
+@router.post("/bim/worker/install/cancel")
+def worker_cancel() -> dict:
+    return bim.cancel_install()
+
+
+@router.post("/bim/worker/remove")
+def worker_remove() -> dict:
+    try:
+        return bim.remove()
+    except bim.BimError as err:
+        raise HTTPException(409, str(err)) from err
 
 
 @router.get("/docs/{doc_id}/bim")
@@ -220,10 +247,12 @@ def add_model(doc_id: str, body: PathBody) -> dict:
 
     def run(h, doc):
         rec = store.add_model(h, path, (body.name or os.path.splitext(os.path.basename(path))[0])[:120])
-        cur = federation.geometry(doc.id, rec)
-        arrays = federation.load_npz(cur["mesh"])
-        federation.ensure_origin(h, arrays)
-        return {"model": rec, "summary": cur["summary"], "geometry": cur["mesh_info"], "far_m": _far(h, doc, rec, cur["mesh_info"])}
+        cur = opening.view(doc.id, rec, body.steps)
+        federation.ensure_origin(h, federation.load_npz(cur["mesh"]))
+        cur["summary"]["damage"] = cur["summary"].get("damage") or ifctext.cut_off(path)
+        if cur["summary"]["damage"]:
+            rec["damage"] = str(cur["summary"]["damage"])[:400]
+        return {"model": rec, "summary": cur["summary"], "geometry": cur["info"], "reading": cur["reading"], "far_m": _far(h, doc, rec, cur["info"])}
 
     return _edit(doc_id, "BIMLINK", run)
 
@@ -255,12 +284,13 @@ def open_as_project(path: str) -> dict:
         raise HTTPException(400, str(err))
     doc = service.new(os.path.splitext(os.path.basename(full))[0][:60], "bim")
     try:
-        add_model(doc.id, PathBody(path=full))
+        made = add_model(doc.id, PathBody(path=full, steps=True))
     except HTTPException:
         service.close(doc, True)
         raise
     _edit(doc.id, "BIMAREA", lambda h, d: store.set_area(h, "coordinate"), undoable=False)
-    return doc.summary()
+    damage = str(made["result"]["summary"].get("damage") or "")
+    return {**doc.summary(), **({"notice": damage} if damage else {})}
 
 
 @router.patch("/docs/{doc_id}/bim/models/{mid}")
@@ -316,7 +346,7 @@ def _explode(arrays: dict, hb: dict, gap: float) -> dict:
 
 
 @router.get("/docs/{doc_id}/bim/models/{mid}/mesh")
-def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0, explode: float = 0.0) -> Response:
+def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0, explode: float = 0.0, steps: bool = False) -> Response:
     def run(h, doc):
         if mid == bservice.MODEL_ID:
             _key, arrays, origin = _native(doc, h, mode, storey, kinds, upto)
@@ -342,7 +372,7 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
 
             return federation.encode(rstruct.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
         rec = store.model(h, mid)
-        cur = federation.geometry(doc.id, rec)
+        cur = opening.view(doc.id, rec, steps)
         arrays, _mark = links.moved_arrays(h, doc.id, rec, federation.load_npz(cur["mesh"]))
         origin = h["origin"] or federation.ensure_origin(dict(h), arrays)
         return federation.encode(arrays, origin)
@@ -361,7 +391,7 @@ def changes(doc_id: str, have: str = "", mode: str = "material", storey: str = "
 
 
 @router.get("/docs/{doc_id}/bim/models/{mid}/elements")
-def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0, explode: float = 0.0) -> dict:
+def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0, explode: float = 0.0, steps: bool = False) -> dict:
     def run(h, doc):
         if mid == bservice.MODEL_ID:
             key, arrays, origin = _native(doc, h, mode, storey, kinds, upto)
@@ -396,11 +426,17 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
             arrays = rstruct.arrays(doc)
             return {"model": mid, "key": "analysis-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         rec = store.model(h, mid)
-        cur = federation.geometry(doc.id, rec)
+        cur = opening.view(doc.id, rec, steps)
         arrays, mark = links.moved_arrays(h, doc.id, rec, federation.load_npz(cur["mesh"]))
-        return {"model": mid, "key": cur["mesh_key"] + mark, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
+        return {"model": mid, "key": cur["key"] + mark, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0]), "reading": cur["reading"]}
 
     return _read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/bim/models/{mid}/read")
+def read_on(doc_id: str, mid: str) -> dict:
+    """Works on the shapes that a large model still lacks, for a moment, and says how far it is."""
+    return _read(doc_id, lambda h, doc: {"model": mid, "reading": opening.more(doc.id, store.model(h, mid))})
 
 
 @router.get("/docs/{doc_id}/bim/models/{mid}/tree")
@@ -545,6 +581,10 @@ def discard(doc_id: str, mid: str) -> dict:
     return _edit(doc_id, "BIMDISCARD", run)
 
 
+# Files whose original was kept as .bak while this engine runs; a second save must not write over it.
+KEPT: set = set()
+
+
 @router.post("/docs/{doc_id}/bim/models/{mid}/save")
 def save_model(doc_id: str, mid: str, body: PathBody) -> dict:
     _guard(body.path)
@@ -556,12 +596,21 @@ def save_model(doc_id: str, mid: str, body: PathBody) -> dict:
         if not target.lower().endswith((".ifc", ".ifczip")):
             raise BimStoreError("FormCAD saves .ifc and .ifczip files; give a new path for this .ifcxml model.")
         cur = federation.live(doc.id, rec)
+        full = os.path.realpath(target)
+        if not opening.can_step() and (doc.id, full) not in KEPT:
+            container.keep_original(full)
+            KEPT.add((doc.id, full))
+        if os.path.realpath(rec["path"]) == full and (why := ifctext.cut_off(full)):
+            raise BimStoreError("%s Saving over it would lose them for good. Save the model under a new name and compare the two." % why)
+        nested = ifctext.nested(rec["path"])
         out = bim.call("save", {"model": cur["handle"], "path": target})
+        if ifctext.mend(target, nested):
+            out["bytes"] = os.path.getsize(target)
         saved = len(rec["journal"])
         rec["journal"] = []
         rec["path"] = target
         federation.mark_saved(doc.id, mid, target)
-        return {"path": out["path"], "bytes": out["bytes"], "edits": saved}
+        return {"path": out["path"], "bytes": out["bytes"], "edits": saved, "warning": out.get("warning") or ""}
 
     return _edit(doc_id, "BIMSAVE", run)
 

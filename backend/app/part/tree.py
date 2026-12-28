@@ -13,6 +13,8 @@ from app.weld import features as weld_features
 
 MAX_FEATURES = 5000
 LABEL_MAX = 80
+AIMED = ("extrude_cut", "hole")
+SEEKING = AIMED + ("revolve_cut", "sweep_cut", "loft_cut")
 REF_HELP = {
     "face": "Name a face by its persistent id, as in {pid: 12}, or by its key.",
     "edge": "Name an edge by its persistent id, as in {pid: 12}, or by its key.",
@@ -167,6 +169,44 @@ def named(d, ident):
     return hit[0] if len(hit) == 1 else None
 
 
+def outside(doc, raw) -> int:
+    """The solid body that owns a picked face or edge when no feature of the tree made it, such as a block of the Box command, else 0."""
+    pid = raw.get("pid") if isinstance(raw, dict) and not raw.get("key") else raw if isinstance(raw, int) and not isinstance(raw, bool) else None
+    d = d_of(doc)
+    body = d.get(int(raw["body"])) if pid is not None and isinstance(raw, dict) and raw.get("body") else None
+    if body is not None and body.kind == "solidbody" and int(pid) in {*map(int, body.face_ids), *map(int, body.edge_ids)}:
+        return 0 if lanes.path_of(d, body.handle) is not None else body.handle
+    if pid is None or int(pid) in store.tree(d)["names"].values():
+        return 0
+    return next((e.handle for e in d.entities("model") if e.kind == "solidbody" and int(pid) in {*map(int, e.face_ids), *map(int, e.edge_ids)}), 0)
+
+
+def take_in(doc, picks) -> bool:
+    """Bodies whose faces or edges are picked for a feature join the tree first. A copy gets ids of its own there, and the picks follow them."""
+    d = d_of(doc)
+    found = [(p, outside(doc, p)) for p in picks]
+    for handle in sorted({h for _p, h in found} - {0}):
+        had = [*map(int, d.get(handle).face_ids), *map(int, d.get(handle).edge_ids)]
+        fid = lanes.adopt(doc, handle)
+        held = store.tree(d)["names"]
+        now = [held[k % (fid, i)] for k, rows in (("%s:b%d", d.get(handle).face_ids), ("%s:eb%d", d.get(handle).edge_ids)) for i in range(len(rows))]
+        for p, h in found:
+            if h == handle and isinstance(p, dict):
+                p["pid"] = dict(zip(had, now))[int(p["pid"])]
+    return any(h for _p, h in found)
+
+
+def take_only(doc) -> str:
+    """While the tree makes no body yet, a feature that needs one works on the body that stands beside it, such as a block of the Box command. Gives the body's path in the tree."""
+    d = d_of(doc)
+    if any(e.wid is not None for _fid, e in context_tips(doc, None).values()):
+        return ""
+    free =[e for e in d.entities("model") if e.kind == "solidbody" and e.summary.get("solids") and lanes.path_of(d, e.handle) is None]
+    if len(free) > 1:
+        raise PartError("There are %d bodies beside the tree. Click a face of the one you mean and sketch on it, or pick its faces here." % len(free))
+    return lanes.adopt(doc, free[0].handle) if free else ""
+
+
 def make_ref(doc, kind, raw, ctx_fid, lane=None):
     d = d_of(doc)
     t = store.tree(d)
@@ -305,6 +345,15 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     if len(t["order"]) >= MAX_FEATURES:
         raise PartError("The part holds the most features it can.")
     check_params(ft, params)
+    numbers = {s.name for s in ft.refs if s.kind in ("face", "edge")}
+    as_pick = lambda p: {"pid": p} if isinstance(p, int) and not isinstance(p, bool) else p
+    refs = {k: ([as_pick(p) for p in v] if isinstance(v, list) else as_pick(v)) if k in numbers else v for k, v in (refs or {}).items()}
+    last = t["order"][-1] if t["order"] else ""
+    if take_in(doc, [p for raw in refs.values() for p in (raw if isinstance(raw, list) else [raw])]):
+        t = store.tree(d)
+        after = None if after == last else after
+    elif after in (None, last) and ft.needs_body and lane is None and (only := take_only(doc)):
+        t, after, lane = store.tree(d), None, only
     if after is None:
         after = t["rollback"] if t["rollback"] in t["order"] else (t["order"][-1] if t["order"] else "")
     if after and after not in t["order"]:
@@ -313,6 +362,7 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     if lane is None and ft.own_body:
         lane = "new" if any(r["type"] != "sketch" for r in store.ordered(d, t)) else ""
     fresh = lane == "new"
+    seek = lane is None and ft.type in SEEKING
     if lane is None:
         lane = infer_lane(doc, ft, refs, after or None)
     made = normalize_refs(doc, ft, refs, after or None, lane)
@@ -322,6 +372,9 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
         lane = fid
     values = {p.name: copy.deepcopy(p.default) for p in ft.params}
     values.update(copy.deepcopy(params or {}))
+    aim = ft.type in AIMED and "flip" not in (params or {})
+    if aim:
+        values["flip"] = ft.type == "extrude_cut" and on_face(d, made)
     name = check_label(d, label) if label else default_label(d, ft)
     rec = {"name": fid, "id": fid, "type": ft.type, "label": name, "params": values, "refs": made, "suppressed": bool(suppressed), "state": store.blank_state()}
     if lane:
@@ -337,8 +390,33 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     store.save_tree(d, t)
     report = after_edit(doc, start=fid)
     out = get_feature(doc, fid)
+    if (aim or seek) and missed(out):
+        ways = [not values["flip"], values["flip"]] if aim else [None]
+        others = [k for k in context_tips(doc, after or None) if k != lane] if seek else []
+        tries = [(lane, way) for way in ways if way is not None and way != values["flip"]] + [(k, way) for k in others for way in reversed(ways)]
+        for where, way in tries + [(lane, values.get("flip") if aim else None)]:
+            q = copy.deepcopy(store.get(d, fid))
+            if way is not None:
+                q["params"]["flip"] = way
+            q["lane"] = where
+            if not where:
+                q.pop("lane")
+            store.put(d, q)
+            report = after_edit(doc, start=fid)
+            out = get_feature(doc, fid)
+            if not missed(out):
+                break
     out["report"] = report
     return out
+
+
+def on_face(d, refs) -> bool:
+    rec = store.get(d, str((refs.get("sketch") or {}).get("id") or ""))
+    return rec is not None and (rec.get("params") or {}).get("plane") == "face"
+
+
+def missed(row) -> bool:
+    return row["state"].get("status") == "error" and "removes no material" in str(row["state"].get("message"))
 
 
 def carry_equations(d, fid) -> None:
@@ -534,6 +612,9 @@ def create_sketch(doc, name=None, plane="XY", offset=0.0, face=None, origin=None
     plane_rec = plane
     if face is not None:
         params["plane"] = "face"
+        last = (store.tree(d)["order"] or [""])[-1]
+        if take_in(doc, [face]) and after == last:
+            after = None
         t = store.tree(d)
         ctx = after if after is not None else (t["rollback"] or (t["order"][-1] if t["order"] else None))
         refs["face"] = face

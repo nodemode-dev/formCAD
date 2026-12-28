@@ -12,7 +12,7 @@ from app.automation import macros
 from app.core import config
 
 CHOICES = ("ask", "allowed", "blocked")
-PROFILES = ("standard", "full", "restricted")
+PROFILES = ("standard", "full", "restricted", "readonly")
 HEADLESS_CHOICES = ("allow", "refuse")
 DEFAULTS = {"choice": "ask", "profile": "standard", "headless": "allow"}
 KEY = "agents"
@@ -37,7 +37,7 @@ FILE_KEY = re.compile(r"(^|_)(paths?|files?|filename|folders?)$")
 MAYBE_PATHS = frozenset({"template", "value", "photo", "photos", "image", "weather", "dir", "out", "csv", "bcf_out"})
 NAMED_PATHS = {"insert": ("name",), "-insert": ("name",), "compare": ("other",), "hatch.patterns": ("text",),"standards": ("standard",), "standardsbatch": ("standard",),
                "new": ("template",), "newfromtemplate": ("template",), "qnewtemplate": ("template",)}
-RESTRICTED_OUT = frozenset({"formcad_execute", "formcad_command_line", "formcad_script", "formcad_export", "formcad_graph_run", "formcad_open_document"})
+RESTRICTED_OUT = frozenset({"formcad_execute", "formcad_steps","formcad_command_line", "formcad_script", "formcad_export", "formcad_graph_run", "formcad_open_document"})
 
 BLOCKED = "The person has blocked outside agents in FormCAD's settings. Do not retry unless they ask you to."
 NO_WINDOW = "The FormCAD window is not open, so nobody can approve this change. Ask the person to open FormCAD and allow agents there, then retry."
@@ -55,7 +55,14 @@ _waiting: dict[str, dict] = {}
 _sessions: dict[str, str] = {}
 _for_now: list[dict] = []
 HEADLESS = {"on": False}
-RANK = {"restricted": 0, "standard": 1, "full": 2}
+RANK = {"readonly": 0, "restricted": 1, "standard": 2, "full": 3}
+READING = ("This agent may only read: the read-only profile is on (Settings, Agents, or --read-only when the server was started). %s changes something, so nothing was done.")
+LOOKING = frozenset({"formcad_open_document", "formcad_execute", "formcad_steps"})
+LOOKS = {
+    "review_edit": ("list", "marks", "find_sheet", "punch_list", "text", "search", "signatures", "layers", "form", "compare_sets"), "takeoff_edit": ("list", "recipes", "prices", "quotes", "summary", "compare"),
+    "sheets_edit": ("list",), "building_phases": ("phases", "worksets", "room_types", "names"), "steel_edit": ("profiles", "checks", "set"),
+}
+MOVES_THE_VIEW = frozenset({"pan", "zoom", "regen", "regenall", "redraw", "preview"})
 
 
 class SettingError(ValueError):
@@ -364,7 +371,9 @@ def _ask(who: Caller, what: str, level: str, folder: str, notes: list | None, wa
         _waiting[rid] = request
     _publish({"type": "consent", "event": "asked", "request": public(request)})
     try:
-        answered = request["done"].wait(wait_s)
+        from app.automation import calls
+
+        answered = calls.wait(request["done"], wait_s)
     finally:
         with _lock:
             gone = _waiting.pop(rid, None) is not None
@@ -410,7 +419,7 @@ def _settle(request: dict, reply: str, choice: str) -> None:
 def choose_profile(asked: str, tab: bool) -> str:
     asked = (asked or "").strip().lower()
     if asked and asked not in PROFILES:
-        raise SettingError("Unknown MCP profile %r: the profiles are standard, full and restricted." % asked)
+        raise SettingError("Unknown MCP profile %r: the profiles are standard, full, restricted and readonly." % asked)
     ceiling = "full" if tab else state()["profile"]
     if asked and RANK[asked] < RANK[ceiling]:
         return asked
@@ -446,6 +455,10 @@ def offered(tool: dict, profile: str) -> bool:
     from app.automation import forms
 
     name = tool["name"]
+    if profile == "readonly":
+        if name == "formcad_open_document":
+            return state()["profile"] != "restricted"
+        return name in LOOKING or name in LOOKS or bool((tool.get("annotations") or {}).get("readOnlyHint")) and name[4:] not in MOVES_THE_VIEW
     if name.startswith("cmd_") and name[4:] not in forms.CURATED and not (tool.get("annotations") or {}).get("readOnlyHint"):
         return False
     if profile == "standard":
@@ -461,6 +474,27 @@ def path_refusal(tool: dict, args: dict, profile: str) -> str | None:
     if _names_file({k: v for k, v in args.items() if str(k) != "document"}):
         return RESTRICTED % tool["name"]
     return None
+
+
+def reading_refusal(tool: dict, args: dict) -> str | None:
+    """Why the read-only profile refuses this call, or nothing. A dry run changes nothing, but it is refused as well: it runs the command."""
+    from app.automation import forms
+    from app.cmd import registry
+
+    name = tool["name"]
+    if name == "formcad_steps":
+        return next((why for why in (reading_refusal(t, a) for t, a in forms.inner_calls(args)) if why), None)
+    if name == "formcad_execute":
+        spec = registry.resolve(str(args.get("command") or "").lstrip("'"))
+        if spec is None or forms.only_reads(spec.name) and spec.name not in MOVES_THE_VIEW:
+            return None
+        return READING % spec.name.upper()
+    if name == "formcad_open_document" or (tool.get("annotations") or {}).get("readOnlyHint"):
+        return None
+    if name in LOOKS:
+        what = str(args.get("what") or "")
+        return None if what in LOOKS[name] else READING % ("%s %s" % (name, what)).strip() + " It may use %s for what." % ", ".join(LOOKS[name])
+    return READING % name
 
 
 def asked_what(tool: dict) -> str:

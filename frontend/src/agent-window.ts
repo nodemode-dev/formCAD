@@ -2,13 +2,23 @@ import { drawingCanvas } from './canvas/mount';
 import { call } from './io/api';
 import { events, type WindowEvent } from './io/events';
 import { docStore } from './ui/doc-store';
+import { askGuided, type GuideAsk } from './ui/guide/guided';
 import { view3d } from './view3d/mount';
 
-let commandActive = false;
-document.addEventListener('formcad:command-state', (e) => {
-  const state = (e as CustomEvent<{ state?: { active?: boolean } }>).detail?.state;
-  commandActive = !!state?.active;
-});
+interface Running { active?: boolean; command?: string; prompt?: string }
+let running: Running | null = null;
+for (const name of ['formcad:command-state', 'formcad:cmdline-applied']) {
+  document.addEventListener(name, (e) => {
+    const d = (e as CustomEvent<{ doc?: string; state?: Running }>).detail;
+    if (d?.state && (!d.doc || d.doc === docStore.activeId)) running = d.state;
+  });
+}
+docStore.onChange(() => { if (!docStore.current()) running = null; });
+
+const dialog = (): string => {
+  const open = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"]')).filter((n) => n.offsetWidth > 0).pop();
+  return open ? (open.getAttribute('aria-label') ?? open.querySelector('.cv-dialog-title, h1, h2')?.textContent ?? '').trim() || 'dialog' : '';
+};
 
 function windowState(): Record<string, unknown> {
   const doc = docStore.current();
@@ -26,7 +36,10 @@ function windowState(): Record<string, unknown> {
     view2d: v ? { center: [v.cx, v.cy], height: v.height, width: v.width, renderer: cv?.renderer } : null,
     workspace: document.querySelector<HTMLElement>('.cv-app')?.dataset.workspace ?? null,
     window: { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio, focused: document.hasFocus(), hidden: document.hidden },
-    commandActive,
+    commandActive: !!running?.active,
+    command: running?.active ? running.command ?? '' : '',
+    prompt: running?.active ? running.prompt ?? '' : '',
+    dialog: dialog(),
   };
 }
 
@@ -60,13 +73,14 @@ function capture(e: WindowEvent): Record<string, unknown> {
   return { png: compose(cv.snapshot(), size), view: '2d', space: docStore.current()?.space ?? null, document: docStore.activeId };
 }
 
-events.on('window', (raw) => {
-  const e = raw as WindowEvent;
+async function answer(e: WindowEvent): Promise<void> {
   let reply: Record<string, unknown>;
   try {
-    reply = e.request === 'capture' ? capture(e) : { state: windowState() };
+    reply = e.request === 'capture' ? capture(e) : e.request === 'guide' ? { guide: await askGuided(e as GuideAsk) } : { state: windowState() };
   } catch (err) {
     reply = { error: err instanceof Error ? err.message : 'The window could not answer.' };
   }
-  void call('POST', `/api/window/replies/${encodeURIComponent(e.rid)}`, reply).catch(() => undefined);
-});
+  await call('POST', `/api/window/replies/${encodeURIComponent(e.rid)}`, reply).catch(() => undefined);
+}
+
+events.on('window', (raw) => { void answer(raw as WindowEvent); });

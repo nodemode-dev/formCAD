@@ -72,7 +72,7 @@ export function agentRows(register: (sync: () => void) => void): HTMLElement[] {
 
   const grants = grantRows();
   const choice = choiceGroup((v) => write({ choice: v }));
-  const profile = selectRow(t('Tools offered to agents'), [['standard', t('Standard')], ['full', t('Full')], ['restricted', t('Restricted')]], (v) => write({ profile: v as Settings['profile'] }));
+  const profile = selectRow(t('Tools offered to agents'), [['standard', t('Standard')], ['full', t('Full')], ['restricted', t('Restricted')], ['readonly', t('Read only')]], (v) => write({ profile: v as Settings['profile'] }));
   const headless = segRow(t('When no window is open'), [['allow', t('Allow')], ['refuse', t('Refuse')]], (v) => write({ headless: v as Settings['headless'] }));
   controls.append(
     choice.el,

@@ -1,0 +1,50 @@
+.rfi-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.rfi-bar > span { margin-right: var(--space-1); color: var(--text-secondary); font-size: var(--fs-12); }
+.rfi-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+.rfi-tabs > .bim-tab { min-width: 0; padding: 0 var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfi-tabs b { font-variant-numeric: tabular-nums; }
+.rfi-tabs > .is-late b { color: var(--danger-text); }
+.rfi-list.bim-list { height: 216px; }
+.rfi-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-2); row-gap: 1px; align-items: baseline; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-1); box-shadow: inset 3px 0 0 var(--rfi-tone, transparent); cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 42px; }
+.rfi-row:hover { background: var(--bg-hover); }
+.rfi-row.is-on { background: var(--accent-soft); }
+.rfi-row[data-tone="late"], .rfi-row[data-tone="back"] { --rfi-tone: var(--danger); }
+.rfi-row[data-tone="mine"] { --rfi-tone: var(--accent-color); }
+.rfi-row[data-tone="open"] { --rfi-tone: var(--warn); }
+.rfi-row[data-tone="done"] .rfi-title, .rfi-row[data-tone="draft"] .rfi-title { color: var(--text-secondary); }
+.rfi-no { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rfi-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfi-pill { padding: 0 var(--space-1); border: 1px solid var(--line-2); border-radius: var(--radius-pill); color: var(--text-primary); font-size: var(--fs-11); white-space: nowrap; }
+.rfi-row > .rfi-next { grid-column: 1 / 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfi-next, .rfi-due { min-height: 1.3em; color: var(--text-secondary); font-size: var(--fs-11); }
+.rfi-due { text-align: right; }
+.rfi-row[data-tone="late"] .rfi-due { color: var(--danger-text); }
+.rfi-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); font-size: var(--fs-13); }
+.rfi-panel .rfi-none.bim-list { height: 48px; }
+.rfi-panel .is-stack.cv-field { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+.rfi-area textarea { box-sizing: border-box; width: 100%; height: auto; min-height: 60px; padding: var(--space-1) var(--space-2); line-height: 1.4; resize: vertical; }
+.rfi-steps, .rfi-talk { display: grid; gap: 2px; }
+.rfi-step { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid var(--line-1); border-radius: var(--radius-sm); font-size: var(--fs-12); }
+.rfi-step > b { font-weight: 500; overflow-wrap: anywhere; }
+.rfi-step > span { color: var(--text-secondary); }
+.rfi-step > em { grid-column: 1 / 3; font-style: normal; color: var(--text-secondary); overflow-wrap: anywhere; }
+.rfi-step > em:empty { display: none; }
+.rfi-step[data-stamp="Approved"] > span, .rfi-step[data-stamp="Approved as noted"] > span, .rfi-step[data-stamp="Done"] > span { color: var(--text-primary); }
+.rfi-step[data-stamp="Rejected"] > span, .rfi-step[data-stamp="Revise and resubmit"] > span { color: var(--danger-text); }
+.rfi-open { color: var(--text-secondary); font-size: var(--fs-12); }
+.rfi-talk > .rvw-said { white-space: pre-wrap; border: 1px solid var(--line-1); border-radius: var(--radius-sm); }
+.rfi-talk > .is-official { border-color: var(--accent-line); }
+.rfi-links { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.rfi-link, .rfi-file { display: flex; min-width: 0; max-width: 100%; }
+.rfi-link > [data-a="go"], .rfi-file > [data-a="save"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfi-link.is-lost > [data-a="go"] { color: var(--text-secondary); text-decoration: line-through; }
+.rfi-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-1); }
+.rfi-file { flex-wrap: wrap; }
+.rfi-file > img { width: 100%; height: 72px; object-fit: contain; background: var(--bg-tertiary); border-radius: var(--radius-sm); }
+.rfi-file > [data-a="save"] { flex: 1 1 0; min-width: 0; text-align: left; }
+.rfi-log > summary { color: var(--text-secondary); font-size: var(--fs-12); cursor: pointer; }
+.rfi-log > div { max-height: 200px; overflow-y: auto; }
+.rfi-where { color: var(--text-primary); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.rfi-state { min-height: 1.4em; color: var(--text-secondary); font-size: var(--fs-12); }
+.rfi-state.is-bad { color: var(--danger-text); }
+.rfi-panel.is-making > .rfi-detail { display: none; }

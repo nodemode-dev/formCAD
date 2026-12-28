@@ -9,6 +9,7 @@ from app.building import holding, rooms, walls
 KINDS = ("slab", "ceiling", "roof", "opening")
 SIDES = ("outer", "middle", "inner")
 CURTAIN = 150.0
+SHORT = 500.0
 Q = 1000.0
 
 
@@ -161,6 +162,45 @@ def settle(h: dict, e: dict) -> bool:
         return False
 
 
+def _carried(h: dict, e: dict) -> list:
+    """The walls under the eaves of a pitched roof as (id, top above the storey, what the slope falls from the outer face to the edge of the roof)."""
+    if e["kind"] != "roof" or e["roof"] == "flat" or not e.get("bound"):
+        return []
+    from app.building import shapes
+
+    n = len(e["outline"])
+    sl = shapes.slopes(e) if e["roof"] in ("hip", "gable") else [float(e["slope"]) if i == e.get("edge", 0) % n else None for i in range(n)]
+    ccw = M.area(e["outline"]) > 0
+    floor = M.storey(h, e["storey"])["elevation"]
+    out = []
+    for r, s in zip(e["bound"], sl):
+        w = h["elements"].get(r["w"]) if r and "f" in r and s is not None else None
+        if w is None or (w.get("attach") or {}).get("top"):
+            continue
+        way = -r["d"] if ccw else r["d"]
+        past = r["o"] * way - thick(w) * (1 - r["f"] * way) / 2.0
+        out.append((w["id"], M.base_z(h, w) + M.tall(h, w) - floor, max(0.0, past) * math.tan(math.radians(s))))
+    return out
+
+
+def rests(h: dict, e: dict) -> float | None:
+    """The offset at which a pitched roof lies on the walls under its eaves; None when it follows none."""
+    return max((top - fall for _w, top, fall in _carried(h, e)), default=None)
+
+
+def _lower(h: dict, e: dict, was: dict, before: dict) -> None:
+    """Keeps a roof on its walls when its slope or their height changed: one that lay on them lies on them again, any other keeps its distance."""
+    if abs(float(was.get("offset") or 0.0) - float(e.get("offset") or 0.0)) > 1e-6 or was["storey"] != e["storey"] or was.get("roof") != e.get("roof"):
+        return
+    old, new = rests(before, was), rests(h, e)
+    if old is None or new is None or abs(old - new) < 1e-6:
+        return
+    if abs(old - float(was.get("offset") or 0.0)) > 1.0:
+        falls = [max((fall for _w, _top, fall in _carried(x, y)), default=0.0) for x, y in ((before, was), (h, e))]
+        new = float(was.get("offset") or 0.0) + falls[0] - falls[1]
+    M.renew(h, e["id"], {**e, "offset": new})
+
+
 def _sig(w: dict) -> list:
     return [w["kind"], w["start"], w["end"], float(w.get("bulge") or 0.0), thick(w)]
 
@@ -185,6 +225,8 @@ def follow(old: dict, h: dict) -> list:
                 continue
         if any(r and moved(r["w"]) for r in e["bound"]) and settle(h, e):
             done.append(e["id"])
+        if e["kind"] == "roof" and (was.get(e["id"]) or {}).get("bound"):
+            _lower(h, h["elements"][e["id"]], was[e["id"]], old)
     return done
 
 
@@ -309,6 +351,49 @@ def _around(h: dict, found: list) -> list:
     return out
 
 
+def _standing(h: dict, rows: list) -> list:
+    """Walls that end inside a room, so that the room lies on both of their faces."""
+    sides: dict = {}
+    for _p, _q, r in rows:
+        if r and r.get("f"):
+            sides.setdefault(r["w"], set()).add(r["f"])
+    return [h["elements"][w] for w, s in sides.items() if len(s) == 2]
+
+
+def _smoothed(ring: list, width: float) -> list:
+    """The outline of a room without the slits that walls ending inside it leave."""
+    way = 1.0 if M.area(ring) > 0 else -1.0
+    path = [(int(round(p[0] * Q)), int(round(p[1] * Q))) for p in (ring if way > 0 else ring[::-1])]
+    big = max(rooms.grow(rooms.grow([path], width / 2.0 + 1.0), -width / 2.0 - 1.0) or [[]], key=lambda p: abs(pyclipper.Area(p)) if p else 0.0)
+    out = [[x / Q, y / Q] for x, y in pyclipper.CleanPolygon(big, 1.0 * Q)] if big else []
+    if len(out) < 3:
+        return ring
+    return out if (M.area(out) > 0) == (way > 0) else out[::-1]
+
+
+def _told(h: dict, standing: list, found: list) -> None:
+    """Says which wall ends shortly before another one, so that a room runs on where a corner was meant."""
+    for w in standing:
+        if _curved(w):
+            continue
+        for end, other in (("start", "end"), ("end", "start")):
+            u = walls._unit(w[other], w[end])
+            tip = (w[end][0] + u[0], w[end][1] + u[1])
+            gap = min((walls.nearest(o, tip)[0] - thick(o) / 2.0 + 1.0 for o in found if o["id"] != w["id"]), default=0.0)
+            if 2.0 < gap < SHORT:
+                holding.say(h, "%s ends %d mm before the next wall. The outline runs on through the gap; make the wall longer to close the room." % (w["id"], round(gap)))
+
+
+def _eaves(h: dict, rows: list, found: list, raw: dict, over: float) -> float:
+    """How high a roof begins so that it lies on the walls under it: at the highest of them, and lower by what the slope falls over the overhang."""
+    ring, tied = [p for p, _q, _r in rows], {r["w"] for _p, _q, r in rows if r}
+    mine = [w for w in found if w["id"] in tied or rooms._inside(walls.at(w, walls.length(w) / 2.0)[0], ring)] or found
+    top = max(M.base_z(h, w) + M.tall(h, w) for w in mine) - M.storey(h, raw["storey"])["elevation"]
+    if str(raw.get("roof") or "flat") == "flat" or over <= 0:
+        return top
+    return top - over * math.tan(math.radians(M.num(raw.get("slope", 30), "slope", 0, 75)))
+
+
 def from_walls(h: dict, raw: dict) -> list:
     """Floors, ceilings or roofs from walls: one room around a point, the walls named, or every closed ring of the storey."""
     raw = dict(raw)
@@ -339,14 +424,28 @@ def from_walls(h: dict, raw: dict) -> list:
         rings = _around(h, found) if found else []
         if not rings:
             raise M.BuildingError("These walls do not close a ring." if ids else "No walls on this storey close a ring.")
+    free = kind == "roof" and raw.get("offset") is None
     made = []
     for ring in rings:
         rows = tie(ring, found)
         native = "inner" if at is not None else "outer"
+        if native == "inner":
+            standing = _standing(h, rows)
+            _told(h, standing, found)
+            if standing and (side != native or over):
+                ring = _smoothed(ring, max(thick(w) for w in standing))
+                rows = tie(ring, found)
         got = rebuild(h, _place(rows, "native" if side == native else side, over))
-        if got is None:
+        if got is None or (native == "inner" and side != native and over >= 0 and rooms._shared(rooms._paths({"outline": ring}), rooms._paths({"outline": got[0]})) < 0.995 * abs(M.area(ring))):
             raise M.BuildingError("No outline can be made from these walls.")
-        e = M.add(h, {**raw, "outline": got[0], "bound": got[1]})
+        e = M.add(h, {**raw, **({"offset": _eaves(h, rows, found, raw, over)} if free else {}), "outline": got[0], "bound": got[1]})
+        under = _carried(h, e) if free else []
+        if under:
+            e = M.renew(h, e["id"], {**e, "offset": rests(h, e)})
+            low = min(under, key=lambda x: x[1])
+            gap = max(x[1] for x in under) - low[1]
+            if gap > 1.0:
+                holding.say(h, "The walls under the eaves are not equally high. The roof lies on the highest one; %s ends %d mm lower." % (low[0], round(gap)))
         made.append(e["id"])
         for q in holes:
             cut = rebuild(h, tie(q, found))

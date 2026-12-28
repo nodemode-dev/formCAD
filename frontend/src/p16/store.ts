@@ -26,7 +26,7 @@ export const NATIVE = 'B';
 
 export interface Pick { model: string; id: number; guid: string; cls: string }
 export interface Find { page: number; at: number[]; box: number[]; score: number; angle: number; mirrored: boolean; sure: boolean; keep: boolean; reads?: string }
-export interface Lit { set: string; page: number; box: number[]; what: 'added' | 'removed' | 'hit' }
+export interface Lit { set: string; page: number; box: number[]; what: 'added' | 'removed' | 'hit'; laid?: boolean }
 
 class BimStore {
   docId = '';
@@ -108,6 +108,13 @@ class BimStore {
 
   isBim(): boolean { return docStore.current()?.kind === 'bim'; }
   url(tail = ''): string { return docUrl(this.docId, tail ? `bim/${tail}` : 'bim'); }
+  private byId = new Map<string, Json>();
+  private byIdOf: unknown = null;
+  element(id: string): Json | undefined {
+    const all = this.building?.elements as Json[] | undefined;
+    if (this.byIdOf !== all) { this.byIdOf = all; this.byId = new Map((all ?? []).map((e) => [String(e.id), e])); }
+    return this.byId.get(id);
+  }
   models(): Json[] { return (this.sum?.models ?? []) as Json[]; }
   model(id: string): Json | undefined { return this.models().find((m) => m.id === id); }
 
@@ -230,6 +237,10 @@ class BimStore {
 
   async installWorker(): Promise<void> {
     try { this.worker = await req<Json>('POST', '/api/bim/worker/install'); this.emit(); } catch (e) { toast(text(e), 'error'); }
+  }
+
+  async workerJob(job: 'install/cancel' | 'remove'): Promise<void> {
+    try { this.worker = await req<Json>('POST', `/api/bim/worker/${job}`); this.emit(); } catch (e) { toast(text(e), 'error'); }
   }
 
   setPick(p: Pick | null, many = false): void {

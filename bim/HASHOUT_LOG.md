@@ -2,6 +2,26 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW16 v0.96.0 the last few elements no longer take all the time (bim_disk.py, bim_direct.py)
+
+**Measured first.** Nine models from three programs, 5 to 49 MB. The first part came in 1 to 4 s and the whole took up to 109 s, because the kernel spent its time on few elements: 26 of 5,837 in one model took 100 s.
+
+**What is read directly now.** Faces with more than 400 corners (by constrained triangulation), round bars along lines and arcs, walls given as a skin with openings in them, bodies in the main context (how IFC2X3 files are often written), a second body (the kernel takes the first as well), a colour given as a factor, and the colour of the body below a cut. Four-sided faces are done together, small ones in plain numbers instead of small arrays.
+
+**Checked** against the kernel, element by element, on 25,171 elements: box, area, volume and colour are equal, but for 458 skins of open or mixed faces where only the volume differs. One of those that was looked at closely is closed here and is not when the kernel has turned some of its faces.
+
+**What stays with the kernel:** a path that is only partly used, a path with a kink, hollow bars, faces that cross themselves with more than 60 corners. Clipping corners off such faces gave six shapes that were not the kernel's.
+
+## BW15 v0.89.0 more bodies without the kernel, in steps, and damaged sources (bim_solids.py, bim_direct.py, bim_methods.py `geometry_part`, bim_build.py, bim_native.py)
+
+**What is read directly now.** Openings, walls with slanted ends, cuts by half spaces, rolled and round sections, arcs in outlines, the colour of a single material. A high-rise of 11,760 elements took 182 s with 0.9.0 and takes 5 to 8 s, with the same class, box, volume and colour for every element. Cuts across an arc differed by 2 in 100,000 and go to the kernel; so does everything unusual.
+
+**In steps.** `geometry_part` gives what is read after about 3 seconds, so the window shows the first part early and can stop. In total it takes a third longer.
+
+**Damaged sources.** A wrong character in the unit line was read without an error, products were lost, and saving wrote that over the original. The worker now reports lines it could not read.
+
+**Release.** All of this needs 0.9.0-3; 0.9.0-2 was built from the code of 0.86.0 (BW14). With an older worker the engine asks for `geometry_part`, gets no such method and reads in one go.
+
 ## BW14 v0.86.0 needs a new release (bim_build.py, bim_native.py, bim_coord.py, bim_methods.py)
 
 The source holds four things that release 0.9.0 does not: quantities taken from the engine's solids, the GlobalIds of elements that came from another program's file, IFC2X3 models made editable, and changed materials named in a comparison. The engine says so in plain words when it meets the old worker. Clash checks and comparisons moved to the engine; the worker's own remain for older engines.

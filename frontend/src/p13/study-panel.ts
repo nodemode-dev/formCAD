@@ -1,6 +1,8 @@
+import { confirmAction } from '../ui/dialogs';
 import { docStore } from '../ui/doc-store';
 import type { DockPanel } from '../ui/dock';
 import { el, patchList, q, setClass, setHidden, setText } from '../ui/dom';
+import { megabytes } from '../ui/guide/kernel-news';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { button, buttons, checkCtl, selectCtl } from '../u8/ui';
@@ -54,7 +56,9 @@ export function studyPanel(): DockPanel {
       const typeSel = selectCtl('Study type', []);
       const mesherNote = el('<p class="u8-note sm-mesher"></p>');
       const mesherBtn = button('Install mesher', () => { void sim.installMesher(); }, 'primary');
-      const mesherRow = buttons(mesherBtn);
+      const mesherStop = button('Cancel', () => { void sim.mesherJob('install/cancel'); });
+      const mesherAway = button('Remove', () => { void confirmAction(t('Remove the mesher'), t('Remove the mesher from this computer? Your studies keep their results. New ones can be solved again after installing it anew.'), t('Remove'), true).then((yes) => { if (yes) void sim.mesherJob('remove'); }); });
+      const mesherRow = buttons(mesherBtn, mesherStop, mesherAway);
       mesherRow.hidden = true;
       sTree.body.append(list, empty, typeSel.el, buttons(button('New study', () => { void newStudy(); }, 'primary'), button('Delete', () => { void deleteSelected(); })), mesherNote, mesherRow);
 
@@ -319,8 +323,12 @@ export function studyPanel(): DockPanel {
         const msg = m.available === false ? `${t('The mesher is not installed')}${m.message ? `: ${m.message}` : ''}` : m.available ? `${t('Mesher')} ${m.version ?? ''}` : '';
         setText(mesherNote, m.installing ? `${m.message ?? t('Installing the mesher')} ${Math.round((m.progress ?? 0) * 100)}%` : msg);
         setClass(mesherNote, 'is-bad', m.available === false && !m.installing);
-        setText(mesherBtn, m.available && m.newer ? `${t('Download the newer mesher')} (${m.newer})` : t('Install mesher'));
-        setHidden(mesherRow, (m.available !== false && !m.newer) || !!m.installing);
+        setText(mesherBtn, `${m.available && m.newer ? `${t('Download the newer mesher')} (${m.newer})` : t('Install mesher')}${megabytes(m.downloadMb)}`);
+        const settled = (m.available !== false && !m.newer) || !!m.installing;
+        setHidden(mesherBtn, settled);
+        setHidden(mesherStop, !m.installing);
+        setHidden(mesherAway, !m.removable);
+        setHidden(mesherRow, settled && !m.installing && !m.removable);
       }
 
       function paintRun(): void {

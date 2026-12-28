@@ -2,6 +2,78 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Typing slips, languages and places · v1.1.0 to v1.3.0 (ui/ask.ts, ui/ask-words/, ui/guide/guided/, p16/lengths.ts, part/fields.ts)
+
+**Slips.** A word that no tool knows is taken for the nearest one, one slip up to seven letters and two from eight on. Known words are never changed.
+
+**Languages.** `ask-words/` turns the words of a language into the English ones that the phrases use, so there is one table of phrases. The language of the browser is tried too while the window is English. The tables were written without native speakers.
+
+**Where a tool stands.** `SPOTS` names the button in the open panel for tools that no menu holds.
+
+**Escape** keeps the points it took, for one Ctrl+Y or the button in the message.
+
+**Two numbers.** `;` and `x` part two sizes beyond doubt. A comma between plain numbers stays a place or two sides, and the label says X and Y. In feature forms one comma is a decimal sign, except beside a point or in a function.
+
+## Guided finds tools by sentences · v0.99.0 (ui/ask.ts, ui/ask-phrases.ts, ui/guide/guided/)
+
+**How it finds.** `ask-phrases.ts` holds what people say for each tool. `ask.ts` brings a wish and these phrases to the same words (turns of speech first, then endings, then words that mean the same) and compares them; rare words count for more, small words not at all. A wish is looked up as a whole and step by step. `placeOfTool` puts the tools of the open kind of work in front. It is a table and arithmetic, about 7 ms a wish, no model and no network.
+
+**Teaching it.** When a sentence finds the wrong tool, add the way to say it to `ask-phrases.ts`, not a rule. A rule in `TURNS` is for a turn that says something in itself, such as "too short". `tests/unit/ask-wishes.json` has 151 sentences that must keep working. To see how it does on new ones, write them before looking at the phrases and count them once.
+
+**Languages.** The phrases are English. In other languages the names and the explanations of the tools are searched by the beginnings of the words.
+
+**The card** has its own lane through `.has-guided`, so it covers nothing and the drawing does not jump when a tool runs. A ring goes only round what can be reached now.
+
+## Edges, bodies and typed amounts · v0.98.0 (part/feature-editor.ts, view3d/pick.ts, ui/number-fields.ts, p16/lengths.ts)
+
+While FILLETEDGE, CHAMFEREDGE or BLENDEDGE waits for edges, `wantsEdges` makes a click add an edge without Shift. A picked edge or face is sent with its body, so the engine can take a body into the tree that has no feature yet. The click that enters a number field selects the number; a field with `data-numtext` counts as one. A comma between two lengths means two sides or a place; one comma in a single length is a decimal sign.
+
+## A window that asks for the currency · v0.97.0 (p16/takeoff-currency.ts)
+
+One window serves the import of prices, a changed currency and a new rate. It never asks the web by itself: `rates/online` is called after the warning is agreed to, each time. A rate that a person typed is not replaced by one of the bank.
+
+## Tools that come late, and an empty view · v0.96.0 (ui/tool-bar.ts, p16/stage.ts)
+
+The first tool bar is built before every module has added its commands. A set remembers which commands were missing and is built again once one of them is there. The 3D view of a building is cleared when a project has not answered after 400 ms; a quick change of project does not blink. The plan beside it keeps its old picture until the new one comes.
+
+## Schematics on a light ground · v0.94.0 (styles/tokens.css)
+
+The `--ec-*` colours were one set, chosen for a dark ground; the pale blue of the labels could not be read in light mode. Light mode now overrides the lines and texts. Copper keeps its red and blue in both.
+
+## Guided · v0.93.0 (ui/guide/guided/, styles/guided.css, agent-window.ts)
+
+**Two readers, one card.** A newcomer needs words and the next step; a person who knows CAD needs the name to type and where it is. The same card shows both, with other parts left out, so nothing has to be written twice.
+
+**No second list of tools.** Names, descriptions, short forms, menu places and keys come from the command table, the engine's catalogue and the menus. The tools to start with are the first of each group in the row that is on the screen. A new command is explained without an entry here.
+
+**Off by default.** It covers a corner of the drawing, and people who know FormCAD did not ask for it. The start page and Help offer it.
+
+**The card keeps its size** while its text changes, and gives way to the card of a lesson. While a command runs the card follows it; pointing at another tool explains that one and moving away goes back.
+
+**Agents** may find, point, say and lead round. They start nothing and do not switch the setting: the card shows for them and goes when it is closed, and says that an agent is speaking.
+
+## Typed coordinates: a point or a size · v0.91.3 (canvas/interact/controller.ts, `plainCoords`)
+
+Two settings, one for each reading that existed, both with the old behaviour as default: a rectangle with the pointer on the drawing (TYPEDRECT, a size) and everything else (TYPEDCOORDS, a point). Not one per workspace: the same numbers would draw different shapes depending on the area that is open. The window writes `@` before the text it sends, so the engine, scripts, routines and agents know nothing of it and always read a point.
+
+## Speed, touch, a plan to draw in and one search · v0.87.0 to v0.91.0 (canvas/packed.ts, touch/, p16/plan-view.ts, ui/command-palette.ts, ui/guide/, canvas/interact/pending.ts)
+
+**Large drawings.** The page keeps views on the numbers the engine sends and makes geometry, grips and boxes only when asked. The other reads of a drawing wait for its scene, 8 seconds at most; some 30 requests at once were refused and repeated while it was made.
+
+**No click is lost.** Clicks, Enter and Space wait while an answer is on its way and then act on the prompt that came. Escape drops what waits.
+
+**Touch.** A drag while a point is asked aims 52 px above the finger, because the finger hides the point. The pen counts as a mouse.
+
+**The browser edition loads one OpenCascade.** The IFC reader and the kernel each carry one, and the first to load broke the other; that is why drawn areas made no solid. The page offers a restart and brings the drawings back.
+
+**The plan of a storey** is drawn from the engine's cut and changed with the same tools as the 3D view. A door goes into the wall whose face was clicked; the point used to be carried through to the floor behind it.
+
+**One search** finds commands, typed names, settings and the manual. The two older ones gave different answers.
+
+**Drafting settings** are kept between starts, and only what somebody chose is written. New drawings take the units of the country, asked once.
+
+**Courses.** The engine owns the lessons: each step has a check that reads the document and an action that carries it out. The window only shows and points.
+
 ## Workspaces for daily work · v0.86.0 (p16/review-*.ts, view3d/sketch-backdrop.ts, ui/trade/*, ui/recovery.ts, ui/save-conflict.ts, ui/titlebar-tools.ts)
 
 **Review.** The sheet is one picture and one ink layer; moving the view only transforms both, and the sharp picture comes when the view rests. Letters pick tools only while a sheet is open and no field has the keyboard. The trade toolbar and the review bar call the same `useTool`, so text is typed on the sheet from both. Set Scale with a known length uses the tool `known`; the tool `calibrate` of takeoff has its own length and gave a wrong scale. A markup change reads only `review` again.

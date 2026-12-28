@@ -1,8 +1,8 @@
-from app.cmd import units
+from app.cmd import morevars, ucs, units
 from app.lisp.lib_ent import doc_of
 from app.lisp.printer import prin1
 from app.lisp.registry import bad_type, bad_value, fn, integer, num, string
-from app.lisp.types import Cons, LispError, from_list, is_num
+from app.lisp.types import Cons, LispError, from_list, is_num, point_of
 from app.sysvars import registry as sv
 
 TABLES = {"LAYER": "layers", "LTYPE": "linetypes", "STYLE": "textstyles", "BLOCK": "blocks", "DIMSTYLE": "dimstyles", "APPID": "appid", "VIEW": "views", "UCS": "ucs", "VPORT": "vports"}
@@ -172,7 +172,18 @@ def f_angtof(L, s, mode=None):
 
 @fn("trans", 3, 4)
 def f_trans(L, pt, frm, to, disp=None):
-    return pt
+    p = point_of(pt)
+    if p is None:
+        raise bad_type("2D/3D point", pt)
+    plane = ucs.current(doc_of(L))
+    if plane.world:
+        return pt
+    p = p + [0.0] * (3 - len(p))
+    if frm == 1:
+        p = plane.turn(p) if disp is not None else plane.to_world(p)
+    if to == 1:
+        p = plane.turn_back(p) if disp is not None else plane.from_world(p)
+    return from_list([float(v) for v in p])
 
 
 def to_py(v):
@@ -196,8 +207,13 @@ def from_py(v):
 @fn("getvar", 1, 1)
 def f_getvar(L, name):
     string(name)
+    doc = doc_of(L)
+    if name.upper() in ("LASTPOINT", "VIEWCTR"):
+        return from_py(ucs.current(doc).from_world(sv.get_var(doc, name)))
+    if morevars.known(name) and not sv.known(name.upper()):
+        return from_py(morevars.get(doc, name))
     try:
-        v = sv.get_var(doc_of(L), name, radians=True)
+        v = sv.get_var(doc, name, radians=True)
     except sv.SysvarError:
         return None
     return from_py(v)
@@ -209,6 +225,11 @@ def f_setvar(L, name, value):
     if value is not None and not (is_num(value) or type(value) is str or isinstance(value, Cons)):
         raise bad_type("numberp", value)
     py = to_py(value)
+    if morevars.known(name) and not sv.known(name.upper()):
+        try:
+            return from_py(morevars.put(doc_of(L), name, py))
+        except ValueError:
+            raise LispError("variable setting rejected: %s %s" % (name.upper(), prin1(value)))
     try:
         out = sv.set_var(doc_of(L), name, py, radians=True, create=False)
     except sv.SysvarError:

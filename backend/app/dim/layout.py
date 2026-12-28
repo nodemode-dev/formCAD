@@ -43,8 +43,21 @@ class Gen:
             return float(a)
         horizontal = int(self.V["DIMTIH"]) if inside else int(self.V["DIMTOH"])
         if horizontal:
-            return 0.0
+            return self.level
         return V_.readable(line_angle)
+
+    @property
+    def level(self) -> float:
+        """The angle of level text: the X axis of the coordinate system in which the dimension was made."""
+        return V_.readable(float(self.marks.get("level") or 0.0))
+
+    def bend(self, T, tip, rot) -> tuple:
+        """Where a short level line at the text begins and ends."""
+        u = (math.cos(self.level), math.sin(self.level))
+        sgn = 1.0 if dot(sub(T, tip), u) >= 0 else -1.0
+        way = mul(u, sgn)
+        end = sub(T, mul(way, self.support(rot, way) + self.gap))
+        return sub(end, mul(way, self.asz)), end
 
     def support(self, rot, dirv):
         b = self.block()
@@ -433,11 +446,8 @@ def gen_radius(g):
         land = g.asz if horiz else 0.0
         if not blk.empty:
             g.place(T, rot)
-            sgn = 1.0 if (T[0] - P[0]) >= 0 else -1.0
             if horiz and land > 0:
-                sup = g.support(rot, (sgn, 0.0))
-                end_text = (T[0] - sgn * (sup + g.gap), T[1])
-                elbow = (end_text[0] - sgn * land, end_text[1])
+                elbow, end_text = g.bend(T, P, rot)
                 out.seg(P, elbow, "dim")
                 out.seg(elbow, end_text, "dim")
             else:
@@ -494,11 +504,8 @@ def gen_diameter(g):
         horiz = int(V["DIMTOH"]) and g.marks.get("text_angle") is None
         if not blk.empty:
             g.place(T, rot)
-            sgn = 1.0 if (T[0] - near[0]) >= 0 else -1.0
             if horiz and g.asz > 0:
-                sup = g.support(rot, (sgn, 0.0))
-                end_text = (T[0] - sgn * (sup + g.gap), T[1])
-                elbow = (end_text[0] - sgn * g.asz, end_text[1])
+                elbow, end_text = g.bend(T, near, rot)
                 out.seg(near, elbow, "dim")
                 out.seg(elbow, end_text, "dim")
             else:
@@ -719,9 +726,9 @@ def gen_ordinate(g):
     F, E, O = xy(d.p13), xy(d.p14), xy(d.def_point)
     kind = g.marks.get("ordinate", "x")
     out = g.out
-    ax = 1 if kind == "x" else 0
-    along = (0.0, 1.0) if ax == 1 else (1.0, 0.0)
-    across = (1.0, 0.0) if ax == 1 else (0.0, 1.0)
+    turn = math.cos(d.rotation), math.sin(d.rotation)
+    side = (-turn[1], turn[0])
+    along, across = (side, turn) if kind == "x" else (turn, side)
     dv = dot(sub(E, F), along)
     sgn = 1.0 if dv >= 0 else -1.0
     start = add(F, mul(along, sgn * g.exo))
@@ -743,7 +750,7 @@ def gen_ordinate(g):
         if g.marks.get("text_angle") is not None:
             rot = float(g.marks["text_angle"])
         elif int(g.V["DIMTIH"]):
-            rot = 0.0
+            rot = V_.readable(float(d.rotation or 0.0))
         else:
             rot = V_.readable(V_.ang_of(along))
         sup = g.support(rot, lead)

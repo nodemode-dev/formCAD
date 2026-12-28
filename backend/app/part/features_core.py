@@ -298,7 +298,7 @@ def flat_of(step, spec):
         return {"origin": pl["origin"], "normal": pl["normal"]}
     from app.bodies import planesource
 
-    g = planesource.record(step.d, spec)["geometry"]
+    g = planesource.held(step, spec)
     return {"origin": g["origin"], "normal": g["z"]}
 
 
@@ -355,7 +355,32 @@ register(FeatureType("chamfer", "Chamfer", group="dressup", plan=dress_plan("cha
     Param("sizes", "json", None, label="Per edge sizes"),
 ], refs=[RefSlot("edges", "edge", multi=True, required=False, label="Edges"), RefSlot("faces", "face", multi=True, required=False, label="Faces"), RefSlot("face", "face", required=False, label="Distance face")], roles=("~",)))
 
-register(FeatureType("shell", "Shell", group="dressup", plan=dress_plan("shell", shell_build), params=[
+def shell_plan(step):
+    call = dress_plan("shell", shell_build)(step)
+    if step.refs("faces"):
+        return call
+    if step.p("direction") == "outward":
+        raise PartError("An outward wall needs an open side. Choose at least one face to remove, or build the wall inward.")
+    return {"run": lambda st: hollow(st, call)}
+
+
+def hollow(step, call):
+    """A closed body with a wall all round. Without an open face the kernel gives the space inside, which is then taken out of the body."""
+    from app.part.features_direct import free, kcall
+
+    room = kcall(call["method"], {**call["params"], "id": step.base})
+    if room.get("ok") is False:
+        return room
+    try:
+        res = kcall("boolean", {"op": "cut", "base": step.base, "tools": [room["id"]]})
+    finally:
+        free(room["id"])
+    if res.get("history"):
+        res["history"]["inputs"] = [i for i in res["history"]["inputs"] if i["id"] == step.base]
+    return res
+
+
+register(FeatureType("shell", "Shell", group="dressup", plan=shell_plan, params=[
     Param("thickness", "length", 1.0, min=0.0, label="Thickness"),
     Param("direction", "enum", "inward", choices=["inward", "outward"], label="Direction"),
     Param("join", "enum", "arc", choices=["arc", "intersection"], label="Corners"),

@@ -7,6 +7,7 @@ import { barFloor, menuCap, menuKeys, placeAt } from '../ui/menu';
 import { toast } from '../ui/toast';
 import { part, type Feature, type FeatureStatus } from './api';
 import { iconFor } from './kinds';
+import { makeDrawing } from './part-drawing';
 import { messageOf, partStore } from './store';
 
 type Item = { kind: 'row'; f: Feature } | { kind: 'bar' };
@@ -69,6 +70,7 @@ export function featureTreePanel(hooks: TreeHooks): DockPanel {
       tool('refresh', 'Rebuild', () => { void partStore.run((id) => part.rebuild(id, false)); });
       tool('history', 'Force a full rebuild', () => { void partStore.run((id) => part.rebuild(id, true)); });
       tool('ftRollback', 'Roll forward to the end', () => { void partStore.run((id) => part.rollback(id, null)); });
+      tool('dwViews', 'Make Drawing', () => { void makeDrawing(); });
       let dragging = false;
       let barAfter: string | null | undefined;
 

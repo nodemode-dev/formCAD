@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { languageFiles } from '../../demo/tools/languages.mjs';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const outDir = here('.');
@@ -76,7 +77,7 @@ export default {
   publicDir: false,
   json: { stringify: true },
   resolve: { alias: { '@fontsource': `${nm}/@fontsource` } },
-  plugins: [appShell(), classicScript(), finish(), escapeSymbols()],
+  plugins: [appShell(), languageFiles(frontend, outDir), classicScript(), finish(), escapeSymbols()],
   server: { host: false, port: 5392, strictPort: true, fs: { allow: [here('../..')] } },
   preview: { host: false, port: 5492, strictPort: true },
   build: {

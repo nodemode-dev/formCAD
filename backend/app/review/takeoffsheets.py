@@ -1,6 +1,7 @@
 import io
 import os
 
+from app.review import money as MN
 from app.review import pages as P
 from app.review import store as S
 from app.review import takeoff as T
@@ -242,8 +243,8 @@ def short(s: str, size: float, room: float) -> str:
 def summary_pages(R: dict, writer, title: str) -> int:
     before = len(writer.pages)
     tab = Table(writer, title)
-    money = "{:,.2f}".format
     cur = R.get("currency", "USD")
+    money = MN.written(cur)
     first = G.summary(R, "trade")
     tab.line([("Quantities and cost", 0)], 15.0)
     tab.y -= 4.0

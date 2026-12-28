@@ -1,6 +1,6 @@
 import struct
 
-from app.interchange.dwgcodec.bits import BitReader, BitWriter, crc8, mc_bytes, ms_bytes, read_mc, read_ms
+from app.interchange.dwgcodec.bits import TEXT_CODEC, BitReader, BitWriter, crc8, mc_bytes, ms_bytes, read_mc, read_ms
 from app.interchange.dwgcodec.dual import REGISTRY, Codec, is_entity, type_name
 
 CRC_SEED = 0xC0C1
@@ -151,7 +151,7 @@ def _common_handles(c: Codec, rec: dict, entity: bool) -> None:
                     c.write_handle(h, 5)
 
 
-def decode_object(buf, ver: int, classes: dict | None = None, offset: int = 0) -> dict:
+def decode_object(buf, ver: int, classes: dict | None = None, offset: int = 0, codec: str = TEXT_CODEC) -> dict:
     size, p = read_ms(buf, offset)
     hbits = 0
     if ver >= 2010:
@@ -162,6 +162,8 @@ def decode_object(buf, ver: int, classes: dict | None = None, offset: int = 0) -
     rec = {}
     nbits = size * 8
     r = BitReader(data, 0, nbits)
+    if codec != TEXT_CODEC:
+        r.codec = codec
     rec["type"] = t = r.ot(ver)
     rec["_name"] = type_name(t, classes)
     entity = is_entity(t, classes)

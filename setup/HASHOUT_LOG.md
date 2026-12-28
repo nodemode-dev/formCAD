@@ -2,6 +2,40 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Pictures of every area · v0.94.0 (make_pictures.py)
+
+Fifteen scenes, each with an engine and an empty data folder of its own, so a picture never depends on the one before. Preferences are written only for the Guided scene: any key of `formCAD.` in the browser store makes the app look like an old install, and the named tools above the drawing are missing. On light, the floor plan gets darker layer colours, because its yellow and cyan are meant for a black screen. `--large` keeps 2880 x 1720 copies for a website; they are not committed.
+
+## Collections of licence texts may grow · v0.91.3 (../release/formCAD-binaries/tools/preflight.py)
+
+A record names the hash of every licence text in its archive. The files `*-LIBRARIES-LICENCES.txt` gain texts for the next build, such as Expat for the mesher after 6.2.2608-2, and the record of a published release cannot follow. They are not compared any more; single licences still are.
+
+## Tests side by side, and only once · v0.91.3 (.github/workflows/ci.yml)
+
+**Side by side.** One Linux job ran all layers one after the other and took over 30 minutes. It is twelve jobs now, balanced by measured times and split by first letters, none waiting for another. The engine parts install no worker and no frontend. macOS has two parts because only about five macOS machines run at a time.
+
+**Only once.** The same files were tested on the pull request, on `main` and on `compile_v*`. The job `seen` compares the git tree of the pushed commit with the runs that passed. The tree, not the commit, because a merge commit is new even when no file changed. A pull request is always tested. When GitHub does not answer, everything is tested. The run still ends as passed, which is what formcompiler asks for.
+
+**On `main` the light jobs stay**, because caches made on a pull request are not shared with others and the Rust cache is saved on `main` only.
+
+**A step test must not depend on speed.** The IFC step test asked for more than one step of 5 ms, but the worker never makes one shorter than 0.1 s, and a fast machine was done in one. It reads 500 rings now.
+
+## Parts lists, smaller packages, pictures · v0.91.0 (../release/sbom/, single_files.py, audit_packages.py, make_pictures.py, notices_kernel_web.py)
+
+**Parts lists need no installed packages.** Licences and hashes of the Python packages stand in `python-packages.json`, made from PyPI by `pin_packages.py`; "BSD License" alone names no licence, so those were read in the package and stand in `READ`. Compiled libraries come from the release record. A gap fails the script. The rows under `earlier` in the library tables are works that published archives hold and new ones must not, such as GNU Readline.
+
+**Links in the Linux engine.** PyInstaller puts a link beside the Python libraries for every file in a package folder, and the deb, rpm and AppImage bundlers copy what a link points to. `single_files.py` removes the links nobody needs: 80 MB less installed.
+
+**Left out of the workers:** jedi and parso (5,500 files IPython asks for and does without), and on Linux Netgen's window and MPI libraries.
+
+**Known advisories** may stand in `known_advisories.json` with a reason why they do not reach FormCAD. One that does reach it but does little harm may be marked `accepted` while no update exists. The first is zbus (RUSTSEC-2026-0724), until the single-instance plugin allows zbus 6.9. The audit is not part of `ci.yml`, so a new advisory never stops a pull request that has nothing to do with it.
+
+**`ruff` finds faults, not taste.** The rules in `ruff.toml` are few on purpose.
+
+**The kernel in a page** (browser edition, Android) carries OpenCascade that the OCP.wasm project patched and linked statically into one file with its bindings. FormCAD changes nothing in it, but law 8 asks for unpatched libraries, and in an APK the file cannot be exchanged without building and signing again. So `build_android` leaves it out unless `FORMCAD_ANDROID_3D=1` asks for a test build, and the app draws in 2D. The browser edition keeps it: the owner decided so on 26 December 2026, as the one named exception, because without it the page has no 3D. The notices name the patches and where the source is.
+
+**Pictures** are taken with a fresh engine each: a second window of the same engine did not follow the document that was opened.
+
 ## Package names on Windows · after v0.85.3 (lib.sh `fc_lock_notes`, .github/workflows/ci.yml)
 
 The first kernel and mesher builds with licence files stopped on Windows: a line ending of Python's output stayed on the package name, and PyInstaller wrote a spec file with a broken string. Cutting one carriage return off each line did not help in the bash of Git for Windows. Everything that cannot be part of a package name is a separator now. The old test compared words after `split()`, which hides line endings; it compares bytes now, with three kinds of line ending, and the macOS and Windows jobs run the function itself.

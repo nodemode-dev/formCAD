@@ -1,5 +1,9 @@
 import { PathDialog, type FileKind } from './output/path-dialog';
 import { WEB, openLocal, saveLocal } from '../web/host';
+import { call } from '../io/api';
+import { confirmAction } from './dialogs';
+import { t } from './i18n';
+import { exportIfc, hasBuilding, IFC_OUT, isIfc, isProject } from './ifc-export';
 
 export type { FileKind } from './output/path-dialog';
 
@@ -52,6 +56,9 @@ export async function pickPath(mode: 'open' | 'save', title: string, suggested: 
     const exts = [...new Set(kinds.flatMap((k) => k.extensions))];
     return mode === 'open' ? openLocal(exts) : saveLocal(suggested, exts);
   }
+  const { inFolder, workFolder } = await import('./file-place');
+  const folder = await workFolder();
+  suggested = suggested && inFolder(suggested, folder);
   if (native()) {
     try {
       const dlg = await import('@tauri-apps/plugin-dialog');
@@ -65,14 +72,31 @@ export async function pickPath(mode: 'open' | 'save', title: string, suggested: 
     }
   }
   pathDialog ??= new PathDialog();
-  return pathDialog.ask(title, suggested, kinds, mode === 'save', okLabel);
+  for (;;) {
+    const said = await pathDialog.ask(title, suggested, kinds, mode === 'save', okLabel);
+    if (!said) return null;
+    const path = inFolder(said, folder);
+    if (mode === 'open') return path;
+    const there = await call<{ there: boolean }>('GET', `/api/files/there?path=${encodeURIComponent(path)}`).catch(() => ({ there: false }));
+    if (!there.there || await confirmAction(t('Replace the file?'), `${path}: ${t('A file of this name is there already. Replacing it cannot be undone.')}`, t('Replace'), true)) return path;
+    suggested = path;
+  }
 }
 
 export const pickOpenPath = (): Promise<string | null> => pickPath('open', 'Open', '', OPEN_KINDS, 'Open');
 export const pickSavePath = (suggested: string): Promise<string | null> => pickPath('save', 'Save As', suggested, SAVE_KINDS, 'Save');
 export const pickImportPath = (): Promise<string | null> => pickPath('open', 'Import', '', IMPORT_KINDS, 'Import');
 export const pickLayoutTemplatePath = (): Promise<string | null> => pickPath('open', 'Layout From Template', '', [{ name: 'Layout templates', extensions: ['fcad', 'dxf', 'dwt'] }, FCAD, DXF, DWT], 'Import');
-export const pickExportPath =(suggested: string): Promise<string | null> => pickPath('save', 'Export', suggested, EXPORT_KINDS, 'Export');
+
+/** Null also when the file is a building model, which goes its own way from here. */
+export async function pickExportPath(suggested: string): Promise<string | null> {
+  if (!isProject()) return pickPath('save', 'Export', suggested, EXPORT_KINDS, 'Export');
+  const first = await hasBuilding();
+  const path = await pickPath('save', 'Export', first ? suggested.replace(/(\.[^.\\/]+)?$/, '.ifc') : suggested, first ? [...IFC_OUT, ...EXPORT_KINDS] : [...EXPORT_KINDS, ...IFC_OUT], 'Export');
+  if (!path || !isIfc(path)) return path;
+  await exportIfc(path);
+  return null;
+}
 export const pickPlotPath = (suggested: string, output: string): Promise<string | null> => pickPath('save', 'Plot to File', suggested, [PLOT_KINDS[output] ?? PDF], 'Plot');
 
 export async function onOpenPaths(handler: (paths: string[]) => void): Promise<void> {

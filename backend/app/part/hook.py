@@ -58,7 +58,7 @@ def placed(d) -> dict:
 
 def follow_planes(doc, tx) -> None:
     """Reference geometry moves with the body it was taken from, and the sketches on it move along."""
-    from app.bodies import refgeo
+    from app.bodies import planehistory, refgeo
 
     d = doc.drawing
     if not any(k[0] == "e" or (k[0] == "t" and k[1] in ("features", "parameters", refgeo.TABLE)) for k in list(tx.before)) or not refgeo.records(d):
@@ -67,7 +67,7 @@ def follow_planes(doc, tx) -> None:
     used = refgeo.feature_users(d) if store.has_part(d) else {}
     for _pass in range(MAX_PASSES):
         was = placed(d)
-        refgeo.rebuild(d)
+        refgeo.rebuild(d, lambda rec: planehistory.rescue(doc, rec))
         now = placed(d)
         if not moved and now == was:
             return

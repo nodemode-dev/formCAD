@@ -1,0 +1,23 @@
+.mn { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: var(--space-4); height: min(68vh, 720px); }
+.mn-side { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
+.mn-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.mn-item { display: block; width: 100%; padding: 6px var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-primary); font: inherit; font-size: var(--fs-12); text-align: start; cursor: pointer; }
+.mn-item:hover { background: var(--surface-raised); }
+.mn-item:focus-visible, .mn-page:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
+.mn-item.is-sub { padding-inline-start: var(--space-5); color: var(--text-secondary); }
+.mn-title, .mn-line { display: block; }
+.mn-line { overflow: hidden; color: var(--text-muted); font-size: var(--fs-11); line-height: 1.4; }
+.mn-line[hidden] { display: none; }
+.mn-page { min-height: 0; padding: 0 var(--space-4) var(--space-6); overflow-y: auto; border-inline-start: 1px solid var(--line-1); color: var(--text-primary); font-size: var(--fs-13); line-height: 1.6; user-select: text; -webkit-user-select: text; }
+.mn-page h1 { margin: 0 0 var(--space-3); font-size: 22px; font-weight: 600; }
+.mn-page h2 { margin: var(--space-7) 0 var(--space-2); font-size: var(--fs-18); font-weight: 600; }
+.mn-page h3, .mn-page h4 { margin: var(--space-5) 0 var(--space-2); font-size: var(--fs-14); font-weight: 600; }
+.mn-page p, .mn-page ul, .mn-page ol, .mn-page table, .mn-page pre { margin: 0 0 var(--space-3); }
+.mn-page ul, .mn-page ol { padding-inline-start: var(--space-6); }
+.mn-page code { padding: 1px 4px; border-radius: var(--radius-xs); background: var(--surface-1); font-family: var(--font-mono); font-size: 0.92em; }
+.mn-page pre { padding: var(--space-3); overflow-x: auto; border-radius: var(--radius); background: var(--surface-1); }
+.mn-page table { width: 100%; border-collapse: collapse; }
+.mn-page :is(th, td) { padding: 6px var(--space-2); border: 1px solid var(--line-1); text-align: start; vertical-align: top; }
+.mn-page a { color: var(--accent-ink); }
+.mn-page .is-found { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); border-radius: var(--radius-xs); }
+@media (max-width: 719px) { .mn { grid-template-columns: minmax(0, 1fr); grid-template-rows: 34% minmax(0, 1fr); } .mn-page { border-inline-start: 0; border-top: 1px solid var(--line-1); padding-top: var(--space-3); } }

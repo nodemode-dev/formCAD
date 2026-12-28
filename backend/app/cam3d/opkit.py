@@ -1,8 +1,9 @@
 import math
 
 import numpy as np
+import pyclipper
 
-from app.cam import limits
+from app.cam import geom, limits
 from app.cam import toolpath as T
 from app.cam.limits import CamError
 from app.cam.ops import common
@@ -53,7 +54,25 @@ def with_flats(zs, faces, leave: float, top: float, bottom: float, stl: float) -
         z = f + leave + LIFT
         if bottom - 1e-9 <= z < top - LIFT and not any(-LIFT < have - z < 0.02 for have in zs):
             zs.append(z)
-    return sorted(zs, reverse=True)
+    return sorted(set(zs), reverse=True)
+
+
+class KeptFloors:
+    """The flat faces whose stock to leave a level would cut into. The tool stays off them there and goes on beside them, step by step."""
+
+    def __init__(self, surf, faces, leave: float, radius: float):
+        self.surf, self.faces, self.leave, self.radius = surf, faces, leave, radius
+        self.n, self.rings, self.off = 0, [], []
+
+    def at(self, z: float) -> tuple:
+        """Their outlines at a level and where the middle of the tool must not go. The levels are asked for from the top down."""
+        n = sum(z < f + self.leave - 1e-9 for f in self.faces)
+        if n > self.n:
+            t = self.surf.t[(self.surf.n[:, 2] > 1.0 - 1e-9) & np.isin(np.round(self.surf.t[:, 0, 2], 5), self.faces[self.n:n])]
+            self.rings = geom.boolean("union", self.rings + t[:, :, :2].tolist(), [], pyclipper.PFT_NONZERO)
+            self.off = geom.offset(self.rings, self.radius)
+            self.n = n
+        return self.rings, self.off
 
 
 def cutter_of(ctx) -> Cutter:

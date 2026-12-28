@@ -65,7 +65,8 @@
   "header": [
    "({program})",
    "[(Generated {date})]",
-   "{units_code} G90 G17 G40 G49 G94"
+   "{units_code} G90 G91.1 G17 G40 G49 G94",
+   "G64 P{tol}"
   ],
   "footer": [
    "M5",
@@ -78,6 +79,15 @@
    "T{tool} M6",
    "G43 H{h}"
   ],
+  "approach": [
+   "[G0 {abc}]",
+   "G0 {zw}",
+   "G0 {xy}"
+  ],
+  "approach_tilted": [
+   "G0 {abc}",
+   "G0 {xy} {zw}"
+  ],
   "spindle_cw": "S{rpm} M3",
   "spindle_ccw": "S{rpm} M4",
   "spindle_off": "M5",
@@ -89,7 +99,7 @@
   "arc_cw": "G2 {pos}[ I{i}][ J{j}][ K{k}][ F{f}]",
   "arc_ccw": "G3 {pos}[ I{i}][ J{j}][ K{k}][ F{f}]",
   "dwell": "G4 P{seconds}",
-  "cycle_start": "G99",
+  "cycle_start": "G98",
   "cycle_drill": "G81 X{x} Y{y} Z{z} R{r}[ F{f}]",
   "cycle_dwell": "G82 X{x} Y{y} Z{z} R{r} P{p}[ F{f}]",
   "cycle_peck": "G83 X{x} Y{y} Z{z} R{r} Q{q}[ F{f}]",

@@ -2,6 +2,126 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Records inside records, panels and quiet texts · v1.4.0 (app/bim/ifctext.py, app/building/curtainparts.py, app/review/redact.py, app/doc/kinds/mleader.py)
+
+**Records inside records.** The reader of the BIM worker turns a record written inside another one into a pointer to the outer record. `mend` puts the text of the first file back after a save, in the app, so no new worker is needed. `cut_off` looks at the end of the file only.
+
+**Panels** of a curtain wall are kept by "row-column"; an edit changes only the ones it names, and glass takes an entry away. In IFC they are one line in FormCAD_Curtain besides their own plates.
+
+**Quiet texts.** After letters are taken out, moves and gaps wait until something is shown again and are written as one. A string of moves from letter to letter would spell the widths of the word.
+
+**Multileaders** have a `rotation` of the text and its short line; ROTATE turns it, a mirror keeps the text readable.
+
+**Braces.** `checks` names what a brace runs through. Two braces that cross are left to the clash check, since that is how most are built.
+
+## Closed shells, eaves and turned axes · v1.3.0 (app/part/features_core.py, app/part/tree.py, app/building/edges.py, app/cmd/hatch_support.py)
+
+**Closed shell.** Asked for a wall without an open face, the kernel gives the offset body, which is the room inside. `hollow` cuts it out of the body in the app, so no new kernel release is needed. Outward has no such way and asks for an open side.
+
+**`take_only`** brings the one body beside the tree into it when the first feature needs a body and names none.
+
+**Eaves.** `_carried` lists the walls under the eaves with their tops and what the slope falls to the edge of the roof. `follow` compares it before and after every change: a roof that lay on its walls lies on them again, one with a height of its own keeps its distance when the slope changes. A flat roof does not follow taller walls, since those are mostly parapets.
+
+**Hatch angles** in HPANG and in the dialog count from the X axis of the coordinate system; the hatch keeps the world angle. Points that agents send stay world coordinates.
+
+## Workers, shared reviews and keys · v1.2.0 (app/services/kernel_care.py, app/review/rfi_share.py, app/core/guard.py, app/automation/stdio.py)
+
+**Shared markups** keep a print of the words of the last time beside the one of the whole markup. That tells who changed the words when both changed the markup.
+
+**Page cookie.** A browser keeps cookies per computer and not per port, so the name carries a print of the data folder.
+
+**The session key** is sent only where `/api/health` answers as FormCAD. A computer under load may take its time, so the first question waits 30 seconds.
+
+**Originals.** `keep_original` never writes over a copy; the next one is `.2.bak`.
+
+## Scripts taken back, removal reports and floors · v1.0.0 (app/automation/mcp.py, app/review/redact.py, app/cam3d/opkit.py)
+
+**A cancelled script** is taken back on every way in: tool, execute, script file. The answer comes after the drawing is back.
+
+**The report of a removal** counts hits per word and place and never stops at a number of hits, so common words cannot hide a name.
+
+**Waste** is no price: an item with only a waste still asks the price list.
+
+## Overlaps, STEP names and floor stock · v0.99.0 (app/building/overlaps.py, app/interchange/stepnames.py, app/cam3d/opkit.py)
+
+**Overlaps** are found on outlines and heights, without the kernel. Joined walls, a column in the end of a wall and layers that touch are not told.
+
+**STEP names.** The kernel writes letters outside ASCII as bytes that other programs show wrong. `stepnames.mend` writes them again as the standard says, in the app, after the kernel is done, so no new kernel release is needed. The reader does the same the other way round.
+
+**Floor stock.** A level between the stock of the walls and that of a floor would cut the floor too deep; `above_leave` raises it.
+
+**QDIM** follows the axes of the coordinate system since this version.
+
+## Bodies without a feature, and LISP for agents · v0.98.0 (app/part/tree.py, app/part/lanes.py, app/cmd/barred.py)
+
+**`take_in`** brings a body into the tree when the first feature is put on it. The body keeps its look and gets ids of its own when others already hold them. Picks may carry `body`; a bare number of an edge or a face still means a persistent id.
+
+**LISP** is refused to agents and macros at one place, for every route, and the answer names `formcad_steps` and `formcad_script`. In the window nothing changed.
+
+## Currencies, and roofs on walls · v0.97.0 (app/review/money.py, app/building/edges.py)
+
+**Money.** A price keeps `origin`: the first amount, its currency, the rate, its source. Rates are typed or come from the daily file of the European Central Bank, which `online` reads only with `agree`; it is one request to one fixed address, with a limit of size and time, and the last answer is kept in the data folder. There is no guess for a sign of several countries: `asked` names it.
+
+**Roofs.** Without an offset a roof lies on the highest of its walls, lower by what the slope falls over the overhang. An offset that was given stays.
+
+**Kept originals.** `KEPT` remembers which files already have their `.bak` while the engine runs, so a second save does not write over the original.
+
+## Turned axes, splices and the work zero · v0.96.0 (app/cmd/commands, app/dim, app/building/detailing.py, app/cam/model.py)
+
+**Ordinate dimensions** keep the turn of the coordinate system in `rotation`, code 51 with the sign reversed in files. Values that agents send stay world coordinates.
+
+**Work zero** is found on the box of the stock as the setup sees it. The three names keep their values in files; programs of setups from above do not change.
+
+**Splices.** `rise` is how far a column splice stands above the joint. The autopilot takes the first of 0, 500, 750, 1000 and 1250 mm that is 350 mm clear of every beam and brace.
+
+## Page token after a restart, and removal · v0.95.0 (app/core/guard.py, app/review/redact.py)
+
+**Page token after a restart.** The engine gives its token to the first page that asks. A page cut off while a busy computer started the engine used that up, and the reload was locked out. Giving it to everyone until a window has claimed the engine would let any program take it. Instead the first page also gets a cookie (HttpOnly, SameSite=Strict); until a window has claimed the engine, a page that brings it gets the token again. The secret is kept in `page.secret` in the data folder, mode 0600, so the browser is known after a restart as well.
+
+**Removal.** The words looked for are each line and its parts after `: ; , |`, from two letters on; those under four letters count only as whole words. Every text in the new file is read, not only pages and bookmarks. What is found is told, not removed: a layer or a link may belong to something else. A surname alone is not looked for when the full name was marked.
+
+## An agent that points, and roofs on their walls · v0.94.0 (app/automation/views/window.py, app/building/edges.py)
+
+**`formcad_guide`** is one tool with `what`, and it is in the short list: an agent that must first search for it draws the thing itself. It only asks the window, so it changes no drawing and asks for no permission. It never presses the button it points at; the person learns by pressing it.
+
+**Roof from walls.** The window always sent `offset`, the height of the walls. Agents, the API and the lesson's "Do it for me" did not, and the roof began at the floor. Without `offset` it is now the top of the tallest of the walls used. A given 0 stays 0.
+
+## A removed name in the bookmarks, and Python 3.14 · v0.91.3 (app/review/redact.py, app/automation/params.py)
+
+**Bookmarks.** A redaction also clears its words from the bookmarks. Which letters it covers was asked by touch, and fonts are a little wider on macOS and Windows, so the comma after a name came along and "Secret," was not found in the bookmarks: the name stayed readable there. A letter counts now when its middle is in the box, and signs around a phrase are dropped before the search.
+
+**Parameter names of commands** are read from the byte code. Python 3.14 joins two loads in one instruction and has new names for others, and about 70 commands lost parameters in the agent list. `_plain` turns them back into the simple ones.
+
+## Files, shapes and the agent list · v0.87.0 to v0.91.0
+
+**A shape never vouches for a new worker** (app/part/rebuild.py). Shape names start again at s1 in a new kernel, and the note "this body already shows s1" outlived the restart, so a part kept its old size and said ok. Notes are cleared with the worker and carry the content of the body. Files without the new mark are measured once while the file is read, so the first export is right too, and put right with a message.
+
+**A size is stored only when the shape has it** (param/proof.py). After every solve the drawn shape is measured against every driving size. The solver once gave up on a stepped outline, put the old shape back and the size was stored all the same.
+
+**The kernel starts at first use** (app/services/kernel*.py, solid/oldkernel.py). `available` means installed and not known to be broken; `running` is new. Heavy STEP files are read by a second worker, so other 3D work goes on and Stop works. Mirror without Merge loses a body on kernel 8.0.1 only, not on 8.0.1-2; the engine keeps both bodies there or refuses.
+
+**Scenes, DXF and DWG** (display/wire.py, flat.py; interchange/dxfquick.py, dxflean.py, dwgfast.py, dwgstraight.py). From 1,000 objects on the window gets numbers, not JSON. Plain objects are read and written straight; whatever is unusual takes the full reader, and if anything does not fit the whole file does, so the quick way may only be faster, never different. A DWG is decoded once. Parts of dynamic blocks nobody has published stay as their bits, and only in the same version.
+
+**A damaged source is not written over** (bim/, review/). An IFC file with lines that cannot be read is refused as a target. A PDF is looked at again before each write and the changes of others are taken over; where both sides changed one markup, both stay. What was taken over from others is no step of ours: after an Undo past a save it is taken over again (review/marks.py, `heal`). A write in the milliseconds before the swap can still be lost, because the file is not locked.
+
+**IFC with every worker** (building/export.py, bim/carry.py). Quantities, foreign ids, sections and room boundaries are written by the engine after the worker, because the published 0.9.0 cannot. A body the export cannot write is named and left out. Equal bodies share one shape: 214 steel members with 388 joints took 116 MB before and 3.5 MB now.
+
+**Wrong names are refused** (building/params.py, automation/). A misspelt value used to be ignored, and the wall was made without it. Scripts that sent unknown names now get an error on purpose.
+
+**Bars and steel** (building/rebar*.py, nc1.py, steeltables.py). A link with 135 degree hooks is the sum of its straight parts, bends and tails; the old rule took the hook for a mitre and cut 200 mm too little, and its test repeated the error. Section tables hold nominal sizes and take area and weight from the outline.
+
+**Toolpaths** (cam/, cam3d/). Operations start at the top of what still stands. The simulation tests a rapid before the cut that follows it; in the old order the cut had cleared the place. Generating, previewing and exporting say when a rapid would hit metal.
+
+**Prices** (costing/, review/takeoff*.py). A remembered price counts only when unit and currency fit. Rounding up takes off the noise of the numbers first; 1.8 / 0.6 gave one stud too many.
+
+**Map grids** (site/crstable.py, data/map-grids.json). 5,627 grids from the EPSG dataset, computed by our own formulas and compared with PROJ. Values are converted, so they are FormCAD's and not EPSG's.
+
+**Teams and recovery** (team/tls.py, patch.py, doc/recover.py). A host is trusted by its fingerprint alone, because clocks differ. A damaged file is kept as `.damaged` beside what came back.
+
+**Agents** (automation/). The first list has 15 tools and at most 15,000 characters; a test holds both. Everything else is found by `formcad_search` and run by `formcad_execute`. `dry_run` works on a private copy. A long answer stays whole JSON and says `shortened`; it used to be cut in the middle.
+
+**The kernel in a page on Android** (app/web/kernel_page.py, solve/lite.py). Python on Android has no OpenCascade, so the page runs it in WebAssembly and the engine talks to the page. Only a test build carries that kernel (`FORMCAD_ANDROID_3D=1`); `install` does nothing when its folder is missing, and the kernel then says it is desktop only. `lite.py` replaces the few SciPy steps of the sketch solver and is used in every Android build.
+
 ## Daily work in each trade · v0.86.0
 
 **A slow worker holds nobody** (app/core/busy.py, app/doc/document.py). While a command only waits for a worker it lends its lock, and Save, autosave and open read the drawing as it was before that command. What cannot wait answers 423 with the name of the work, and Stop puts the drawing back. A request that lost its worker before changing anything runs once more; work that spans two worker starts is never kept, because shape names start again at s1 and could mean another shape. Work inside the engine itself, such as a DXF of 100,000 lines, still holds the lock.

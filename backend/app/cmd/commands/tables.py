@@ -2,7 +2,7 @@ import copy
 import math
 import os
 
-from app.cmd import jig
+from app.cmd import jig, ucs
 from app.cmd.context import CommandError
 from app.cmd.draw_support import pick_entity
 from app.cmd.registry import command, executes
@@ -44,8 +44,8 @@ def style_for(ctx):
 
 def outline(t, at):
     w, h = t.width(), t.height()
-    x, y = at[0], at[1]
-    return [jig.poly([[x, y, 0.0], [x + w, y, 0.0], [x + w, y - h, 0.0], [x, y - h, 0.0]], True)]
+    plane = ucs.Plane(at[0], at[1], 0.0, t.rotation)
+    return [jig.poly([plane.to_world(p) for p in ([0.0, 0.0], [w, 0.0], [w, -h], [0.0, -h])], True)]
 
 
 def make_table(ctx, cols, rows, at, style=None, col_width=None, row_height=None) -> TableObject:
@@ -78,12 +78,15 @@ def table_cmd(ctx):
     rows = yield from ask_count(ctx, "Enter number of data rows", mem["rows"], MAX_ROWS)
     if rows is None:
         return
+    axis = ucs.current(ctx.doc).angle
     proto = make_table(ctx, cols, rows, [0.0, 0.0])
+    proto.rotation = axis
     p = yield ctx.point("Specify insertion point", jig=lambda q: outline(proto, q))
     if p.kind != "point":
         return
     mem["cols"], mem["rows"] = cols, rows
     t = make_table(ctx, cols, rows, p.value)
+    t.rotation = axis
     ctx.add(t)
 
 

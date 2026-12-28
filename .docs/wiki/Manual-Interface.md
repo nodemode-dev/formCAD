@@ -26,7 +26,7 @@ Every command in the menus is the same command the command line, scripts and age
 | Engineer | Simulate, Generate, Manufacture, Produce (weldments, molds, toolbox, inspection, cost), Routing, Electronics |
 | Tools | Preferences..., Drafting Settings..., Cycle Isometric Plane (F5), Inquiry (Distance, Radius, Angle, Area, Region/Mass Properties, Volume, List, ID Point, QuickCalc, Set Variable), Quick Select..., Draw Order, Group, Ungroup, Drawing Standards..., Isolate, Block Editor, Open Xref, in-place editing, Customize (Your Own Size Tables... is in it), Extra Tools, Count, Compare Drawings..., Data Extraction..., LISP Console..., Load Application..., Run Script..., Macro Recorder..., 3D Navigation Preferences |
 | Window | Tool Sets, Tool Names, Properties Inspector, Layers Palette, QuickCalc, Quick Properties, Reference Manager, File Tab, Status Bar, Command Line, Command History, In-window Menu Bar, Agent Dock, Hide Palettes, Reset Palettes, Reset Panel Layout, Workspace, Home, Layer Manager..., Blocks, Parameters Manager, Jobs, Vault, Team |
-| Help | Command Reference, Learn by Doing, Open Sample, Report or Review... (writes a fault or a review as an issue; your browser opens, and you send it there), About FormCAD |
+| Help | Manual, Command Reference, Search Commands..., Guided (New to CAD, I Know CAD, Off, Show me around), Learn by Doing, Open Sample, Report or Review... (writes a fault or a review as an issue; your browser opens, and you send it there), About FormCAD |
 
 Realtime pan and zoom work in drawings and in 3D: drag with the left button to pan, or up and down to zoom. Esc, Enter or a right click ends it.
 
@@ -93,6 +93,27 @@ The dock at the side shows the panels that fit the workspace. **More Panels** at
 - **Knowledge**: folders of your own documents the Assistant can search (see [[Manual-Agents-and-Assistant]]).
 - Each workspace adds its own panels (feature tree, mates, studies, CAM setups, boards, the BIM model and more).
 
+## Finding things
+
+Ctrl+K or the magnifier searches commands, typed command names, every setting and the manual. Other words work too: dark mode, delete, lost backup. A grey row says why it is not possible now.
+
+## Guided
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-guided-dark.webp"><img src="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-guided-light.webp" alt="The Guided card while the Move command runs"></picture>
+
+A card beside the drawing that helps while you work. In a narrow window it lies over the drawing and starts folded to its title line. It is off until you turn it on in Preferences, Guided, in Help, Guided, or with the Guided button of the start page.
+
+| Choice | What the card shows |
+| --- | --- |
+| New to CAD | what the tool under the pointer does, in plain words, and what the running command wants next |
+| I know CAD | a smaller card: the name to type and its short forms, the place in the menus, the keys |
+
+Type what you want to do in your own words, in any language FormCAD speaks, such as round corner, and pick a row: a frame marks the button, or the menu that holds it. Small slips of typing are forgiven. **Use it** starts the tool. **Show me around** leads through the parts of the window. The card itself changes no drawing. An agent you run can use the same card to show you something; the card then says so.
+
+## Touch
+
+One finger moves the drawing or turns the model, two fingers zoom. While a command asks for a point, drag: the point sits above your fingertip and is set when you lift it. Done ends a step, Cancel stops it. Tried with a simulated phone and tablet, not on real devices.
+
 ## Home
 
-Window, Home (or the Home button beside the file tabs) shows recent files, the two guided sessions under Learn by doing, the sample drawings and the three demos: a dimensioned floor plan, a parametric plate and a node graph. **Team** there opens the Team panel, so you can join a project without a document.
+Window, Home (or the Home button beside the file tabs) shows recent files, ten courses with short lessons under Learn by doing, the sample drawings and the three demos: a dimensioned floor plan, a parametric plate and a node graph. **Team** there opens the Team panel, so you can join a project without a document.

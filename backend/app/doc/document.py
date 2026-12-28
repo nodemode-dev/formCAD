@@ -371,6 +371,11 @@ class Document:
             "selection": list(self.selection),
         }
 
+    def opened(self) -> dict:
+        """The summary for whoever opened the file, with what they have to know about it."""
+        said = getattr(self, "notice", "")
+        return {**self.summary(), **({"notice": said} if said else {})}
+
     def summary(self) -> dict:
         return {
             "id": self.id,

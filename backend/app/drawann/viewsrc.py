@@ -1,6 +1,8 @@
 import math
 
 PROVIDERS = []
+OUTLINE = "outline"
+CORNERS = {"ll": (0, 1), "lr": (2, 1), "ur": (2, 3), "ul": (0, 3)}
 
 
 class ViewError(Exception):
@@ -107,10 +109,33 @@ def edge_features(ed) -> list:
     return [{"t": "start"}, {"t": "end"}, {"t": "mid"}, {"t": "center"}]
 
 
+def outline(d, view):
+    """The true extents of what a view shows; an arc counts only as far as it runs."""
+    xs, ys = [], []
+    for ed in edges(d, view):
+        if ed["type"] == "line":
+            pts = [(float(p[0]), float(p[1])) for p in ed["p"]]
+        else:
+            c, r = ed["c"], float(ed["r"])
+            quarter = [k * math.pi / 2.0 for k in range(4)]
+            if ed["type"] == "arc":
+                a0 = float(ed["a0"])
+                sweep = (float(ed["a1"]) - a0) % (2 * math.pi)
+                quarter = [a for a in quarter if (a - a0) % (2 * math.pi) <= sweep] + [a0, a0 + sweep]
+            pts = [(c[0] + r * math.cos(a), c[1] + r * math.sin(a)) for a in quarter]
+        xs += [p[0] for p in pts]
+        ys += [p[1] for p in pts]
+    return [min(xs), min(ys), max(xs), max(ys)] if xs else None
+
+
 def point(d, link):
     view = d.ents.get(link.get("h"))
     if view is None or provider_for(view) is None:
         return None
+    if link.get("e") == OUTLINE:
+        box = outline(d, view)
+        at = CORNERS.get(link.get("t"))
+        return None if box is None or at is None else (box[at[0]], box[at[1]])
     ed = edge(d, view, str(link.get("e", "")))
     if ed is None:
         return None

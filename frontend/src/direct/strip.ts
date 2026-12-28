@@ -28,6 +28,10 @@ export class Strip {
     this.input = q<HTMLInputElement>(this.root, '.dx-input');
     host.appendChild(this.root);
     for (const type of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'click']) this.root.addEventListener(type, (e) => e.stopPropagation());
+    // The strip keeps its clicks to itself, so the click that enters the field selects what it holds here, two sizes as well as one.
+    let entered = false;
+    this.field.addEventListener('pointerdown', () => { entered = document.activeElement !== this.input; });
+    this.input.addEventListener('click', () => { if (entered && this.input.selectionStart === this.input.selectionEnd) this.input.select(); entered = false; });
     this.input.addEventListener('focus', () => { this.typing = true; });
     this.input.addEventListener('blur', () => { this.typing = false; });
     this.input.addEventListener('input', () => this.onTyping(this.input.value));
@@ -45,11 +49,19 @@ export class Strip {
   leave(): void { this.typing = false; this.input.blur(); this.back(); }
 
   show(on: boolean): void {
+    if (this.root.classList.contains('is-on') !== on) document.dispatchEvent(new CustomEvent('formcad:tool-says'));
     setClass(this.root, 'is-on', on);
     this.root.setAttribute('aria-hidden', String(!on));
   }
 
-  say(text: string): void { setText(this.hint, t(text)); }
+  words = '';
+
+  say(text: string): void {
+    setText(this.hint, t(text));
+    if (text === this.words) return;
+    this.words = text;
+    document.dispatchEvent(new CustomEvent('formcad:tool-says'));
+  }
 
   value(label: string | null, text = '', unit = ''): void {
     setHidden(this.field, label === null);

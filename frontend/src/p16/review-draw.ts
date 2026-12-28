@@ -98,11 +98,10 @@ export function markNode(m: Json): SVGElement {
     }
   }
   if (kind === 'stamp') {
-    const w = Math.max(30, text.length * 2.8 + 6, (String(m.author).length + 19) * 1.45 + 6);
-    const t1 = svg('text', { x: a[0] + 3, y: a[1] + 6, class: 'rv-stamp' }), t2 = svg('text', { x: a[0] + 3, y: a[1] + 11.5, class: 'rv-label' });
-    t1.textContent = text.toUpperCase();
-    t2.textContent = `${m.author} · ${String(m.when).slice(0, 16).replace('T', ' ')}`;
-    g.append(svg('rect', { x: a[0], y: a[1], width: w, height: 14, rx: 1.5, class: 'rv-line' }), t1, t2);
+    const [top, ...more] = text.split('\n'), rows = [...more.slice(0, 12), `${m.author} · ${String(m.when).slice(0, 16).replace('T', ' ')}`];
+    const w = Math.max(30, top.length * 2.8 + 6, ...rows.map((r) => r.length * 1.45 + 6)), t1 = svg('text', { x: a[0] + 3, y: a[1] + 6, class: 'rv-stamp' });
+    t1.textContent = top.toUpperCase();
+    g.append(svg('rect', { x: a[0], y: a[1], width: w, height: 9 + rows.length * 4.5, rx: 1.5, class: 'rv-line' }), t1, ...rows.map((r, i) => { const n = svg('text', { x: a[0] + 3, y: a[1] + 11.5 + i * 4.5, class: 'rv-label' }); n.textContent = r; return n; }));
   } else if (text) {
     if (kind === 'textbox') g.append(words(wrapWords(text, Math.max(size, box[2] - box[0] - 2), size), box[0] + 1, box[1] + size * 1.1, size));
     else if (kind === 'callout' || kind === 'text' || kind === 'note') {

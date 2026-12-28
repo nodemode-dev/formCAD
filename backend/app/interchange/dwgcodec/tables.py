@@ -67,17 +67,10 @@ def _insert_rcs(c, r):
     return out
 
 
-@codes("BLOCK_HEADER")
-def block_header(c, r):
+def _block_values(c, r, counted: bool) -> tuple:
     v = c.ver
-    _entry(c, r)
-    c.B(r, "anonymous")
-    c.B(r, "hasattrs")
-    c.B(r, "xref")
-    c.B(r, "overlaid")
-    if v >= 2000:
-        c.B(r, "loaded")
-    if v >= 2004:
+    owned, rcs = 0, []
+    if counted:
         owned = _count(c, r, "num_owned", "BL", "owned")
     c.P3BD(r, "base")
     c.T(r, "xref_path")
@@ -92,6 +85,47 @@ def block_header(c, r):
         c.BS(r, "insunits")
         c.B(r, "explodable")
         c.RC(r, "block_scaling")
+    return owned, rcs
+
+
+def _reference(c, r) -> tuple:
+    """An external reference owns nothing and has no count of what it owns. FormCAD up to 0.86 wrote one; such a record ends in the
+    wrong place and is read again with it."""
+    at, words = c.m.pos, c.ss.pos if c.ss else 0
+    first, exact = None, True
+    for counted, exact in ((False, True), (True, True), (False, False)):
+        c.m.pos = at
+        if c.ss:
+            c.ss.pos = words
+        got = {}
+        try:
+            owned, rcs = _block_values(c, got, counted)
+        except (IndexError, ValueError, OverflowError, UnicodeDecodeError) as err:
+            first = first or err
+            continue
+        if c.m.pos == c.m.end or not exact:
+            r.update({"owned": []}, **got)
+            return owned, rcs
+    raise ValueError("reference block cannot be read (%s)" % first)
+
+
+@codes("BLOCK_HEADER")
+def block_header(c, r):
+    v = c.ver
+    _entry(c, r)
+    c.B(r, "anonymous")
+    c.B(r, "hasattrs")
+    c.B(r, "xref")
+    c.B(r, "overlaid")
+    if v >= 2000:
+        c.B(r, "loaded")
+    apart = bool(r["xref"] or r["overlaid"])
+    if apart and c.reading and v >= 2004:
+        owned, rcs = _reference(c, r)
+    else:
+        if apart:
+            r["owned"] = []
+        owned, rcs = _block_values(c, r, v >= 2004 and not apart)
     c.H(r, "xref_block", HARD_PTR)
     c.H(r, "block_entity", HARD_OWNER)
     if v < 2004:

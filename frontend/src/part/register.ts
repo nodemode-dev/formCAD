@@ -14,6 +14,7 @@ import { configPanel, DesignTableDialog } from './config-ui';
 import { FeatureEditor } from './feature-editor';
 import { CREATE } from './kinds';
 import { MassDialog, MaterialDialog } from './material-ui';
+import { makeDrawing } from './part-drawing';
 import { refGeoPanel, startPlane, watchReference } from './refgeo-ui';
 import { SketchEntry } from './sketch-entry';
 import { messageOf, partStore } from './store';
@@ -45,6 +46,7 @@ const TOOLBAR: Array<[string, string, string]> = [
   ['pt-pattern', 'ftPattern', 'Pattern'],
   ['pt-mirror', 'mirror', 'Mirror'],
   ['pt-mass', 'ftMass', 'Mass Properties'],
+  ['pt-drawing', 'dwViews', 'Make Drawing'],
 ];
 
 function add(id: string, label: string, run: () => void, enabled: () => boolean = hasDoc): void {
@@ -72,6 +74,7 @@ function registerCommands(): void {
   add('pt-design-table', 'Design Table...', () => { void table?.showFor().catch(failed); });
   add('pt-materials', 'Materials...', () => { void materials?.showFor().catch(failed); });
   add('pt-mass', 'Mass Properties...', () => { void mass?.showFor().catch(failed); });
+  add('pt-drawing', 'Make Drawing', () => { void makeDrawing(); });
 }
 
 function buildToolbar(host: HTMLElement): void {

@@ -61,7 +61,8 @@ def test_a_protected_pdf_asks_for_its_password_and_stays_protected(doc, tmp_path
     r = PdfReader(str(src))
     assert r.is_encrypted and not r.decrypt("nein") and r.decrypt("geheim")
     a = r.pages[0]["/Annots"][0].get_object()
-    assert a["/Contents"] == "Pr\u00fcfen \u4f60" and b"Tf" in a["/AP"]["/N"].get_data() or b" f" in a["/AP"]["/N"].get_data()
+    look = a["/AP"]["/N"].get_data()
+    assert a["/Contents"] == "Pr\u00fcfen \u4f60" and any(paint in look for paint in (b"Tf", b" f", b" l S"))
     assert "SHEET A-001" in r.pages[0].extract_text()
     assert [t["text"] for t in doc.get("/review/sets/%s/pages/1/text" % sid)["lines"]] == ["SHEET A-001 SCALE 1:100 GROUND FLOOR"]
 
@@ -92,10 +93,10 @@ def test_changes_another_program_made_to_the_file_are_taken_over(doc, tmp_path):
     got = doc.post("/review/sets/%s/sync" % sid)["result"]
     assert got == {"added": 1, "changed": 1, "removed": 1, "conflicts": 1}
     now = {m["text"]: m for m in pdfs.marks(doc, sid)}
-    assert set(now) == {"keep", "moved", "mine", "theirs"}
+    assert set(now) == {"keep", "moved", "mine", "theirs", "both"} and now["both"]["pts"][0] == pytest.approx([160, 40], abs=0.02), "what both changed is kept twice"
     assert now["moved"]["pts"][0] == pytest.approx([110, 40], abs=0.02) and now["moved"]["id"] == ids["moved"] and now["mine"]["pts"][0] == pytest.approx([150, 50], abs=0.02)
     save(doc, sid, src)
-    assert sorted(str(a["/Contents"]) for a in annots(src)) == ["keep", "mine", "moved", "theirs"]
+    assert sorted(str(a["/Contents"]) for a in annots(src) if "/IRT" not in a) == ["both", "keep", "mine", "moved", "theirs"]
 
 
 def test_the_markup_list_goes_out_as_a_table_and_as_a_report(doc, tmp_path):

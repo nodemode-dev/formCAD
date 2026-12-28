@@ -39,6 +39,7 @@ const PROC_SPECS: FieldSpec[] = [
   { name: 'small_hole_ratio', type: 'number', label: 'Small hole ratio' },
   { name: 'small_hole_factor', type: 'number', label: 'Small hole feed factor' },
   { name: 'thickness', type: 'number', label: 'Material thickness', unit: 'mm' },
+  { name: 'pass_depth', type: 'number', label: 'Depth per pass (router, 0 is one pass)', unit: 'mm' },
   { name: 'material', type: 'text', label: 'Material' },
   { name: 'notes', type: 'text', label: 'Notes' },
 ];

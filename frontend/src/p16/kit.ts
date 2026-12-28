@@ -1,8 +1,9 @@
-import { el, setClass, setText } from '../ui/dom';
+import { el, setClass, setText, store, stored } from '../ui/dom';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { button, checkCtl as plainCheck, numberCtl as plainNumber, readout as baseReadout, reportBox as baseReport, selectCtl as plainSelect, textField as baseField, type ReportBox } from '../p14b/kit';
 import { again, starts } from './fresh';
+import { lengthOf, rounded, unitOf } from './lengths';
 import { bim, NATIVE, type Json } from './store';
 
 export { button, buttons, guard, dirOf } from '../p14b/kit';
@@ -32,7 +33,16 @@ export function textField(label: string, value = '', onChange?: (v: string) => v
   return f;
 }
 
-export const numberCtl = (...a: Parameters<typeof plainNumber>): ReturnType<typeof plainNumber> => starts(plainNumber(...a), String(a[1]));
+/** A number field. One that asks for millimetres or metres also takes feet and inches and other units, and shows the number it took. */
+export function numberCtl(...a: Parameters<typeof plainNumber>): ReturnType<typeof plainNumber> {
+  const unit = unitOf(a[0]);
+  if (!unit) return starts(plainNumber(...a), String(a[1]));
+  let told: (() => void) | undefined;
+  const c = plainNumber(a[0], a[1], () => told?.(), a[3]), plain = c.get, input = c.input as HTMLInputElement;
+  c.get = () => { const v = plain() ?? lengthOf(input.value, unit); return v === null ? null : rounded(v); };
+  told = () => { if (plain() === null) { const v = c.get(); if (v !== null) input.value = String(v); } a[2]?.(); };
+  return starts(c, String(a[1]));
+}
 
 export function checkCtl(...a: Parameters<typeof plainCheck>): ReturnType<typeof plainCheck> {
   const c = plainCheck(...a);
@@ -50,7 +60,7 @@ export function idField(label: string, kinds: readonly string[], onPick?: (id: s
     setClass(b, 'is-on', on);
     b.setAttribute('aria-pressed', String(on));
     bim.want(on ? (p) => {
-      const row = ((bim.building?.elements ?? []) as Json[]).find((x) => x.id === p.guid);
+      const row = bim.element(p.guid);
       if (p.model !== NATIVE || !row || !kinds.includes(String(row.kind))) return false;
       f.input.value = p.guid;
       onPick?.(p.guid);
@@ -93,6 +103,55 @@ export function keyedList<T>(host: HTMLElement, make: (item: T) => HTMLElement, 
     }
     for (const [k, node] of rows) if (!want.has(k)) { node.remove(); rows.delete(k); }
   };
+}
+
+export function windowed<T>(host: HTMLElement, high: number, make: (item: T) => HTMLElement, update: (node: HTMLElement, item: T) => void, keyOf: (item: T) => string): { set(items: T[]): void; show(at: number): void } {
+  const inner = el('<div class="bim-window"></div>');
+  host.append(inner);
+  const draw = keyedList<T>(inner, make, update, keyOf);
+  let all: T[] = [];
+  const paint = (): void => {
+    const seen = host.clientHeight || 320;
+    const a = Math.max(0, Math.min(Math.floor(host.scrollTop / high), Math.max(0, all.length - Math.ceil(seen / high))) - 10), b = Math.min(all.length, a + Math.ceil(seen / high) + 20);
+    inner.style.height = `${all.length * high}px`;
+    inner.style.paddingTop = `${a * high}px`;
+    draw(all.slice(a, b));
+  };
+  host.addEventListener('scroll', paint, { passive: true });
+  return {
+    set(items) { all = items; paint(); },
+    show(at) {
+      const y = at * high;
+      if (at >= 0 && (y < host.scrollTop || y + high > host.scrollTop + host.clientHeight)) { host.scrollTop = Math.max(0, y - host.clientHeight / 2); paint(); }
+    },
+  };
+}
+
+/** Gives a long list to its painter in portions of 200 and the next portion when the end comes into view. */
+export function portions<T>(host: HTMLElement, draw: (items: T[]) => void): (items: T[]) => void {
+  let all: T[] = [], n = 200;
+  host.addEventListener('scroll', () => { if (n < all.length && host.scrollTop + host.clientHeight * 3 > host.scrollHeight) { n += 200; draw(all.slice(0, n)); } }, { passive: true });
+  return (items) => { all = items; if (!items.length) n = 200; draw(all.slice(0, n)); };
+}
+
+export function subTabs(body: HTMLElement, areas: ReadonlyArray<readonly [string, string, readonly HTMLElement[]]>, key: string): (id: string) => void {
+  const tabs = el('<div class="bim-subtabs" role="tablist"></div>');
+  const open = (id: string): void => {
+    const now = areas.some(([x]) => x === id) ? id : areas[0][0];
+    store(key, now);
+    for (const b of tabs.children) { const on = (b as HTMLElement).dataset.tab === now; setClass(b as HTMLElement, 'is-on', on); b.setAttribute('aria-selected', String(on)); }
+    for (const [x, , list] of areas) for (const n of list) setClass(n, 'is-away', x !== now);
+  };
+  for (const [id, label] of areas) {
+    const b = el<HTMLButtonElement>('<button class="bim-tab" type="button" role="tab"></button>');
+    b.dataset.tab = id;
+    setText(b, t(label));
+    b.addEventListener('click', () => open(id));
+    tabs.append(b);
+  }
+  body.append(tabs, ...areas.flatMap(([, , list]) => list));
+  open(stored(key) ?? areas[0][0]);
+  return open;
 }
 
 export function note(text = ''): { el: HTMLElement; set(v: string, bad?: boolean): void } {

@@ -169,6 +169,8 @@ def main() -> int:
         return run_cli(sys.argv[1:])
     if len(sys.argv) > 1 and sys.argv[1] in ("--help", "-h"):
         return run_cli(["help"])
+    if len(sys.argv) > 1 and sys.argv[1] == "--version":
+        return run_cli(["version"])
     if "--selfcheck" in sys.argv:
         return selfcheck()
     from app.core import runtime

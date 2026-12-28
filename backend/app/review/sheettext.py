@@ -10,6 +10,7 @@ from app.review import scantext
 SHEET_NO = re.compile(r"(?<![A-Za-z0-9])([A-Z]{1,3}[- .]?\d{1,3}(?:\.\d{1,3})?)(?![A-Za-z0-9])")
 NOT_TITLE = re.compile(r"^\W*(scale|date|drawn|checked|approved|project|client|sheet|drawing|dwg|rev|revision|title|status|issue|job|size|by|no\.?|number|phase|\u00a9|copyright|for (?:tender|construction|information|approval|review|comment|permit)|not for construction|preliminary|as.built)\b", re.I)
 TITLE_HEAD = re.compile(r"^(?:drawing |sheet |dwg\.? )?(?:title|name)\W*$", re.I)
+NUMBER_HEAD = re.compile(r"(?:drawing|sheet|dwg|drg|sht|plan|blatt)\.?\s*(?:no|nr|num|number|nummer|#)?\s*[.:#]*", re.I)
 STEEL = re.compile(r"^(IPE|HEA|HEB|HEM|UPN|UPE|SHS|RHS|CHS|PL|FL|HP|UB|UC|M\d|W\d|L\d|C\d\d/|S\d{3}|B\d{3}|DN|H\d)")
 FEW = 24
 _lock = threading.Lock()
@@ -125,28 +126,50 @@ def nature(path: str, page: int) -> str:
     return "lines" if vectors.has_drawing(path, page) else "scan"
 
 
+def _beside(q: list, b: list) -> bool:
+    """A value right of its heading on the same line, or close under it."""
+    return b[1] < q[3] and b[3] > q[1] and -1.0 <= b[0] - q[2] <= 15.0 or _under(q, b)
+
+
 def _under(q: list, b: list) -> bool:
     if q[3] - q[1] > q[2] - q[0]:
         return b[1] < q[3] and b[3] > q[1] and (-1.0 <= b[0] - q[2] <= 12.0 or -1.0 <= q[0] - b[2] <= 12.0)
     return b[0] < q[2] and b[2] > q[0] and -1.0 <= b[1] - q[3] <= 12.0
 
 
+def quick(path: str, page: int) -> list:
+    """The text of a page as far as it can be had at once."""
+    return live(path, page) if partly(path, page) else lines(path, page, False)
+
+
 def number_of(path: str, page: int, w: float, h: float) -> tuple:
-    got = lines(path, page)
+    """Number and title of a sheet. Lettering drawn as lines is only read when the real text of the title block does not say both."""
+    got = number_at_once(path, page, w, h)
+    return got if all(got) else _number_in(lines(path, page), w, h, 0.6)
+
+
+def number_at_once(path: str, page: int, w: float, h: float) -> tuple:
+    return _number_in(live(path, page), w, h, 0.85) if partly(path, page) else ("", "")
+
+
+def _number_in(got: list, w: float, h: float, close: float) -> tuple:
     if not got:
         return "", ""
     best = None
     unsure = any(r["source"] == "scan" for r in got)
     diag = math.hypot(w, h) or 1.0
+    numbered = [r["box"] for r in got if NUMBER_HEAD.fullmatch(r["text"].strip())]
     for r in got:
         for m in SHEET_NO.finditer(r["text"]):
             code = m.group(1)
             if STEEL.match(code) or r["source"] != "text" and (sum(c.isdigit() for c in code) < 2 or unsure and r["source"] == "likely"):
                 continue
             b = r["box"]
-            near = 1.0 - math.hypot(w - b[2], h - b[3]) / diag
-            s = 1.5 * near + 0.8 * min(r["h"] / 5.0, 1.5) + (0.8 if r["text"].strip() == code else 0.0) + (0.25 if "-" in code or "." in code else 0.0)
-            if near > 0.6 and (best is None or s > best[0]):
+            near, alone = 1.0 - math.hypot(w - b[2], h - b[3]) / diag, r["text"].strip() == code
+            named = NUMBER_HEAD.fullmatch(r["text"][:m.start()].strip()) is not None or alone and any(_beside(q, b) for q in numbered)
+            left = alone and r["h"] >= 3.5 and 1.0 - math.hypot(b[0], h - b[3]) / diag > 0.88
+            s = 1.5 * near + 0.8 * min(r["h"] / 5.0, 1.5) + (0.8 if alone else 0.0) + (0.25 if "-" in code or "." in code else 0.0) + ((2.0 if near > 0.85 else 1.0) if named else 0.0)
+            if (near > close or named or left) and (best is None or s > best[0]):
                 best = (s, code, r)
     if best is None:
         return "", ""
@@ -161,7 +184,7 @@ def number_of(path: str, page: int, w: float, h: float) -> tuple:
         dy = max(b[1] - at[3], at[1] - b[3], 0.0)
         dx = max(b[0] - at[2], at[0] - b[2], 0.0)
         along, across = (dy, dx) if at[3] - at[1] > at[2] - at[0] else (dx, dy)
-        if across > 70.0 or along > 200.0 or b[0] < 0.35 * w:
+        if across > 70.0 or along > 200.0 or b[0] < 0.35 * w <= at[0]:
             continue
         named = any(_under(q, b) for q in heads)
         s = r["h"] - 0.02 * (dx + dy) + (4.0 if named else 0.0)

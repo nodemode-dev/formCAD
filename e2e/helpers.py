@@ -136,6 +136,8 @@ def panel_label(page, panel: str) -> str:
     return page.locator('[data-panel="%s"] > .cv-group-head' % panel).inner_text().strip()
 
 
+ONLINE = "() => { Object.defineProperty(navigator, 'onLine', { get: () => true, configurable: true }); }"
+
 THEME_PROBE = """
 (seed) => {
   if (seed && !sessionStorage.getItem('e2e-seeded')) {

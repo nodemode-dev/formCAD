@@ -262,7 +262,42 @@ def mtext_kind(e, ctx):
     height = float(rec.get("height") or 0.0) or float(e.height)
     pos = xy(e.position)
     laid = mtext.layout(fs, fields.expand(e.contents or "", getattr(ctx, "doc", None)), height, float(e.width or 0.0), int(e.attachment or 1), float(e.rotation), pos, float(e.line_spacing or 1.0), int(e.line_spacing_style or 1), e.columns or {}, float(rec.get("width_factor", 1.0) or 1.0), float(rec.get("oblique", 0.0) or 0.0), bool(ctx.textfill), fs.desc)
-    return _laid_result(laid, e, ctx)
+    made = _laid_result(laid, e, ctx)
+    kept = (e.extra or {}).get("dxfkeep") or {}
+    back, ring = _background(laid.box, kept, height) if kept.get("bg_fill") else ([], [])
+    if not back:
+        return made
+    whole = box([*laid.box, *zip(ring[::2], ring[1::2]), (made[3][0], made[3][1]), (made[3][2], made[3][3])])
+    return (made[0], back + list(made[1]), made[2], whole)
+
+
+def _background(corners, kept, height):
+    """The mask, colour or frame behind a multiline text and its outline: the box of the text, larger by the border factor times the text height."""
+    from app.display import palette
+
+    flags, pts = int(kept.get("bg_fill") or 0), [(float(p[0]), float(p[1])) for p in corners]
+    if len(pts) != 4:
+        return [], []
+    grow = max(0.0, float(kept.get("box_fill_scale") or 1.5) - 1.0) * height
+    ring = []
+    for i, p in enumerate(pts):
+        x, y = p
+        for q in (pts[i - 1], pts[(i + 1) % 4]):
+            far = math.hypot(p[0] - q[0], p[1] - q[1])
+            if far > 1e-12:
+                x += (p[0] - q[0]) / far * grow
+                y += (p[1] - q[1]) / far * grow
+        ring += [x, y]
+    out = []
+    if flags & 2:
+        out.append({"t": "fill", "rings": [ring], "mask": True})
+    elif flags & 1:
+        true = kept.get("bg_fill_true_color")
+        color = [int(true) >> 16 & 255, int(true) >> 8 & 255, int(true) & 255] if true is not None else list(palette.index_rgb(int(kept.get("bg_fill_color") or 7)))
+        out.append({"t": "fill", "rings": [ring], "c": color, "back": True})
+    if flags & 16:
+        out.append({"t": "pl", "pts": ring, "closed": True, "solid": True})
+    return out, ring
 
 
 @builder("solid")

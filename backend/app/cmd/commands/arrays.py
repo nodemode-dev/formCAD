@@ -1,6 +1,6 @@
 import math
 
-from app.cmd import jig
+from app.cmd import jig, ucs
 from app.cmd.context import CommandError
 from app.cmd.prompts import Prompt
 from app.cmd.registry import command, executes
@@ -269,6 +269,10 @@ def _flow_count_rect(ctx, arr):
         yield from _ask_count(ctx, arr, "Enter number of rows", "rows")
 
 
+def _cell(arr, a, b) -> list:
+    return ucs.Plane(angle=arr.axis_angle).turn_back([b[0] - a[0], b[1] - a[1]])[:2]
+
+
 def _flow_spacing_rect(ctx, arr):
     k, v = yield from _distance(ctx, "Specify distance between columns", arr.column_spacing, arr.base, ["Unit cell"])
     if k == "value":
@@ -284,7 +288,7 @@ def _flow_spacing_rect(ctx, arr):
             b = yield ctx.point("Specify opposite corner", base=a.value, rect=True)
             if b.kind != "point":
                 return
-            dx, dy = b.value[0] - a.value[0], b.value[1] - a.value[1]
+            dx, dy = _cell(arr, a.value, b.value)
             if abs(dx) < EPS or abs(dy) < EPS:
                 ctx.say("Requires a nonzero distance.")
                 continue
@@ -372,6 +376,7 @@ def _edit_prompt(ctx, arr, options, message="Select grip to edit array"):
 
 def _rect_flow(ctx, ents, assoc):
     arr = new_array(ctx, "rect", ents)
+    arr.axis_angle = ucs.current(ctx.doc).angle
     while True:
         r = yield _edit_prompt(ctx, arr, RECT_OPTS)
         if r.kind == "point":
@@ -564,6 +569,7 @@ def _classic_rect(ctx, ents):
         return None
     arr = new_array(ctx, "rect", ents, rows=int(rows.value), columns=int(cols.value), levels=1)
     arr.column_spacing, arr.row_spacing = 0.0, 0.0
+    arr.axis_angle = ucs.current(ctx.doc).angle
     cell = False
     if rows.value > 1:
         r = yield Prompt("Enter the distance between rows or specify unit cell (---)", ("distance", "point"), [], None, "", ents and _centre(_union(ents)) or None)
@@ -573,8 +579,7 @@ def _classic_rect(ctx, ents):
             o = yield ctx.point("Specify opposite corner of unit cell", base=r.value, rect=True)
             if o.kind != "point":
                 return None
-            arr.column_spacing = o.value[0] - r.value[0]
-            arr.row_spacing = o.value[1] - r.value[1]
+            arr.column_spacing, arr.row_spacing = _cell(arr, r.value, o.value)
             cell = True
         else:
             return None

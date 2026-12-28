@@ -94,6 +94,8 @@ def start(doc, ops: list, wait: bool = False) -> Job:
                     failed += 1
                     job.results[oid] = {"status": "failed", "message": str(err)}
                 job.progress["done"] = i + 1
+            for oid, text in gen.compare_with_stock(doc, [o for o in ops if job.results.get(o, {}).get("status") == "ok"], job).items():
+                job.results[oid]["warnings"] = [text] + list(job.results[oid]["warnings"])
             job.state = "done"
             job.message = "%d of %d operations generated." % (len(ops) - failed, len(ops))
             job.progress["fraction"] = 1.0

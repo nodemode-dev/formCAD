@@ -1,0 +1,14 @@
+OpenCascade Technology 7.9.3 as it is inside this WebAssembly file
+
+Built by the OCP.wasm project (https://github.com/yeicor/OCP.wasm), not by FormCAD, from
+https://github.com/Open-Cascade-SAS/OCCT at tag V7_9_3. That project's build changes the
+source before it compiles it (cadquery-ocp-novtk/patch_OpenCASCADE.cmake, state of 17 May 2026):
+
+  - CMake files: paths of the source and build folders, and where RapidJSON and FreeType are.
+  - StdPrs_BRepFont.cxx: "const char* aTags" becomes "const auto aTags".
+  - TKMath/PACKAGES: the packages Expr and ExprIntrp are named, if they are missing.
+
+FormCAD changes nothing in it. OpenCascade is linked statically into the one file
+OCP.cpython-313-wasm32-emscripten.so, together with the bindings OCP (Apache-2.0), pybind11,
+RapidJSON, fmt and FreeType. FormCAD's own code is not linked into that file; it is loaded at run
+time, beside FormCAD's files.

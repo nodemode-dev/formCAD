@@ -6,9 +6,11 @@ from pydantic import BaseModel
 from app.review import takeoff as T
 from app.review import takeoffgroups as G
 from app.review import takeoffmodel as TM
+from app.routers import takeoffdesk
 from app.routers.review import edit, export_takeoff, read
 
 router = APIRouter(tags=["takeoff"])
+router.include_router(takeoffdesk.router)
 
 
 class ScaleBody(BaseModel):
@@ -40,6 +42,7 @@ class CopyBody(BaseModel):
 class UnitsBody(BaseModel):
     units: str = "metric"
     currency: str | None = None
+    rate: float | str | None = None
 
 
 class PathBody(BaseModel):
@@ -73,7 +76,7 @@ def copy(doc_id: str, body: CopyBody) -> dict:
 
 @router.put("/docs/{doc_id}/review/takeoff/units")
 def units(doc_id: str, body: UnitsBody) -> dict:
-    return edit(doc_id, "TAKEOFFUNITS", lambda R, d: T.set_units(R, body.units, body.currency))
+    return edit(doc_id, "TAKEOFFUNITS", lambda R, d: T.set_units(R, body.units, body.currency, body.rate))
 
 
 @router.post("/docs/{doc_id}/review/takeoff/book/export")

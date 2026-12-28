@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.core import busy, config
 from app.routers.events import hub
-from app.services import fetch, kernel
+from app.services import fetch, kernel, kernel_care
 
 WORKER = "formcad-mesher"
 EXE = WORKER + (".exe" if os.name == "nt" else "")
@@ -71,6 +71,7 @@ _found = None
 _message = "No mesher is installed."
 _failed_at = 0.0
 _install = {"installing": False, "progress": 0.0, "message": ""}
+_cancel = threading.Event()
 
 
 def _drop() -> None:
@@ -161,6 +162,8 @@ def status() -> dict:
             "progress": _install["progress"],
             "message": message,
             "newer": kernel.newer(record(), root(), found[2], "FORMCAD_MESHER_RELEASE") if found else "",
+            "removable": bool(kernel.releases(root())) and not _install["installing"],
+            **kernel_care.sizes(record(), kernel.triple(), "mesher"),
         }
 
 
@@ -192,6 +195,8 @@ def run_install(rec: dict, release: str, target: str) -> None:
             archive = work / "mesher.tar.gz"
 
             def progress(done: int, total: int) -> None:
+                if _cancel.is_set():
+                    raise kernel_care.Cancelled
                 if total:
                     _set("Downloading the mesher.", min(0.9, done / total * 0.9))
 
@@ -222,8 +227,42 @@ def run_install(rec: dict, release: str, target: str) -> None:
         with _call_lock:
             problem = kernel.settle(base, release, refresh)
         _set(problem or "Mesher installed.", 1.0, False)
+    except kernel_care.Cancelled:
+        _cancel.clear()
+        fetch.discard(root() / ".mesher.tar.gz.part")
+        _set("The download was cancelled. Nothing was installed.", 0.0, False)
     except Exception as err:
         _set("The mesher could not be installed (%s). Nothing was installed." % err, 0.0, False)
+
+
+def cancel_install() -> dict:
+    if _install["installing"]:
+        _cancel.set()
+    return status()
+
+
+def remove() -> dict:
+    """Takes the downloaded mesher away. Studies keep their results; a new solution needs it again."""
+    global _found, _failed_at, _message
+    with _lock:
+        if _install["installing"]:
+            raise MesherError("The mesher is being installed. Cancel that first.")
+        if not kernel.releases(root()):
+            raise MesherError("There is no downloaded mesher to remove.")
+    if not _call_lock.acquire(timeout=10.0):
+        raise MesherError("The mesher is busy. Try again when it has finished.")
+    try:
+        with _starting:
+            _drop()
+            try:
+                freed = kernel_care.take_away(root())
+            except OSError as err:
+                raise MesherError("The mesher could not be removed completely (%s)." % err) from err
+            _found, _failed_at, _message = None, 0.0, "No mesher is installed."
+    finally:
+        _call_lock.release()
+    _set("The mesher was removed; %d MB are free again." % freed, 0.0, False)
+    return status()
 
 
 def start_install() -> dict:
@@ -239,6 +278,7 @@ def start_install() -> dict:
         if not release or not kernel.expected_files(rec, target):
             _install["message"] = "No mesher build is published yet. Downloads come from the formai-binaries releases and are checked against the shipped record before they are installed."
             return status()
+        _cancel.clear()
         _install.update(installing=True, progress=0.0, message="Starting the download.")
     threading.Thread(target=run_install, args=(rec, str(release), target), name="formcad-mesher-install", daemon=True).start()
     return status()

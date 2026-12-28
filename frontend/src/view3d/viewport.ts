@@ -32,6 +32,8 @@ type PlaneJob = null | { kind: 'three'; pts: Vec3[] } | { kind: 'face' };
 const SLOW_MS = 40;
 const SLOW_AFTER = 2;
 const EDGE_ROOM = 6;
+const DIGIT_MS = 600;
+const STANDARD_KEYS = ['front', 'back', 'left', 'right', 'top', 'bottom', 'iso'];
 const EMPTY: SelectionState = { bodies: [], faces: [], edges: [] };
 const sameSel = (a: SelectionState, b: SelectionState): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -55,6 +57,7 @@ export class Viewport3D {
   frames = 0;
   lastCpuMs = 0;
   onPick: ((s: SelectionState) => void) | null = null;
+  onHit: ((hit: SelectionState) => boolean) | null = null;
   tool: ViewTool | null = null;
   ignore: ReadonlySet<number> = new Set();
   batchFrom = 24;
@@ -214,17 +217,15 @@ export class Viewport3D {
     if (this.tool?.key?.(e)) { e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (this.job) { this.cancelPlaneJob(); e.preventDefault(); return; }
-      if (this.commandRuns) return;
+      if (this.commandRuns || this.onHit) return;
       if (this.sel.bodies.length || this.sel.faces.length || this.sel.edges.length) { this.setSelection(EMPTY, true); e.preventDefault(); }
     } else if (e.key === 'Tab' && this.snapOn && this.hover.snap && !e.shiftKey) {
       this.cycle++;
       this.schedulePick();
       e.preventDefault();
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-      const ids = ['front', 'back', 'left', 'right', 'top', 'bottom', 'iso'];
-      const n = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
-      if (n) { this.showStandardView(ids[Number(n[1]) - 1]); e.preventDefault(); }
-      else if (e.key === 'Home') { this.zoomExtents(true); e.preventDefault(); }
+      if (this.digit(e)) return;
+      if (e.key === 'Home') { this.zoomExtents(true); e.preventDefault(); }
       else {
         const x = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
         const y = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
@@ -236,6 +237,31 @@ export class Viewport3D {
       }
     }
   }
+
+  private held: { key: string; timer: number } | null = null;
+  onTyped: ((key: string) => boolean) | null = null;
+  readonly selected = new Set<() => void>();
+
+  /** One digit alone turns to a standard view; digits that follow each other are a number for the picked face or the command line. */
+  private digit(e: KeyboardEvent): boolean {
+    const kept = this.held;
+    if (kept) {
+      window.clearTimeout(kept.timer);
+      this.held = null;
+      if (/^[\d.,'"/]$/.test(e.key)) window.dispatchEvent(new KeyboardEvent('keydown', { key: kept.key, cancelable: true }));
+      else this.turnTo(kept.key);
+    }
+    if (!/^[\d.,-]$/.test(e.key)) return false;
+    if (!kept && !this.commandRuns && this.onTyped?.(e.key)) { e.preventDefault(); return true; }
+    if (kept || this.commandRuns) return true;
+    if (!/^[1-7]$/.test(e.key)) return e.key !== '-';
+    e.preventDefault();
+    const key = e.key;
+    this.held = { key, timer: window.setTimeout(() => { this.held = null; this.turnTo(key); }, DIGIT_MS) };
+    return true;
+  }
+
+  private turnTo(key: string): void { this.showStandardView(STANDARD_KEYS[Number(key) - 1]); }
 
   warm(): void {
     const current = this.mode;
@@ -264,7 +290,7 @@ export class Viewport3D {
     let edge: EdgeHit | null = null;
     if (edgesShown && lvl !== 'face') {
       edge = this.picker.edge(px, py, 7);
-      if (edge && occl && face && edge.depth > face.depth + Math.max(face.depth * 2e-3, 1e-6)) edge = null;
+      if (edge && occl && face && !this.picker.edgeSeen(edge, face)) edge = null;
     }
     let snap: SnapHit | null = null;
     if (this.snapOn) {
@@ -279,7 +305,7 @@ export class Viewport3D {
     const occl = FACES_OCCLUDE[this.mode];
     const face = FACE_VISIBLE[this.mode] ? this.picker.face(px, py) : null;
     let edge = EDGES_VISIBLE[this.mode] || reach > 7 ? this.picker.edge(px, py, reach) : null;
-    if (edge && occl && face && edge.depth > face.depth + Math.max(face.depth * 2e-3, 1e-6)) edge = null;
+    if (edge && occl && face && !this.picker.edgeSeen(edge, face)) edge = null;
     const list = this.snapOn ? this.picker.snapCandidates(px, py, 10, this.snapAllowed).filter((s) => this.picker.visibleAt(s, occl)) : [];
     return { snap: list[0] ?? null, edge, face };
   }
@@ -313,6 +339,8 @@ export class Viewport3D {
 
   private asked = false;
   commandRuns = false;
+  /** A command asks for edges: every click adds one or takes it away, without Shift. */
+  wantsEdges = false;
 
   get wantsObject(): boolean { return this.asked && !this.onPick && !this.tool; }
 
@@ -411,8 +439,10 @@ export class Viewport3D {
       const pt = this.cursorPoint(tg, { x: px, y: py });
       if (pt) this.ls.onPoint?.(pt, null);
     }
-    if (this.commandRuns && !this.onPick) return;
-    if (!additive) { this.setSelection(hit, true); return; }
+    const adds = this.commandRuns && this.wantsEdges;
+    if (this.commandRuns && !this.onPick && !(adds && hit.edges.length)) return;
+    if (this.onHit?.(hit)) return;
+    if (!additive && !adds) { this.setSelection(hit, true); return; }
     const next: SelectionState = { bodies: [...this.sel.bodies], faces: [...this.sel.faces], edges: [...this.sel.edges] };
     for (const b of hit.bodies) toggle(next.bodies, b, (x, y) => x === y);
     for (const f of hit.faces) toggle(next.faces, f, (x, y) => x.body === y.body && x.face === y.face);
@@ -455,6 +485,7 @@ export class Viewport3D {
   setSelection(s: SelectionState, notify: boolean): void {
     if (sameSel(s, this.sel)) return;
     this.sel = { bodies: [...s.bodies], faces: [...s.faces], edges: [...s.edges] };
+    for (const fn of this.selected) fn();
     this.syncHighlights();
     this.invalidate();
     if (notify) {
@@ -685,6 +716,7 @@ export class Viewport3D {
   openPage(page: ViewPage | null): void {
     this.job = null;
     this.onPick = null;
+    this.onHit = null;
     this.pointer = null;
     this.cycle = 0;
     this.setPhoto(null);

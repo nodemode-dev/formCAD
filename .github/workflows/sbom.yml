@@ -14,24 +14,12 @@ permissions:
 jobs:
   sbom:
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: pip
-          cache-dependency-path: |
-            backend/requirements.lock
-            kernel/requirements_kernel.lock
-            mesher/requirements_mesher.lock
-            bim/requirements_bim.lock
-      - name: Install the components so licence metadata can be read
-        run: |
-          setup/install_backend
-          setup/install_kernel
-          setup/install_mesher
-          setup/install_bim
       - name: Write one CycloneDX file per component
         env:
           VERSION: ${{ inputs.version }}
@@ -41,8 +29,7 @@ jobs:
             printf '%s' "$VERSION" | grep -Eq '^[0-9A-Za-z.+-]+$' || { echo "the version has characters that are not allowed" >&2; exit 1; }
             args+=(--version "$VERSION")
           fi
-          kernel/venv/bin/python release/sbom/make_lock.py "$RUNNER_TEMP/kernel.lock"
-          python release/sbom/formcad_sbom.py --out sbom --lock "$RUNNER_TEMP/kernel.lock" "${args[@]}"
+          python release/sbom/formcad_sbom.py --out sbom "${args[@]}"
       - name: Validate against the CycloneDX 1.6 schema
         run: |
           python -m venv "$RUNNER_TEMP/v"

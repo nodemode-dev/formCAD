@@ -81,11 +81,44 @@ def _mesh_rep(f, body, verts, tris, scale):
 
 
 def _profile(f, p: dict):
-    if p["kind"] == "circle":
-        return f.create_entity("IfcCircleProfileDef", ProfileType="AREA", Radius=p["w"] / 2.0)
-    if p["kind"] == "i":
-        return f.create_entity("IfcIShapeProfileDef", ProfileType="AREA", OverallWidth=p["w"], OverallDepth=p["d"], WebThickness=p["tw"], FlangeThickness=p["tf"])
-    return f.create_entity("IfcRectangleProfileDef", ProfileType="AREA", XDim=p["w"], YDim=p["d"])
+    """The section under its IFC name. IFC2X3 wants a position on every one of them."""
+    base = {"ProfileType": "AREA", "ProfileName": p.get("name") or None, "Position": f.createIfcAxis2Placement2D(f.createIfcCartesianPoint((0.0, 0.0)), None)}
+    kind, t = p["kind"], p.get("t")
+    if kind == "circle":
+        return f.create_entity("IfcCircleHollowProfileDef", **base, Radius=p["w"] / 2.0, WallThickness=t) if t else f.create_entity("IfcCircleProfileDef", **base, Radius=p["w"] / 2.0)
+    if kind == "i":
+        return f.create_entity("IfcIShapeProfileDef", **base, OverallWidth=p["w"], OverallDepth=p["d"], WebThickness=p["tw"], FlangeThickness=p["tf"])
+    if kind in ("channel", "tee"):
+        return f.create_entity("IfcUShapeProfileDef" if kind == "channel" else "IfcTShapeProfileDef", **base, Depth=p["d"], FlangeWidth=p["w"], WebThickness=p["tw"], FlangeThickness=p["tf"])
+    if kind == "angle":
+        return f.create_entity("IfcLShapeProfileDef", **base, Depth=p["d"], Width=p["w"], Thickness=t)
+    if t:
+        return f.create_entity("IfcRectangleHollowProfileDef", **base, XDim=p["w"], YDim=p["d"], WallThickness=t)
+    return f.create_entity("IfcRectangleProfileDef", **base, XDim=p["w"], YDim=p["d"])
+
+
+def _strict(f) -> None:
+    """The values IFC2X3 insists on and later versions leave open."""
+    owner = (f.by_type("IfcOwnerHistory") or [None])[0]
+    for e in f.by_type("IfcRoot"):
+        if e.OwnerHistory is None:
+            e.OwnerHistory = owner
+    for e in f.by_type("IfcStair"):
+        e.ShapeType = e.ShapeType or "NOTDEFINED"
+    for e in f.by_type("IfcRamp"):
+        e.ShapeType = e.ShapeType or "NOTDEFINED"
+    for e in [*f.by_type("IfcFooting"), *f.by_type("IfcElementAssembly")]:
+        e.PredefinedType = e.PredefinedType or "NOTDEFINED"
+    for e in f.by_type("IfcSpace"):
+        e.InteriorOrExteriorSpace = e.InteriorOrExteriorSpace or "INTERNAL"
+    for e in f.by_type("IfcClassification"):
+        e.Source, e.Edition = e.Source or e.Name, e.Edition or "Not stated"
+    for e in f.by_type("IfcRelAssociatesClassification"):
+        if e.RelatingClassification.is_a("IfcClassification"):
+            f.remove(e)
+    for e in f.by_type("IfcSweptDiskSolid"):
+        if e.StartParam is None and e.Directrix.is_a("IfcPolyline"):
+            e.StartParam, e.EndParam = 0.0, float(len(e.Directrix.Points) - 1)
 
 
 def build_ifc(params: dict) -> dict:
@@ -289,6 +322,8 @@ def build_ifc(params: dict) -> dict:
         bim_types.grids(f, params["grids"], model, site, stable_guid(key, "grid"))
     stem, ext = os.path.splitext(out)
     tmp = stem + ".part" + ext
+    if schema == "IFC2X3":
+        _strict(f)
     f.write(tmp, format=".ifc", zipped=ext.lower() == ".ifczip")
     os.replace(tmp, out)
     return {"path": out, "bytes": os.path.getsize(out), "schema": schema, "mvd": MVD[schema][mvd], "counts": dict(sorted(counts.items())), "elements": len(made), "openings": len(openings), "types": len(kinds), "zones": zones, "grids": len(params.get("grids") or [])}

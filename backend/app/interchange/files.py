@@ -2,7 +2,7 @@ import copy
 import os
 
 from app.core import plaintext
-from app.interchange import dwg, dxfcommon, faults, foreign, whatis
+from app.interchange import dwg, dwgfast, dwgkept, dwgstraight, dxfcommon, faults, foreign, whatis
 from app.interchange.errors import InterchangeError, Report, in_plain_words
 from app.interchange.steady import steady
 
@@ -11,12 +11,12 @@ THREEDM_EXT = (".3dm",)
 NEW_MESH_EXT = (".3mf", ".glb", ".gltf", ".ply")
 MESH_EXT = (".stl", ".obj") + NEW_MESH_EXT
 READ_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz") + MODEL_EXT + THREEDM_EXT + MESH_EXT + foreign.EXT
-SOLID_EXT = (".x_t",)
+SOLID_EXT = (".x_t", ".brep")
 DRAWING_EXT = (".dxf", ".dwt", ".dwg")
 DROPPED_WORDS = {"solidbody": "solids and surfaces", "meshbody": "meshes", "nurbscurve": "3D curves", "subdbody": "subdivision bodies", "sketch": "sketches",
                  "building": "building elements", "underlay": "attached sheets", "IMAGE": "pictures", "layouts": "layouts", "hatch": "hatches", "ray": "rays",
                  "xline": "construction lines", "leader": "leaders", "mleader": "multileaders", "mline": "multilines", "wipeout": "wipeouts", "table": "tables",
-                 "assoc_array": "arrays", "region": "regions"}
+                 "assoc_array": "arrays", "region": "regions", "part of a dynamic block": "parts of dynamic blocks", "object of another program": "objects of other programs"}
 WRITE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + MODEL_EXT + SOLID_EXT + THREEDM_EXT + MESH_EXT
 PLOT_EXT = (".svg", ".png", ".pdf")
 NATIVE = ".fcad"
@@ -69,7 +69,7 @@ MODEL_OPTIONS = {
 
 def formats() -> dict:
     read = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".svgz", "SVGZ", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".gltf", "glTF", "glb"), (".ply", "PLY mesh", "ply")] + foreign.FORMATS
-    write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".x_t", "Parasolid text (needs the kernel)", "xt"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
+    write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".x_t", "Parasolid text (needs the kernel)", "xt"), (".brep", "Kernel shape text (needs the kernel)", "brep"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
     return {
         "read": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in read],
         "write": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in write],
@@ -99,6 +99,24 @@ def model_drawing(path: str, kind: str, report: Report, target=None, options=Non
     return stepio.read_into(path, kind, report, target, options)
 
 
+def keep_version(d, path: str, report: Report) -> None:
+    """A DWG file is saved again in the version it has. The text it passes through on its way in is of another one."""
+    with open(path, "rb") as fh:
+        tag = fh.read(6).decode("ascii", "replace")
+    d.foreign["dxf"] = {**(d.foreign.get("dxf") or {}), "acadver": tag}
+    if tag < "AC1015":
+        report.note("This drawing is older than DWG 2000. FormCAD saves it as DWG 2000, the oldest version it writes.")
+
+
+CUT = "%s was cut off before its end, and the drawing holds only the part that could be read. Saving it here would replace the rest for good. Save it under another name."
+
+
+def refuse_cut(drawing, target: str) -> None:
+    """A file that came in cut off is not replaced by what is left of it."""
+    if getattr(drawing, "cut_from", "") == target and os.path.lexists(target):
+        raise InterchangeError(CUT % os.path.basename(target), "cutoff")
+
+
 @steady
 @in_plain_words
 def read_any(path: str, recover: bool = False, report: Report | None = None, unit: str = "", target=None, options=None):
@@ -115,11 +133,16 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
 
     if kind in (".dxf", ".dwt"):
         d, _ = dxf_read.read_file(full, recover, report)
+        if "end of the file" in report.dropped:
+            d.cut_from = full
     elif kind == ".dwg":
-        held: dict = {}
+        held = dwgfast.Held()
         produced, work = dwg.dwg_to_dxf(full, report=report, held=held)
         try:
             d, _ = dxf_read.read_file(produced, recover, report, held)
+            dwgfast.merge(d, held, report)
+            dwgkept.dress(d)
+            keep_version(d, full, report)
         finally:
             import shutil
 
@@ -176,6 +199,53 @@ def drop_unwritten(drawing, report: Report, doc) -> int:
     return parts
 
 
+def tell_older(drawing, version: str, report: Report) -> None:
+    """Version 2000 and older files have no true colours and no transparency."""
+    if not version or dxfcommon.version_rank(version) > dxfcommon.version_rank("R2000"):
+        return
+    ents, layers = drawing.ents.values(), drawing.tables["layers"].values()
+    true = sum(type(e.color) is str for e in ents) + sum(type(r.get("color")) is str for r in layers)
+    glass = sum(type(e.transparency) in (int, float) and e.transparency > 0 for e in ents) + sum(bool(r.get("transparency")) for r in layers)
+    if true:
+        report.convert("true colour to the nearest of 255 colours", true)
+    if glass:
+        report.convert("transparent object or layer to a solid one", glass)
+
+
+def foretell(drawing, ext: str, version: str, report: Report) -> int:
+    """For the check before a save: counts what a DWG file of `version` will leave out beyond what the DXF writer counts. Returns the
+    year of the DWG file, which that writer needs to know."""
+    from app.interchange import dwgraw, dxfobjs
+
+    year = dwg.year_of(version or "R2018") if ext == ".dwg" else 0
+    kept = drawing.foreign.get(dxfobjs.KEY) if year and isinstance(drawing.foreign, dict) else None
+    for name in dwgraw.bound((kept or {}).get("items") or {}, year):
+        report.drop(name)
+    return year
+
+
+def tell_left_out(report: Report, drawing, doc, kind: str, chosen=None) -> None:
+    from importlib.util import find_spec
+
+    if find_spec("app.interchange.losses") is None:
+        return
+    from app.interchange import losses
+
+    losses.tell(report, drawing, doc, losses.kind_of(kind), chosen)
+
+
+def for_export(doc, path: str, options=None, report: Report | None = None) -> tuple:
+    """What an export writes: the drawing with the edges of its solids in their place for DXF and DWG, the document itself otherwise."""
+    from importlib.util import find_spec
+
+    if ext_of(path) not in DRAWING_EXT or (options or {}).get("solids") == "leave" or find_spec("app.interchange.solidlines") is None:
+        return doc.drawing, doc
+    from app.interchange import solidlines
+
+    drawing = solidlines.with_edges(doc.drawing, report or Report(), doc)
+    return drawing, doc if drawing is doc.drawing else None
+
+
 def in_words(dropped: dict) -> str:
     return ", ".join("%s (%d)" % (DROPPED_WORDS.get(k) or str(k).replace("_", " "), n) for k, n in sorted(dropped.items(), key=lambda kv: (-kv[1], kv[0])) if n > 0)
 
@@ -202,6 +272,11 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
             opts["schema"] = str(version).lower()
         stepio.write_file(drawing, path, report, opts, doc)
         return report
+    if kind == ".brep":
+        from app.interchange.brep import shapefile
+
+        shapefile.write_file(drawing, path, report, options, doc)
+        return report
     if kind in SOLID_EXT:
         from app.interchange.xt import export
 
@@ -213,6 +288,7 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
         opts = dict(options or {})
         opts.setdefault("binary", bool(binary) or str(version).lower() != "ascii")
         chosen = opts.get("bodies")
+        tell_left_out(report, drawing, doc, kind, chosen)
         if doc is not None:
             drawing, chosen = flat.drawing(doc, report, chosen)
         ents = [e for e in drawing.entities("model") if e.kind in ("meshbody", "solidbody") and (not chosen or e.handle in {int(h) for h in chosen})]
@@ -234,6 +310,8 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
         if drawn is None:
             report.warn("DXF and DWG hold no building elements; the building is not in the file. Choose IFC to keep it.")
         drawing = drawn or drawing
+    if kind in DRAWING_EXT:
+        tell_older(drawing, ver, report)
     if kind in (".dxf", ".dwt"):
         dxf_write.write_file(drawing, path, ver, report, precision, binary)
         return tell_dropped(report, parts)
@@ -244,8 +322,12 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
             mid = os.path.join(tmp, "tmp.dxf")
             year = dwg.year_of(ver or "R2018")
             held = {} if year else None
-            dxf_write.write_file(drawing, mid, dwg.mid_version(ver or "R2018"), report, precision, dwg_year=year, held=held)
-            for n in dwg.dxf_to_dwg(mid, path, ver or "R2018", held=held, report=report):
+            middle = dwg.mid_version(ver or "R2018")
+            stands = None
+            if year and not dwg.load_settings()["dwgEnabled"]:
+                drawing, stands = dwgstraight.split(drawing, middle, report)
+            dxf_write.write_file(drawing, mid, middle, report, precision, dwg_year=year, held=held)
+            for n in dwg.dxf_to_dwg(mid, path, ver or "R2018", held=held, report=report, stands=stands):
                 report.note(n)
         return tell_dropped(report, parts)
     if kind in THREEDM_EXT:
@@ -260,6 +342,7 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
     if kind in MESH_EXT:
         from app.meshes import files as mesh_files
 
+        tell_left_out(report, drawing, doc, kind, (options or {}).get("bodies"))
         if doc is not None:
             drawing = flat.drawing(doc, report)[0]
         bodies = [e for e in drawing.entities("model") if e.kind in ("meshbody", "solidbody")]
@@ -375,6 +458,9 @@ def _merge(doc, src, kind: str, label: str) -> dict:
 def save_version(doc, ext: str, version: str = "") -> str:
     """The version a save writes when none, or an empty one, is given."""
     fx = (doc.drawing.foreign or {}).get("dxf", {}) if hasattr(doc.drawing, "foreign") else {}
+    chosen, given = getattr(doc, "asked_version", ("", ""))
+    if not version and chosen == ext:
+        version = given
     if not version and fx.get("acadver"):
         version = dxfcommon.default_version(fx["acadver"])
     if not version and ext in (".dxf", ".dwg"):
@@ -389,6 +475,9 @@ def save_document(doc, path: str, version: str = "", binary: bool = False, befor
     if ext in PLOT_EXT:
         raise InterchangeError("Use the plot export for %s files." % ext[1:].upper(), "plot")
     target = os.path.realpath(os.path.expanduser(path))
-    version = save_version(doc, ext, version)
+    refuse_cut(doc.drawing, target)
+    asked, version = version, save_version(doc, ext, version)
     rep = write_any(doc.drawing, target, version, binary, doc=doc, before=before)
+    if asked and ext in (".dxf", ".dwg"):
+        doc.asked_version = (ext, dxfcommon.parse_version(asked) or asked)
     return rep

@@ -107,8 +107,12 @@ def source_doc(doc, path):
 
 def by_source(doc, reqs):
     groups = []
+    read = {}
     for r in reqs:
-        src = source_doc(doc, r["file"]) if r.get("file") else doc
+        src = doc
+        if r.get("file"):
+            src = r.get("source") or read.get(r["file"]) or source_doc(doc, r["file"])
+            read[r["file"]] = src
         if groups and groups[-1][0] is src:
             groups[-1][1].append(r)
         else:
@@ -184,9 +188,49 @@ def render_bytes(sheets, output, reqs, dev):
 
 def run(doc, raw, output=None):
     reqs = requests_of(raw)
+    if raw.get("separate"):
+        return _apart(doc, reqs, raw)
     asked = output or output_of(reqs, raw)
     out = "pdf" if asked == printers.OUTPUT else asked
     return _told("" if asked == printers.OUTPUT else reqs[0].get("path"), "." + out, lambda: _run(doc, reqs, asked, out))
+
+
+def _apart(doc, reqs, raw):
+    """One file for each sheet, named after the file asked for (or its drawing) and the layout. A sheet that fails is named and the others are still written."""
+    path = str(raw.get("path") or "").strip()
+    if not path:
+        raise R.PlotError("Sheets in files of their own need a file name to start from.")
+    stem, ext = os.path.splitext(path)
+    out = ext.lower().lstrip(".") or "pdf"
+    if out not in devices.OUTPUTS:
+        raise R.PlotError("The output is pdf, png or svg.")
+    folder, base = os.path.split(stem)
+    made, notes, pages, size, taken, read = [], [], [], 0, set(), {}
+    for r in reqs:
+        lead = os.path.splitext(os.path.basename(str(r["file"])))[0] if r.get("file") else base
+        if r.get("file"):
+            r["source"] = read.setdefault(r["file"], None) or source_doc(doc, r["file"])
+            read[r["file"]] = r["source"]
+        for name in r["layouts"]:
+            plain = "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in "%s-%s" % (lead, name)).rstrip(" .")
+            label, n = plain, 2
+            while label.casefold() in taken:
+                label, n = "%s (%d)" % (plain, n), n + 1
+            taken.add(label.casefold())
+            target = os.path.join(folder, "%s.%s" % (label, out))
+            one = {**r, "layouts": [name], "path": target}
+            try:
+                res = _told(target, "." + out, lambda one=one: _run(doc, [one], out, out))
+            except R.PlotError as err:
+                notes.append("%s was left out: %s" % (name, err))
+                continue
+            made.append(res["path"])
+            notes += res["notes"]
+            pages += res["pages"]
+            size += res["size"]
+    if not made:
+        raise R.PlotError("No sheet could be written. " + " ".join(notes[:3]))
+    return {"output": out, "mime": MIMES[out], "pages": pages, "size": size, "device": "", "data": b"", "path": os.path.dirname(made[0]), "files": made, "notes": list(dict.fromkeys(notes))}
 
 
 def _run(doc, reqs, asked, out):
@@ -220,6 +264,10 @@ def _run(doc, reqs, asked, out):
 def preview(doc, raw, long_side=1600):
     reqs = requests_of(raw)
     reqs = [reqs[0]]
+    try:
+        long_side = max(400.0, min(5000.0, float(raw.get("long_side") or long_side)))
+    except (TypeError, ValueError):
+        raise R.PlotError("The long side of a preview is a number of pixels.")
     with doc.lock:
         sheets, dev = make_sheets(doc, reqs, "png")
     sh = sheets[0]
@@ -256,6 +304,8 @@ def _svg(doc, r):
         table = R.style_table(d, spec, doc.path)
         sb = build.SheetBuilder(doc, r, spec, table, cache, out)
         key = "model" if is_model else "layout:" + spec["name"]
+        if is_model:
+            cache.show_solids()
         src = cache.get(key)
         if is_model or spec["area"] != "layout":
             area = sb.area_model(src) if is_model else sb.area_from(src, spec)

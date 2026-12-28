@@ -11,169 +11,54 @@ import uuid
 from pathlib import Path
 
 SPEC = "1.6"
-SPDX = {
-    "Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "MPL-2.0", "LGPL-2.1-only", "LGPL-2.1-or-later",
-    "LGPL-3.0-only", "LGPL-3.0-or-later", "GPL-2.0-only", "GPL-3.0-only", "GPL-3.0-or-later", "0BSD", "BSL-1.0", "Unlicense", "CC0-1.0",
-    "OFL-1.1", "PSF-2.0", "Python-2.0", "BlueOak-1.0.0", "CC-BY-4.0", "MIT-0", "Unicode-3.0", "Apache-2.0 WITH LLVM-exception",
-}
-CLASSIFIERS = {
-    "MIT License": "MIT",
-    "Apache Software License": "Apache-2.0",
-    "BSD License": "BSD-3-Clause",
-    "ISC License (ISCL)": "ISC",
-    "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
-    "GNU Lesser General Public License v2 (LGPLv2)": "LGPL-2.1-only",
-    "GNU Lesser General Public License v3 or later (LGPLv3+)": "LGPL-3.0-or-later",
-    "GNU General Public License v3 or later (GPLv3+)": "GPL-3.0-or-later",
-    "Python Software Foundation License": "PSF-2.0",
-    "zlib/libpng License": "Zlib",
-}
-STATED = {
-    "bcf-client": "GPL-3.0-or-later",
-    "colorama": "BSD-3-Clause",
-    "netgen-occt": "LGPL-2.1-only WITH OCCT-exception-1.0",
-    "ocpsvg": "Apache-2.0",
-    "pywinpty": "MIT",
-}
-RECORDS = {"kernel": "kernel-licence.json", "mesher": "mesher-licence.json", "bim": "bim-licence.json"}
-EXTRA = {
-    "kernel": [
-        {
-            "name": "OpenCascade Technology",
-            "version": "8.0.1",
-            "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
-            "purl": "pkg:github/Open-Cascade-SAS/OCCT@V8_0_1",
-            "description": "geometry kernel, shipped as separate shared libraries inside the cadquery-ocp-novtk wheel",
-        },
-    ],
-    "mesher": [
-        {
-            "name": "Netgen",
-            "version": "6.2.2608",
-            "licence": "LGPL-2.1-only",
-            "purl": "pkg:github/NGSolve/netgen@v6.2.2608",
-            "description": "tetrahedral mesher, shipped as separate shared libraries inside the netgen-mesher wheel",
-        },
-        {
-            "name": "OpenCascade Technology",
-            "version": "7.8.1",
-            "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
-            "purl": "pkg:github/Open-Cascade-SAS/OCCT@V7_8_1",
-            "description": "geometry reader built into the netgen-occt wheel",
-        },
-    ],
-    "bim": [
-        {
-            "name": "IfcOpenShell geometry kernel plugins",
-            "version": "0.9.0.post1",
-            "licence": "GPL-3.0-or-later",
-            "purl": "pkg:github/IfcOpenShell/IfcOpenShell@ifcopenshell-python-0.9.0post1",
-            "description": "CGAL-based geometry kernels built into the ifcopenshell wheel; the BIM worker ships as a GPL archive and runs as its own process",
-        },
-        {
-            "name": "OpenCascade Technology",
-            "version": "7.8.1",
-            "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
-            "purl": "pkg:github/Open-Cascade-SAS/OCCT@V7_8_1",
-            "description": "geometry kernel built into the ifcopenshell wheel",
-        },
-    ],
-}
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "formCAD-binaries" / "tools")]
+sys.dont_write_bytecode = True
+
+import component_list  # noqa: E402
+import fcbin  # noqa: E402
+import pin_packages  # noqa: E402
+
+WORKER_CODE = "Apache-2.0"
 
 
-def norm(name):
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-def licence_entry(text):
-    if not text:
-        return None
-    text = text.strip()
-    if text in SPDX:
-        return [{"license": {"id": text}}]
-    if re.search(r"\b(AND|OR|WITH)\b", text) and len(text) < 200:
-        return [{"expression": text}]
-    return [{"license": {"name": text[:120]}}]
-
-
-def read_requirements(path):
-    out = []
-    pending = None
-    for raw in Path(path).read_text(encoding="utf-8").splitlines():
-        line = raw.split("#", 1)[0].strip() if not raw.strip().startswith("--hash") else raw.strip()
-        if not line:
-            continue
-        if line.startswith("--hash"):
-            if pending is not None:
-                pending["hashes"].append(line.split("sha256:", 1)[1].split()[0].rstrip("\\"))
-            continue
-        line = line.rstrip("\\").strip()
-        match = re.match(r"^([A-Za-z0-9_.\-]+)(\[[^\]]*\])?==([^\s;]+)", line)
-        if not match:
-            continue
-        pending = {"name": match.group(1), "version": match.group(3), "hashes": []}
-        out.append(pending)
-    return out
-
-
-def installed(site):
-    found = {}
-    for meta in Path(site).glob("*.dist-info/METADATA"):
-        name = version = lic = None
-        classifier = None
-        requires = []
-        for line in meta.read_text(encoding="utf-8", errors="replace").splitlines():
-            if not line:
-                break
-            if line.startswith("Name: "):
-                name = line[6:].strip()
-            elif line.startswith("Version: "):
-                version = line[9:].strip()
-            elif line.startswith("License-Expression: "):
-                lic = line[20:].strip()
-            elif line.startswith("Classifier: License ::") and classifier is None:
-                classifier = CLASSIFIERS.get(line.split("::")[-1].strip())
-            elif line.startswith("License: ") and not lic and len(line) < 80 and "\n" not in line:
-                short = line[9:].strip()
-                if short and short.upper() != "UNKNOWN" and not short.lower().startswith("copyright"):
-                    classifier = classifier or short
-            elif line.startswith("Requires-Dist: ") and "extra ==" not in line:
-                dep = re.match(r"Requires-Dist:\s*([A-Za-z0-9_.\-]+)", line)
-                if dep:
-                    requires.append(norm(dep.group(1)))
-        if name:
-            found[norm(name)] = {"name": name, "version": version, "licence": lic or classifier, "requires": requires}
-    return found
-
-
-def python_components(path, site, closure):
-    pins = read_requirements(path)
-    meta = installed(site) if site else {}
-    items = {}
-    for pin in pins:
-        items[norm(pin["name"])] = {"name": pin["name"], "version": pin["version"], "hashes": pin["hashes"], "direct": True}
-    if closure and meta:
-        queue = list(items)
-        while queue:
-            key = queue.pop()
-            for dep in meta.get(key, {}).get("requires", []):
-                if dep in meta and dep not in items:
-                    items[dep] = {"name": meta[dep]["name"], "version": meta[dep]["version"], "hashes": [], "direct": False}
-                    queue.append(dep)
-    out = []
-    for key, item in sorted(items.items()):
-        known = meta.get(key, {})
+def python_components(part, lock, table):
+    """The packages of a lock with licence, needs and file hashes from python-packages.json, which pin_packages.py writes."""
+    known = table.get(part, {})
+    pins = pin_packages.pins(lock)
+    out, problems = [], []
+    for key, version in sorted(pins.items()):
+        row = known.get(key)
+        if not row or row["version"] != version:
+            problems.append(f"{key} {version} is not in release/sbom/python-packages.json ({row['version'] if row else 'no row'}); run release/sbom/pin_packages.py")
+            row = {"name": key, "licence": None, "needs": [], "files": {}}
         out.append(
             {
-                "name": item["name"],
-                "version": item["version"],
-                "purl": f"pkg:pypi/{key}@{item['version']}",
-                "licence": STATED.get(key) or known.get("licence"),
-                "hashes": [("SHA-256", h) for h in item["hashes"]],
-                "requires": [d for d in known.get("requires", []) if d in items],
+                "name": row["name"],
+                "version": version,
+                "purl": f"pkg:pypi/{key}@{version}",
+                "licence": row["licence"],
+                "hashes": [("SHA-256", h) for h in dict.fromkeys(row["files"].values())],
+                "files": row["files"],
+                "requires": [d for d in row["needs"] if d in pins],
                 "key": key,
             }
         )
+    return out, problems
+
+
+def noticed(repo, kind):
+    """Licences of one kind of component as THIRD-PARTY-NOTICES.txt states them; setup/notices.py --check keeps that file whole."""
+    path = Path(repo) / "THIRD-PARTY-NOTICES.txt"
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    rows = re.findall(rf"^{kind}: (\S+) (\S+)\nLicence: (.+)\nSource: (.+)$", text, re.MULTILINE)
+    return {(name, version): (licence, source) for name, version, licence, source in rows}
+
+
+def runtime_components(repo):
+    out = []
+    for (name, version), (licence, source) in sorted(noticed(repo, "runtime").items()):
+        out.append({"name": name, "version": version, "ref": f"runtime/{name}", "licence": licence, "url": source, "hashes": [], "requires": [], "key": f"runtime/{name}"})
     return out
 
 
@@ -210,7 +95,7 @@ def npm_components(path, include_dev):
     return out
 
 
-def cargo_components(path):
+def cargo_components(path, licences):
     out = []
     block = {}
     blocks = []
@@ -223,14 +108,16 @@ def cargo_components(path):
             if match and blocks:
                 block[match.group(1)] = match.group(2)
     for item in blocks:
-        hashes = [("SHA-256", item["checksum"])] if item.get("checksum") else []
+        if not item.get("source"):
+            continue
+        licence, _source = licences.get((item["name"], item["version"]), (None, None))
         out.append(
             {
                 "name": item["name"],
                 "version": item["version"],
                 "purl": f"pkg:cargo/{item['name']}@{item['version']}",
-                "licence": None,
-                "hashes": hashes,
+                "licence": re.sub(r"\s*/\s*", " OR ", licence) if licence else None,
+                "hashes": [("SHA-256", item["checksum"])] if item.get("checksum") else [],
                 "requires": [],
                 "key": f"{item['name']}@{item['version']}",
             }
@@ -238,7 +125,7 @@ def cargo_components(path):
     return sorted(out, key=lambda c: (c["name"], c["version"]))
 
 
-def build(component, version, licence, comps, extra, source_name, source_files):
+def build(component, version, licence, comps, source_name, source_files, title):
     digest = hashlib.sha256()
     for part in source_files:
         digest.update(Path(part).read_bytes())
@@ -248,26 +135,23 @@ def build(component, version, licence, comps, extra, source_name, source_files):
     root_ref = f"formcad-{component}@{version}"
     components, refs = [], {}
     for comp in comps:
-        ref = comp["purl"]
+        ref = comp.get("purl") or comp["ref"]
         refs[comp["key"]] = ref
-        entry = {"type": "library", "bom-ref": ref, "name": comp["name"], "version": comp["version"], "purl": comp["purl"], "scope": "required"}
-        lic = licence_entry(comp["licence"])
+        entry = {"type": "library", "bom-ref": ref, "name": comp["name"], "version": comp["version"], "scope": "required"}
+        if comp.get("purl"):
+            entry["purl"] = comp["purl"]
+        lic = component_list.licence_entry(comp["licence"])
         if lic:
             entry["licenses"] = lic
         if comp["hashes"]:
             entry["hashes"] = [{"alg": a, "content": h} for a, h in comp["hashes"]]
-        components.append(entry)
-    for item in extra:
-        entry = {
-            "type": "library",
-            "bom-ref": item["purl"],
-            "name": item["name"],
-            "version": item["version"],
-            "purl": item["purl"],
-            "scope": "required",
-            "description": item["description"],
-            "licenses": licence_entry(item["licence"]),
-        }
+        if comp.get("files"):
+            page = f"https://pypi.org/project/{comp['key']}/{comp['version']}/#files"
+            entry["externalReferences"] = [
+                {"type": "distribution", "url": page, "comment": name, "hashes": component_list.hashed(digest)} for name, digest in comp["files"].items()
+            ]
+        elif comp.get("url"):
+            entry["externalReferences"] = [{"type": "website", "url": comp["url"]}]
         components.append(entry)
     seen = set()
     unique = []
@@ -280,7 +164,7 @@ def build(component, version, licence, comps, extra, source_name, source_files):
     for comp in comps:
         down = sorted({refs[d] for d in comp["requires"] if d in refs})
         if down:
-            deps.append({"ref": comp["purl"], "dependsOn": down})
+            deps.append({"ref": refs[comp["key"]], "dependsOn": down})
     return {
         "bomFormat": "CycloneDX",
         "specVersion": SPEC,
@@ -288,13 +172,13 @@ def build(component, version, licence, comps, extra, source_name, source_files):
         "version": 1,
         "metadata": {
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", when),
-            "tools": {"components": [{"type": "application", "name": "formcad-sbom", "version": "1.0.0"}]},
+            "tools": {"components": [{"type": "application", "name": "formcad-sbom", "version": "2.0.0"}]},
             "component": {
                 "type": "application",
                 "bom-ref": root_ref,
-                "name": f"formCAD {component}",
+                "name": title,
                 "version": version,
-                "licenses": licence_entry(licence),
+                "licenses": component_list.licence_entry(licence),
                 "properties": [{"name": "formcad:source", "value": source_name}],
             },
         },
@@ -332,70 +216,111 @@ def check(bom):
         for sub in dep.get("dependsOn", []):
             if sub not in refs:
                 problems.append(f"dependsOn {sub} is not a component")
-    return problems
+    return problems + component_list.gaps(bom)
 
 
-def archive_licence(repo, name, own):
-    if name not in RECORDS:
-        return own
-    return json.loads((Path(repo) / "backend" / "app" / "data" / RECORDS[name]).read_text(encoding="utf-8"))["licence"]
+PARTS = {
+    "engine": ("python", "backend/requirements.lock"),
+    "frontend": ("npm", "frontend/package-lock.json"),
+    "shell": ("cargo", "src-tauri/Cargo.lock"),
+    "kernel": ("worker", "kernel/requirements_kernel.lock"),
+    "mesher": ("worker", "mesher/requirements_mesher.lock"),
+    "bim": ("worker", "bim/requirements_bim.lock"),
+    "energyplus": ("repack", None),
+}
 
 
-def plan(repo):
-    return {
-        "engine": {"kind": "python", "files": ["backend/requirements.txt"], "site": "backend/venv", "licence": "Apache-2.0", "closure": True},
-        "frontend": {"kind": "npm", "files": ["frontend/package-lock.json"], "licence": "Apache-2.0"},
-        "shell": {"kind": "cargo", "files": ["src-tauri/Cargo.lock"], "licence": "Apache-2.0"},
-        "kernel": {"kind": "python", "files": ["kernel/requirements_kernel.txt"], "site": "kernel/venv", "licence": "Apache-2.0", "closure": True, "lock": True},
-        "mesher": {"kind": "python", "files": ["mesher/requirements_mesher.txt"], "site": "mesher/venv", "licence": "Apache-2.0", "closure": True},
-        "bim": {"kind": "python", "files": ["bim/requirements_bim.txt"], "site": "bim/venv", "licence": "Apache-2.0", "closure": True},
-    }
+def record_of(repo, name, out, given):
+    """The record a worker's list describes: the one given, one a build job left beside its output, or the published one of the repository."""
+    spec = fcbin.spec_of(name)
+    if given:
+        return fcbin.load(given)
+    for path in sorted(Path(out).glob("*.record.json")):
+        record = fcbin.load(path)
+        if record.get("program") == spec["program"]:
+            return record
+    home = Path(repo) / "release" / "formCAD-binaries"
+    return fcbin.load(home / spec.get("home", "records") / spec["record"])
 
 
-def site_packages(venv):
-    for pattern in ("lib/python*/site-packages", "Lib/site-packages"):
-        found = sorted(Path(venv).glob(pattern))
-        if found:
-            return found[0]
-    return None
+def table_of(repo, name):
+    spec = fcbin.spec_of(name)
+    home = Path(repo) / "release" / "formCAD-binaries"
+    return fcbin.load(home / spec.get("home", "templates") / spec.get("libraries", f"libraries-{name}.json"))
+
+
+def worker_list(repo, name, lock, args, table):
+    """The parts list of a separate download: its own release number, its packages, and every compiled file with its hash."""
+    record = record_of(repo, name, args.out, args.record)
+    if not record.get("targets"):
+        return None, None, [f"the record of {name} names no files, so there is nothing to list"]
+    comps, problems, sources = [], [], []
+    if lock:
+        comps, problems = python_components(name, lock, table)
+        sources = [lock]
+        pinned = (record["source"].get("lock") or {}).get("sha256")
+        if pinned != fcbin.sha256_file(lock):
+            problems.append(f"{lock} is not the lock of release {record['release']}; give that one with --lock")
+    for wheel in (record.get("web") or {}).get("wheels", []):
+        package = wheel["path"].rsplit("/", 1)[-1].removesuffix(".whl")
+        comps.append({"name": f"{package} (browser part)", "version": wheel["file"].split("-")[1], "ref": f"web/{package}", "url": wheel["url"],
+                      "licence": wheel["licence"], "hashes": [("SHA-256", wheel["sha256"])], "requires": [], "key": f"web/{package}"})
+    bom = build(name, record["release"], record["licence"], comps, sources[0].name if sources else record["program"], sources, title=record["program"])
+    parts = table_of(repo, name)
+    problems += [f"{rel} has no row in the library table" for rel in component_list.complete(bom, record, parts, WORKER_CODE)]
+    if name in fcbin.REPACKS:
+        bom["components"] = [c for c in bom["components"] if c["bom-ref"] != f"{record['program']}/program"]
+        bom["dependencies"][0]["dependsOn"] = [c["bom-ref"] for c in bom["components"]]
+    return bom, f"{record['program']}-{record['release']}.cdx.json", problems
+
+
+def app_list(repo, name, kind, path, args, table):
+    version = args.version or json.loads((repo / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))["version"]
+    problems = []
+    if kind == "python":
+        comps, problems = python_components(name, path, table)
+        comps += runtime_components(repo)
+    elif kind == "npm":
+        comps = npm_components(path, args.include_dev)
+    else:
+        comps = cargo_components(path, noticed(repo, "crate"))
+    bom = build(name, version, "Apache-2.0", comps, str(path.relative_to(repo)), [path], title=f"formCAD {name}")
+    return bom, f"formCAD-v{version}-{name}.cdx.json", problems
 
 
 def main():
-    ap = argparse.ArgumentParser(description="CycloneDX SBOM per FormCAD component, from lock and requirements files")
-    ap.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]))
+    ap = argparse.ArgumentParser(description="CycloneDX parts list for each part of the app and each worker, from the lock files and the release records")
+    ap.add_argument("--repo", default=str(HERE.parents[1]))
     ap.add_argument("--out", required=True)
-    ap.add_argument("--version")
-    ap.add_argument("--component", action="append", choices=["engine", "frontend", "shell", "kernel", "mesher", "bim"])
-    ap.add_argument("--no-metadata", action="store_true", help="do not read installed package metadata for licences and the dependency closure")
-    ap.add_argument("--lock", help="use this requirements.lock instead of the requirements file (kernel and mesher)")
+    ap.add_argument("--version", help="version of the app for the file names; a worker always has the number of its own release")
+    ap.add_argument("--component", action="append", choices=list(PARTS))
+    ap.add_argument("--lock", help="with one worker: the requirements.lock of the release that is listed")
+    ap.add_argument("--record", help="with one worker: its release record, instead of *.record.json in --out or the published record")
     ap.add_argument("--include-dev", action="store_true")
     args = ap.parse_args()
-    repo = Path(args.repo)
-    version = args.version or json.loads((repo / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))["version"]
+    if (args.lock or args.record) and len(args.component or []) != 1:
+        ap.error("--lock and --record need exactly one --component")
+    repo = Path(args.repo).resolve()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    table = fcbin.load(repo / "release" / "sbom" / "python-packages.json")
     failed = False
-    for name in args.component or list(plan(repo)):
-        spec = plan(repo)[name]
-        files = [repo / f for f in spec["files"]]
-        if args.lock and spec.get("kind") == "python" and name == "kernel":
-            files = [Path(args.lock)]
-        site = None if args.no_metadata or not spec.get("site") else site_packages(repo / spec["site"])
-        if spec["kind"] == "python":
-            comps = python_components(files[0], site, spec.get("closure"))
-        elif spec["kind"] == "npm":
-            comps = npm_components(files[0], args.include_dev)
+    for name in args.component or list(PARTS):
+        kind, source = PARTS[name]
+        if kind in ("worker", "repack"):
+            bom, filename, problems = worker_list(repo, name, Path(args.lock) if args.lock else source and repo / source, args, table)
         else:
-            comps = cargo_components(files[0])
-        bom = build(name, version, archive_licence(repo, name, spec["licence"]), comps, EXTRA.get(name, []), str(files[0].relative_to(repo)) if files[0].is_relative_to(repo) else files[0].name, files)
-        problems = check(bom)
-        if site and name in RECORDS:
-            problems += [f"{c['name']} states no licence this script knows; read its files and add it to STATED" for c in bom["components"] if "licenses" not in c]
-        target = out / f"formCAD-v{version}-{name}.cdx.json"
-        target.write_text(json.dumps(bom, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        unknown = sum(1 for c in bom["components"] if "licenses" not in c)
-        print(f"{target.name}: {len(bom['components'])} components, {unknown} without a licence field, {'valid' if not problems else problems[:3]}")
+            bom, filename, problems = app_list(repo, name, kind, repo / source, args, table)
+        problems += check(bom) if bom else []
+        if bom:
+            (out / filename).write_text(json.dumps(bom, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(f"{filename}: {len(bom['components'])} parts, {sum(len(c.get('components', ())) for c in bom['components'])} files")
+        for line in problems[:20]:
+            print(f"{name}: {line}")
+        if len(problems) > 20:
+            print(f"{name}: and {len(problems) - 20} more")
         failed = failed or bool(problems)
+    print("parts lists have gaps" if failed else "parts lists are whole")
     sys.exit(1 if failed else 0)
 
 

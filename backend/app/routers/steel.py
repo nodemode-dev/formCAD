@@ -3,7 +3,7 @@ import os
 import re
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.building import detailing as DT
@@ -14,7 +14,39 @@ from app.building import steel as S
 from app.core.outputs import OutputRefused, checked
 from app.routers.building import FAILURES, _fail, edit, read
 
-router = APIRouter(tags=["steel"])
+WORK = {
+    "connections": "connection", "rule": "rule", "mesh": "mesh", "schedule/export": "schedule_export", "shape-codes": "shape_codes", "nc1": "nc1", "nc1/view": "nc1_view", "nc1/import": "nc1_import", "plates/dxf": "plates_dxf", "rebar/place": "rebar_place",
+    "rebar/drawing": "rebar_drawing", "rebar/sets/{eid}/drag": "rebar_drag", "rebar/sets/{eid}": "rebar_change", "rebar/design": "rebar_design", "rebar/marks": "rebar_marks", "rebar/rules": "rebar_rules", "cuts": "cuts", "factors": "factors",
+    "fabrication": "fabrication", "lists/export": "lists", "marks": "number", "cut-list": "cut_list", "part-sheets": "part_sheets", "set": "set_make", "set/issue": "set_issue", "sheet": "member_sheet", "package": "package", "assemblies": "assembly",
+}
+
+
+async def _named_right(request: Request) -> None:
+    """Every value that is sent to a steel route has a name the route takes; a wrong one is refused before anything is done."""
+    from app.building import steelnames
+
+    if request.method not in ("POST", "PUT", "PATCH"):
+        return
+    tail = getattr(request.scope.get("route"), "path", "").partition("/building/steel/")[2]
+    if tail not in WORK and tail != "autopilot":
+        return
+    try:
+        v = json.loads(await request.body() or b"{}")
+    except ValueError:
+        return
+    if not isinstance(v, dict):
+        return
+    try:
+        if tail == "autopilot":
+            steelnames.params.names(v, ("rules",), "the joints")
+            steelnames.check("autopilot", v.get("rules") or {})
+        else:
+            steelnames.check(WORK[tail], v)
+    except M.BuildingError as err:
+        raise HTTPException(400, str(err))
+
+
+router = APIRouter(tags=["steel"], dependencies=[Depends(_named_right)])
 
 
 class Body(BaseModel):
@@ -42,6 +74,11 @@ class PathBody(BaseModel):
     path: str
 
 
+class ListsBody(PathBody):
+    stock: Optional[list[float]] = None
+    saw: float = 5.0
+
+
 class FactorBody(BaseModel):
     name: str = ""
     values: Optional[dict[str, Any]] = None
@@ -55,6 +92,11 @@ class PartsBody(BaseModel):
 class Nc1Body(BaseModel):
     folder: str
     ids: list[str] = []
+
+
+class PackageBody(BaseModel):
+    folder: str
+    anyway: bool = False
 
 
 class AutoBody(BaseModel):
@@ -82,6 +124,13 @@ def _guard(path: str) -> None:
     why = reach.refusal(path)
     if why:
         raise HTTPException(403, why)
+
+
+def _folder(path: str) -> None:
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError as err:
+        raise S.SteelError("The folder %s cannot be made: %s." % (path, err.strerror or err))
 
 
 @router.get("/steel/profiles")
@@ -198,6 +247,7 @@ def schedule_export(doc_id: str, body: ExportBody) -> dict:
         rows.append(["", "Total", "", sum(r["number"] for r in s["rows"]), "", "", s["total_m"], s["mass_kg"], ""])
         rows += [["", "Size H%d" % g["size"], "", g["number"], "", "", g["total_m"], g["mass_kg"], ""] for g in s["by_size"]]
         rows += [["", "Couplers H%d" % c["size"], "", c["number"], "", "", "", "", ""] for c in s["couplers"]]
+        rows[len(s["rows"]) + 1].append(s["length_rule"])
         RS.write_rows(target, rows, "Bending schedule")
         return {"path": target, "rows": len(s["rows"]), "total_m": s["total_m"]}
 
@@ -212,16 +262,16 @@ def nc1(doc_id: str, body: Nc1Body) -> dict:
         raise HTTPException(400, "Give a folder whose parent exists.")
 
     def run(h, d):
-        os.makedirs(folder, exist_ok=True)
-        files = []
-        for name, txt in NC.pieces(h, body.ids, h["project"].get("name") or "FormCAD"):
+        _folder(folder)
+        files, left = [], []
+        for name, txt in NC.pieces(h, body.ids, h["project"].get("name") or "FormCAD", left):
             path = checked(os.path.join(folder, re.sub(r"[^A-Za-z0-9._-]", "_", name) + ".nc1"), (".nc1",))
             with open(path, "w", encoding="ascii", errors="replace") as fh:
                 fh.write(txt)
             files.append(path)
         if not files:
-            raise S.SteelError("No catalogue steel members or connections to write.")
-        return {"folder": folder, "files": files}
+            raise S.SteelError("; ".join("%s: %s" % (x["piece"], x["why"]) for x in left[:3]) or "No catalogue steel members or connections to write.")
+        return {"folder": folder, "files": files, "left": left, "problems": DT.problems(h)[:20]}
 
     return read(doc_id, run)
 
@@ -302,7 +352,9 @@ def member_cuts(doc_id: str, body: Body) -> dict:
         e = M.get(h, str(v.get("member") or ""))
         if e["kind"] not in ("column", "beam"):
             raise S.SteelError("Cuts go on a column or a beam.")
-        cur = [] if v.get("clear") else list(e.get("cuts") or [])
+        cur = list(e.get("cuts") or [])
+        if v.get("clear"):
+            cur = [c for c in cur if c["type"] == "drill" and v["clear"] != "all"]
         if isinstance(v.get("cuts"), list):
             cur = v["cuts"]
         if isinstance(v.get("add"), dict):
@@ -401,7 +453,7 @@ def steel_lists(doc_id: str) -> dict:
 
 
 @router.post("/docs/{doc_id}/building/steel/lists/export")
-def steel_lists_export(doc_id: str, body: PathBody) -> dict:
+def steel_lists_export(doc_id: str, body: ListsBody) -> dict:
     from app.building import fabrication
     from app.doc import xlsxwrite
 
@@ -412,7 +464,7 @@ def steel_lists_export(doc_id: str, body: PathBody) -> dict:
     _guard(target)
 
     def run(h, d):
-        xlsxwrite.write(target, fabrication.tables(h))
+        xlsxwrite.write(target, fabrication.tables(h, body.stock, body.saw))
         return {"path": target, "totals": fabrication.lists(h)["totals"]}
 
     return read(doc_id, run)
@@ -423,6 +475,8 @@ def number_parts(doc_id: str, body: Body) -> dict:
     from app.building import steelmarks
 
     v = body.model_extra or {}
+    if v.get("member"):
+        return edit(doc_id, "BSTEELMARK", lambda h, d: steelmarks.set_mark(h, str(v["member"]), str(v.get("mark") or "")))
     if v.get("remove"):
         return edit(doc_id, "BSTEELMARK", lambda h, d: steelmarks.forget(h))
     return edit(doc_id, "BSTEELMARK", lambda h, d: steelmarks.number(h, bool(v.get("again"))))
@@ -434,7 +488,7 @@ def part_marks(doc_id: str) -> dict:
 
     def run(h, d):
         N = steelmarks.numbers(h)
-        return {"numbered": N["numbered"], "changed": N["changed"], "parts": [{"mark": g["mark"], "what": g["what"], "size": g["size"], "count": g["count"], "names": [w["name"] for w in g["where"]]} for g in N["parts"]],
+        return {"numbered": N["numbered"], "changed": N["changed"], "refused": N["refused"], "parts":[{"mark": g["mark"], "what": g["what"], "size": g["size"], "count": g["count"], "names": [w["name"] for w in g["where"]]} for g in N["parts"]],
                 "assemblies": [{k: g[k] for k in ("mark", "main", "parts", "count", "ids")} for g in N["assemblies"]]}
 
     return read(doc_id, run)
@@ -454,6 +508,74 @@ def part_sheets(doc_id: str, body: PartsBody) -> dict:
     from app.routers import sheets as sheet_routes
 
     return sheet_routes.edit(doc_id, "BPARTSHEETS", lambda h, S: fabrication.part_sheets(h, S, body.paper, body.members))
+
+
+def _set(fn):
+    """Runs on the building and its sheets as one step that is undone as one step."""
+    from app.building import designer
+    from app.building import sheets as SH
+
+    def run(h, d):
+        S_ = SH.header(d.drawing)
+        designer.DOC.set(d)
+        out = fn(h, S_)
+        SH.save(d.drawing, S_)
+        return out
+
+    return run
+
+
+@router.post("/docs/{doc_id}/building/steel/set")
+def drawing_set(doc_id: str, body: Body) -> dict:
+    from app.building import steelset
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BSTEELSET", _set(lambda h, S_: steelset.make(h, S_, str(v.get("paper") or ""), bool(v.get("parts", True)))))
+
+
+@router.post("/docs/{doc_id}/building/steel/sheet")
+def member_sheet(doc_id: str, body: Body) -> dict:
+    from app.building import steelset
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BSTEELSHEET", _set(lambda h, S_: steelset.one(h, S_, str(v.get("member") or ""), str(v.get("type") or "assembly"))))
+
+
+@router.get("/docs/{doc_id}/building/steel/set")
+def drawing_set_status(doc_id: str) -> dict:
+    from app.building import designer, steelset
+    from app.building import sheets as SH
+
+    def run(h, d):
+        designer.DOC.set(d)
+        return steelset.status(h, SH.header(d.drawing))
+
+    return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/set/issue")
+def drawing_set_issue(doc_id: str, body: Body) -> dict:
+    from app.building import steelset
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BSTEELISSUE", _set(lambda h, S_: steelset.issue(h, S_, str(v.get("text") or ""), str(v.get("by") or ""), str(v.get("date") or ""), bool(v.get("anyway")))))
+
+
+@router.post("/docs/{doc_id}/building/steel/package")
+def shop_package(doc_id: str, body: PackageBody) -> dict:
+    from app.building import designer, steelset
+    from app.building import sheets as SH
+
+    folder = os.path.abspath(os.path.expanduser(body.folder.strip()))
+    _guard(folder)
+    if not body.folder.strip() or not os.path.isdir(os.path.dirname(folder) or "/"):
+        raise HTTPException(400, "Give a folder whose parent exists.")
+
+    def run(h, d):
+        designer.DOC.set(d)
+        return steelset.package(h, SH.header(d.drawing), folder, body.anyway)
+
+    return read(doc_id, run)
 
 
 @router.post("/docs/{doc_id}/building/steel/assemblies")
@@ -484,6 +606,21 @@ def connection_parts(doc_id: str, cid: str) -> dict:
                 "holes": {k: len(v) for k, v in P["holes"].items()}, "trims": P["trims"]}
 
     return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/nc1/import")
+def nc1_import(doc_id: str, body: Body) -> dict:
+    from app.building import ncread
+
+    v = body.model_extra or {}
+    paths = v.get("paths") or ([v["path"]] if v.get("path") else [])
+    if not isinstance(paths, list) or not paths:
+        raise HTTPException(400, "Name the NC1 files, or a folder that holds them.")
+    try:
+        files = ncread.read_files(paths, _guard)
+    except (NC.Nc1Error, OSError) as err:
+        raise HTTPException(400, str(err))
+    return edit(doc_id, "BNC1IN", lambda h, d: ncread.bring(h, files, str(v.get("storey") or ""), v.get("at"), bool(v.get("copies", True))))
 
 
 @router.post("/docs/{doc_id}/building/steel/nc1/view")
@@ -522,7 +659,7 @@ def plates_dxf(doc_id: str, body: Nc1Body) -> dict:
         raise HTTPException(400, "Give a folder whose parent exists.")
 
     def run(h, d):
-        os.makedirs(folder, exist_ok=True)
+        _folder(folder)
         files = []
         for cid, P in sorted(DT.all_parts(h).items()):
             if body.ids and cid not in body.ids:

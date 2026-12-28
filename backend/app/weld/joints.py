@@ -181,6 +181,45 @@ def set_end(m, end, kind, angle=0.0, rot=0.0, node=None, against=None):
     m["ends"][end] = {"kind": kind, "angle": angle, "rot": rot, "node": node, "against": against or []}
 
 
+def mitred(ends, spec, label) -> list:
+    """The two members that share the miter: the first two of the given order, else the rails that lie flattest, with one profile."""
+    if len(ends) == 2:
+        return list(ends)
+    want = [str(x) for x in spec.get("order") or []]
+    named = [next((q for q in ends if q[0]["id"] == x), None) for x in want[:2]]
+    if want and (len(named) < 2 or None in named):
+        raise PartError("The order at %s must begin with the two members to miter; %s meet there." % (label, ", ".join(m["id"] for m, _e in ends)))
+    if want:
+        return named
+
+    def rank(pair):
+        (m1, e1), (m2, e2) = pair
+        straight = norm(cross(into_dir(m1, e1), into_dir(m2, e2))) < 1e-6
+        return straight, m1["profile"] != m2["profile"], round(abs(m1["dir"][2]) + abs(m2["dir"][2]), 6), -round(m1["L"] + m2["L"], 6), m1["idx"], m2["idx"]
+
+    return list(min(((a, b) for i, a in enumerate(ends) for b in ends[i + 1:]), key=rank))
+
+
+def rest_on(pair, others, pos, label) -> None:
+    """The other members of a mitered corner end square on the side of the two mitered ones, as a leg under two rails."""
+    (m1, e1), (m2, e2) = pair
+    flat = cross(into_dir(m1, e1), into_dir(m2, e2))
+    sides = [unit(flat)] if norm(flat) > 1e-6 else [m1["u"], m1["v"]]
+    taken = {}
+    for m, e in others:
+        into = into_dir(m, e)
+        n = max((mul(s, k) for s in sides for k in (1.0, -1.0)), key=lambda c: dot(c, into))
+        if dot(n, into) < 0.2:
+            raise PartError("Member %s lies in the plane of the miter of %s and %s at %s; use butt or cope there." % (m["id"], m1["id"], m2["id"], label))
+        first = next((k for k, c in taken.items() if dot(c, n) > 0.999), None)
+        if first is not None:
+            raise PartError("Members %s and %s meet the miter at %s from the same side; use butt or cope there." % (first, m["id"], label))
+        taken[m["id"]] = n
+        p = add(pos, mul(n, max(support(m1, n), support(m2, n))))
+        ang, rot = plane_cut(m, e, p, mul(n, -1.0))
+        set_end(m, e, "butt", ang, rot, label, [m1["id"], m2["id"]])
+
+
 def solve(members, corner, junction_specs, tol, mm):
     by_id = {m["id"]: m for m in members}
     nodes = cluster(members, tol)
@@ -205,9 +244,7 @@ def solve(members, corner, junction_specs, tol, mm):
         if kind == "miter" and thr:
             kind = "butt"
         if kind == "miter":
-            if len(ends) != 2:
-                raise PartError("A miter joins exactly two members; the junction at %s has %d. Use butt or cope." % (label, len(ends)))
-            (m1, e1), (m2, e2) = ends
+            (m1, e1), (m2, e2) = pair = mitred(ends, spec, label)
             if m1 is m2:
                 raise PartError("A member meets itself at %s." % label)
             u1, u2 = into_dir(m1, e1), into_dir(m2, e2)
@@ -219,6 +256,7 @@ def solve(members, corner, junction_specs, tol, mm):
             a2, r2 = plane_cut(m2, e2, node["pos"], n)
             set_end(m1, e1, "miter", a1, r1, label, [m2["id"]])
             set_end(m2, e2, "miter", a2, r2, label, [m1["id"]])
+            rest_on(pair, [q for q in ends if q not in pair], node["pos"], label)
             continue
         rank = {m["id"]: (0, m["idx"]) for m in thr}
         for m, _ in ends:

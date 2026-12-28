@@ -1,11 +1,12 @@
 import type { Vec3 } from '../view3d/types';
 import { planeHit, worldPerPixel } from '../u8/geo';
 import { direct, type Args, type Area, type Drawing } from './api';
-import type { Found } from './infer3d';
+import { flatFace, type Found } from './infer3d';
 import type { DirectTools, Tool } from './manager';
+import { onFace } from './picked';
 import { PushTool, unitName } from './push';
-import { length as parse, two as sizes } from './units';
-import { add, AIMED, at, clean, cross, dist, dot, flatten, fmt, len, mul, niceStep, sub, unit, uv, type Plane } from './vec';
+import { typed as parse, typedSizes as sizes } from './units';
+import { add, AIMED, at, clean, cross, dist, dot, flatten, fmt, len, mul, niceStep, planeAt, sub, unit, uv, type Plane } from './vec';
 
 export type ShapeKind = 'line' | 'rect' | 'circle' | 'polygon' | 'arc' | 'freehand';
 
@@ -99,7 +100,29 @@ export class DrawTool implements Tool {
     return f && f.free ? { ...f, p: this.round(f.p, this.plane) } : f;
   }
 
+  /** Two corners of a body off the plane so far: draw in the face that holds both, or over its opening. */
+  private reach(px: number, py: number): boolean {
+    const vp = this.host.vp, a = this.pts[0], snap = vp.look(px, py).snap, pl = this.plane as Plane;
+    const v = snap ? vp.bodyViews.get(snap.body) : undefined;
+    if (!snap || !v) return false;
+    const near = 1e-5 * Math.max(1, len(a), len(snap.p));
+    if (Math.abs(dot(sub(snap.p, pl.origin), pl.n)) <= near) return false;
+    let best: { n: Vec3; face: number } | null = null;
+    for (const face of v.faceIds) {
+      const n = flatFace(vp, snap.body, face);
+      if (!n || Math.abs(dot(sub(a, v.faceCentroid(face)), n)) > near || Math.abs(dot(sub(snap.p, a), n)) > near) continue;
+      if (!best || Math.abs(n[2]) > Math.abs(best.n[2])) best = { n, face };
+    }
+    if (!best) return false;
+    const over = !onFace(v, best.face, mul(add(a, snap.p), 0.5), best.n);
+    this.plane = planeAt(a, best.n);
+    this.body = over ? null : snap.body;
+    this.face = over ? null : best.face;
+    return true;
+  }
+
   private settle(px: number, py: number, more: Vec3[] = []): void {
+    if (!more.length && this.reach(px, py)) return;
     const under = this.host.infer.planeUnder(px, py, this.ground());
     if (under.face === null || (under.face === this.face && under.body === this.body)) return;
     const pl = under.plane;
@@ -234,9 +257,11 @@ export class DrawTool implements Tool {
   private async send(shapes: Args[], chain: boolean): Promise<void> {
     const had = new Set(this.areas().map(({ d, a }) => `${d.id}:${a.at.map((v) => v.toFixed(5)).join()}:${a.area.toFixed(6)}`));
     const made = await this.host.run('facedraw', { ...this.target(), shapes });
-    if (!made) { this.clear(); this.words(); return; }
+    if (!made && this.host.tool === this) { this.clear(); this.words(); }
+    if (!made) return;
     const fresh = this.areas().filter(({ d, a }) => d.id === made.id && !had.has(`${d.id}:${a.at.map((v) => v.toFixed(5)).join()}:${a.area.toFixed(6)}`));
     if (fresh.length) { this.done(fresh); return; }
+    if (this.host.tool !== this) return;
     if (!chain) { this.clear(); this.words(); return; }
     this.pts.push(shapes[0].b as Vec3);
     this.host.infer.lock = null;
@@ -244,11 +269,12 @@ export class DrawTool implements Tool {
   }
 
   private done(fresh: Array<{ d: Drawing; a: Area }>): void {
-    this.clear();
-    if (DrawTool.stay || !fresh.length) { this.words(); return; }
+    const here = this.host.tool === this;
+    if (here) this.clear();
+    if (here && DrawTool.stay) { this.words(); return; }
     const best = fresh.reduce((x, y) => (y.a.area < x.a.area ? y : x));
-    this.host.set('push');
-    if (this.host.tool instanceof PushTool) this.host.tool.aim(best.a, best.d);
+    const push = this.host.handOver(this, 'push');
+    if (push instanceof PushTool) push.aim(best.a, best.d);
   }
 
   private async finishStroke(): Promise<void> {
@@ -260,6 +286,7 @@ export class DrawTool implements Tool {
       const row = this.areas().filter(({ d }) => d.id === made.id).sort((x, y) => dist(x.a.at, spot) - dist(y.a.at, spot));
       if (row.length) { this.done(row.slice(0, 1)); return; }
     }
+    if (this.host.tool !== this) return;
     this.clear();
     this.words();
   }
@@ -281,7 +308,7 @@ export class DrawTool implements Tool {
     if (this.kind === 'rect') {
       const two = sizes(text);
       const u0 = b ? Math.sign(this.spans(a, b, pl)[0]) || 1 : 1, v0 = b ? Math.sign(this.spans(a, b, pl)[1]) || 1 : 1;
-      if (!two.length) return;
+      if (!two) return;
       void this.take(add(a, add(mul(pl.x, two[0] * u0), mul(pl.y, (two[1] ?? two[0]) * v0))));
       return;
     }

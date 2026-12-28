@@ -7,7 +7,7 @@ import { button, buttons, guard, numberCtl, reportBox, section, selectCtl, textF
 import { keyedList, lasts, note } from '../p16/kit';
 import { docUrl, req } from '../u8/net';
 import { selection } from '../ui/panels/selection-bus';
-import { fillSelect } from '../p14b/kit';
+import { fillSelect, reportBox as lastingReport } from '../p14b/kit';
 import { initials, live, stateWords, type Person } from './store';
 
 interface DocRow { id: string; name: string; kind: string; by: string; people: string[] }
@@ -58,14 +58,17 @@ export function teamPanel(): DockPanel {
 
       const joinS = section('Team server');
       const serverSel = selectCtl('Known servers', [['', t('A new server')]], () => void pickServer());
-      const jUrl = lasts(textField('Server address', 'https://'));
+      const jUrl = lasts(textField('Invitation or server address', '', () => askLess()));
       const jUser = lasts(textField('Your name', ''));
       const jTok = textField('Token from the host', '');
       jTok.input.type = 'password';
       jTok.input.autocomplete = 'off';
       const jFp = textField('Certificate fingerprint (for an https address)', '');
+      const invited = (): boolean => jUrl.get().trim().toLowerCase().startsWith('formcad-team:');
+      const askLess = (): void => { for (const f of [jTok, jFp]) setHidden(f.el, !!serverSel.get() || invited()); };
+      jUrl.input.addEventListener('input', askLess);
       const shared = el('<div class="lv-list"></div>');
-      const sharedNote = note(t('Join a server to see what it shares.'));
+      const sharedNote = note(t('Paste the invitation from the host, give your name and press Join.'));
       const paintShared = keyedList<DocRow>(shared, () => { const n = el('<div class="lv-row"><span class="lv-row-main"></span><span class="lv-row-sub"></span></div>'); return n; }, (n, d) => {
         setText(q(n, '.lv-row-main'), d.name);
         setText(q(n, '.lv-row-sub'), [t(d.kind), d.people.length ? d.people.join(', ') : ''].filter(Boolean).join(' · '));
@@ -92,12 +95,14 @@ export function teamPanel(): DockPanel {
       past.body.append(vName.el, buttons(button('Save version', () => void saveVersion(), 'primary')), versions, note(t('Latest changes')).el, changes, rep.el);
 
       const host = section('Host on this computer');
-      const hName = textField('Project name', 'project');
-      const hAddr = textField('Listen on (127.0.0.1 for this computer only)', '127.0.0.1');
-      const hPort = numberCtl('Port', 8295);
-      const hrep = reportBox(5);
-      host.body.append(note(t('On a network address the server is encrypted with its own certificate. Give each person the address, the fingerprint and one token: the editor token to work, the viewer token to look.')).el, hName.el, hAddr.el, hPort.el,
-        buttons(button('Start hosting', () => void startHost(false), 'primary'), button('Stop', () => void stopHost()), button('New tokens', () => void startHost(true))), hrep.el);
+      const hName = lasts(textField('Project name', 'project'));
+      const hAddr = lasts(selectCtl('Who can join', [['127.0.0.1', t('This computer only')]]));
+      const hPort = lasts(numberCtl('Port', 8295));
+      const hrep = lastingReport(2);
+      const invites = buttons(button('Copy invitation to edit', () => void copyInvite(false)), button('Copy invitation to look', () => void copyInvite(true)));
+      setHidden(invites, true);
+      host.body.append(note(t('This computer keeps the shared drawings. On the network everything is encrypted. Send each person an invitation; it is one line of text that opens this project, so give it only to them.')).el, hName.el, hAddr.el, hPort.el,
+        buttons(button('Start hosting', () => void startHost(false), 'primary'), button('Stop', () => void stopHost()), button('New tokens', () => void startHost(true))), hrep.el, invites);
 
       const vault = section('Vault on the team server');
       const vnote = note();
@@ -139,11 +144,12 @@ export function teamPanel(): DockPanel {
       };
       const pickServer = async (): Promise<void> => {
         const known = !!serverSel.get();
-        for (const f of [jUrl, jTok, jFp]) setHidden(f.el, known);
+        setHidden(jUrl.el, known);
+        askLess();
         if (known) await list();
       };
       const list = async (): Promise<void> => {
-        if (!url() || url() === 'https://') return;
+        if (!url() || !serverSel.get() && invited()) return;
         try {
           const r = await req<Listing>('POST', '/api/team/docs', { url: url() });
           paintShared(r.docs);
@@ -157,6 +163,7 @@ export function teamPanel(): DockPanel {
         const r = await guard(() => req<Listing & { url: string }>('POST', '/api/team/join', { url: url(), token: jTok.get(), user: jUser.get(), fingerprint: jFp.get() }));
         if (!r) return;
         jTok.input.value = '';
+        jUrl.set('');
         await servers();
         serverSel.set(r.url);
         await pickServer();
@@ -187,6 +194,7 @@ export function teamPanel(): DockPanel {
       const history = async (): Promise<void> => {
         const id = docStore.activeId;
         if (!id || !live.linked) { paintVersions([]); paintChanges([]); return; }
+        if (live.status.state !== 'live') return;
         try {
           const r = await req<{ rows: Row[]; versions: Version[] }>('GET', docUrl(id, 'team/history?limit=60'));
           paintVersions(r.versions);
@@ -229,15 +237,37 @@ export function teamPanel(): DockPanel {
         if (renew) await req('DELETE', '/api/team/host').catch(() => null);
         try {
           const r = await req<Record<string, string>>('POST', '/api/team/host', { project: hName.get(), host: hAddr.get(), port: hPort.get() ?? 8295, renew });
-          hrep.set([`${t('Address')}: ${r.url}`, `${t('Editor token')}: ${r.token}`, `${t('Viewer token')}: ${r.viewer_token}`, r.fingerprint ? `${t('Fingerprint')}: ${r.fingerprint}` : t('This computer only, not encrypted.')]);
+          paintHost(r);
           serverSel.set('');
-          jUrl.set(String(r.local));
-          jTok.set(String(r.token));
-          jFp.set(String(r.fingerprint ?? ''));
+          jUrl.set(String(r.invite));
           await pickServer();
+          if (jUser.get().trim()) await join();
+          else { toast(t('Give your name under Team server and press Join, so the others see who you are.'), 'info'); jUser.input.focus(); }
         } catch (e) { hrep.set([e instanceof Error ? e.message : ''], true); }
       };
-      const stopHost = async (): Promise<void> => { await guard(() => req('DELETE', '/api/team/host')); hrep.set([t('Not hosting.')]); };
+      const paintHost = (r: Record<string, unknown>): void => {
+        setHidden(invites, !r.url);
+        hrep.set(r.url ? [`${t('Hosting')} ${String(r.project)} · ${String(r.url)}`, r.fingerprint ? `${t('Fingerprint')}: ${String(r.fingerprint)}` : t('This computer only, not encrypted.')] : [t('Not hosting.')]);
+      };
+      const stopHost = async (): Promise<void> => { const r = await guard(() => req('DELETE', '/api/team/host')); if (r) paintHost({}); };
+      const hostNow = async (): Promise<void> => {
+        const r = await guard(() => req<{ url?: string; project?: string; fingerprint?: string; addresses: string[]; last: { project: string; host: string; port: number } | null }>('GET', '/api/team/host'));
+        if (!r) return;
+        fillSelect(hAddr.input as HTMLSelectElement, [...r.addresses.map((a) => [a, `${t('Computers on the network')} (${a})`] as [string, string]), ['127.0.0.1', t('This computer only')]]);
+        const was = r.last?.host ?? '';
+        hAddr.set(was === '127.0.0.1' || r.addresses.includes(was) ? was : r.addresses[0] ?? '127.0.0.1');
+        if (r.last) { hName.set(r.last.project); hPort.set(r.last.port); }
+        paintHost(r);
+      };
+      const copyInvite = async (look: boolean): Promise<void> => {
+        const r = await guard(() => req<Record<string, string>>('POST', '/api/team/host', { project: hName.get() }));
+        if (!r) return;
+        const text = look ? r.viewer_invite : r.invite;
+        try {
+          await navigator.clipboard.writeText(text);
+          toast(t('The invitation is copied. Send it to one person.'), 'info');
+        } catch { hrep.set([text]); }
+      };
       const vaultList = async (): Promise<void> => {
         const s = await guard(() => req<VaultState>('GET', '/api/vault/default/remote'));
         if (!s) return;
@@ -271,7 +301,7 @@ export function teamPanel(): DockPanel {
       docStore.onChange(paint);
       paint();
       let first = true;
-      return { show: () => { paint(); if (first) { first = false; void servers(); void vaultList(); } void history(); } };
+      return { show: () => { paint(); if (first) { first = false; void servers(); void vaultList(); void hostNow(); } void history(); } };
     },
   };
 }

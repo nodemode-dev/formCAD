@@ -3,6 +3,7 @@
  "name": "formCAD shape names",
  "status": "complete",
  "note": "formCAD's own open names for every shape it recognises: S straight, L one right angle, U two right angles on the same side, Z two right angles on opposite sides, LINK a closed rectangle, LINKH a closed link with hooks, H1 and H2 a bar hooked at one or both ends, CR a cranked bar, SP a spiral, X anything else. Pick or import a national standard's table to schedule with its codes.",
+ "rule": "bent",
  "classes": {
   "straight": "S",
   "one_right_angle": "L",

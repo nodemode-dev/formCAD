@@ -418,6 +418,7 @@ export class SiteView implements ViewLayer {
     const seen = new Map<string, string>();
     const colour = (m: Mark): string => { const k = m.color ? `a${m.color}` : m.c; let v = seen.get(k); if (!v) { const [n, f] = CLASS[m.c] ?? CLASS.map; v = m.color === 7 ? ink.tipText : m.color ? aciHex(m.color) : css(n, f); seen.set(k, v); } return v; };
     const text = this.marks.length < 250, dense = this.marks.length > 600;
+    const told: Array<{ s: { x: number; y: number }; t: string }> = [];
     let shown = 0;
     const gap = this.thin;
     for (let i = 0; i < this.marks.length; i++) {
@@ -436,7 +437,7 @@ export class SiteView implements ViewLayer {
       else if (m.m === 'dot') g.arc(s.x, s.y, 1.2, 0, Math.PI * 2);
       else { g.moveTo(s.x - 3, s.y - 3); g.lineTo(s.x + 3, s.y + 3); g.moveTo(s.x + 3, s.y - 3); g.lineTo(s.x - 3, s.y + 3); }
       g.stroke();
-      if (text && m.t) { g.fillStyle = ink.text; g.fillText(m.t, s.x + 7, s.y); }
+      if (text && m.t) told.push({ s, t: m.t });
     }
     const want = 2 ** Math.max(0, Math.ceil(Math.log2(Math.max(1, (shown * gap) / 3000))));
     if (want > gap || want * 2 < gap || (want === 1 && gap === 2)) { this.thin = want; this.vp.invalidate(); }
@@ -463,6 +464,7 @@ export class SiteView implements ViewLayer {
       else { settle(); this.place(g, ink, grid, l.c === 'alignment' && this.editing ? { x: s.x + g.measureText(l.t).width / 2 + 9, y: s.y } : s, l.t, l.c === 'alignment' || l.c === 'contour' ? STACK.slice(0, 1) : l.c === 'course' ? STACK.slice(0, 3) : PLACES, false); }
     }
     settle();
+    for (const v of told) this.place(g, ink, grid, { x: v.s.x + g.measureText(v.t).width / 2 + 8, y: v.s.y }, v.t, STACK.slice(0, 3), false);
     if (this.editing && bim.area === 'site') {
       const [n, f] = CLASS.alignment;
       for (const k of this.handles) k.corners.forEach((c, i) => {

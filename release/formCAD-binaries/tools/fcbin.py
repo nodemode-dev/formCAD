@@ -264,31 +264,53 @@ def elf_needed(path):
             data = handle.read()
     except OSError:
         return None
-    if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
+    if data[:6] != b"\x7fELF\x02\x01":
         return None
+    try:
+        by_sections = _needed_by_sections(data)
+        return _needed_by_segments(data) if by_sections is None else by_sections
+    except (struct.error, ValueError, IndexError, StopIteration):
+        return None
+
+
+def _needed_by_sections(data):
     shoff = struct.unpack_from("<Q", data, 0x28)[0]
     shentsize, shnum = struct.unpack_from("<HH", data, 0x3A)
-    sections = []
-    for i in range(shnum):
-        base = shoff + i * shentsize
-        if base + 64 > len(data):
-            return None
-        name, kind, flags, addr, offset, size, link, info, align, entsize = struct.unpack_from("<IIQQQQIIQQ", data, base)
-        sections.append((kind, offset, size, link))
-    needed = []
-    for kind, offset, size, link in sections:
-        if kind != 6:
-            continue
-        strtab = sections[link]
-        for pos in range(offset, offset + size, 16):
-            tag, value = struct.unpack_from("<qQ", data, pos)
-            if tag == 0:
-                break
-            if tag == 1:
-                start = strtab[1] + value
-                end = data.index(b"\0", start)
-                needed.append(data[start:end].decode("utf-8", "replace"))
-    return needed
+    sections = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * shentsize) for i in range(shnum)]
+    for _name, kind, _flags, _addr, offset, size, link, _info, _align, _entsize in sections:
+        if kind == 6:
+            names = []
+            for pos in range(offset, offset + size, 16):
+                tag, value = struct.unpack_from("<qQ", data, pos)
+                if tag == 0:
+                    break
+                if tag == 1:
+                    start = sections[link][4] + value
+                    names.append(data[start:data.index(b"\0", start)].decode("utf-8", "replace"))
+            return names
+    return None
+
+
+def _needed_by_segments(data):
+    phoff = struct.unpack_from("<Q", data, 0x20)[0]
+    phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
+    segments = [struct.unpack_from("<IIQQQQQQ", data, phoff + i * phentsize) for i in range(phnum)]
+    dynamic = next(((offset, size) for kind, _flags, offset, _addr, _paddr, size, _mem, _align in segments if kind == 2), None)
+    if dynamic is None:
+        return []
+    names, table = [], None
+    for pos in range(dynamic[0], dynamic[0] + dynamic[1], 16):
+        tag, value = struct.unpack_from("<qQ", data, pos)
+        if tag == 0:
+            break
+        if tag == 1:
+            names.append(value)
+        elif tag == 5:
+            table = value
+    if not names:
+        return []
+    strings = next(offset + table - addr for kind, _flags, offset, addr, _paddr, size, _mem, _align in segments if kind == 1 and table is not None and addr <= table < addr + size)
+    return [data[strings + name:data.index(b"\0", strings + name)].decode("utf-8", "replace") for name in names]
 
 
 def macho_needed(path):

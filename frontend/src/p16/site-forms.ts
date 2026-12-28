@@ -10,12 +10,27 @@ export interface Section { root: HTMLElement; body: HTMLElement; paint?: () => v
 const FOLDS = 'formCAD.site.folds';
 const OPEN = new Set(['Survey points', 'Draw an alignment', 'Parcels', 'Rainfall curves', 'Place on the map', 'Plan and profile sheets']);
 
+const SHEETS: Array<{ title: string; root: HTMLElement; paint: () => void }> = [];
+
+/** A part of the panel that folds. Opening one folds the others of the same tab, so that a tab stays short. */
 export function section(title: string): { root: HTMLElement; body: HTMLElement; head: HTMLElement } {
   const s = plain(title);
   const all = (): Record<string, boolean> => { try { return (JSON.parse(stored(FOLDS) ?? '{}') ?? {}) as Record<string, boolean>; } catch { return {}; } };
   const open = (): boolean => all()[title] ?? OPEN.has(title);
   const paint = (): void => { setClass(s.root, 'is-folded', !open()); s.head.setAttribute('aria-expanded', String(open())); };
-  const flip = (): void => { store(FOLDS, JSON.stringify({ ...all(), [title]: !open() })); paint(); };
+  const flip = (): void => {
+    const next = { ...all(), [title]: !open() };
+    const others = next[title] ? SHEETS.filter((x) => x.title !== title && x.root.parentElement === s.root.parentElement && x.root.isConnected && !x.root.classList.contains('is-gone') && !x.root.classList.contains('is-folded')) : [];
+    const top = s.head.getBoundingClientRect().top;
+    for (const x of others) next[x.title] = false;
+    store(FOLDS, JSON.stringify(next));
+    for (const x of others) x.paint();
+    paint();
+    let list = s.root.parentElement;
+    while (list && !/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
+    if (others.length && list) list.scrollTop += s.head.getBoundingClientRect().top - top;
+  };
+  SHEETS.push({ title, root: s.root, paint: () => paint() });
   s.root.classList.add('site-sec');
   s.head.setAttribute('role', 'button');
   s.head.tabIndex = 0;

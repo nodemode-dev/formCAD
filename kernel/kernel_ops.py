@@ -11,6 +11,7 @@ from OCP.TopoDS import TopoDS
 from OCP.collections import List_TopoDS_Shape as ShapeList
 from OCP.gp import gp_Ax2, gp_Ax1, gp_Circ, gp_Dir, gp_Pln, gp_Pnt, gp_Trsf, gp_Vec
 
+import kernel_check
 import kernel_store as store
 
 MIN_SIZE = 1e-7
@@ -76,6 +77,7 @@ def loop_wire(loop, ax):
         raise RuntimeError("A profile loop needs at least two vertices.")
     n = len(verts)
     count = 0
+    steps = []
     for i in range(n):
         a = verts[i]
         b = verts[(i + 1) % n]
@@ -95,12 +97,17 @@ def loop_wire(loop, ax):
             arc = GC_MakeArcOfCircle(pa, mid, pb)
             if not arc.IsDone():
                 raise RuntimeError("An arc segment of the profile is degenerate.")
-            wire.Add(BRepBuilderAPI_MakeEdge(arc.Value()).Edge())
+            steps.append((pa, pb, arc.Value()))
         else:
-            wire.Add(BRepBuilderAPI_MakeEdge(pa, pb).Edge())
+            steps.append((pa, pb, None))
         count += 1
     if count < 2 and not (count == 1 and n == 2):
         raise RuntimeError("A profile loop is degenerate.")
+    whole = kernel_check.chain(steps, True) if count > kernel_check.MANY else None
+    if whole is not None:
+        return whole
+    for pa, pb, curve in steps:
+        wire.Add((BRepBuilderAPI_MakeEdge(pa, pb) if curve is None else BRepBuilderAPI_MakeEdge(curve)).Edge())
     if not wire.IsDone():
         raise RuntimeError("A profile loop could not be joined into a wire.")
     return wire.Wire()
@@ -114,11 +121,14 @@ def profile_face(loops, ax):
     if len(outers) > 1:
         raise RuntimeError("The profile has more than one outer loop.")
     plane = gp_Pln(ax.Location(), ax.Direction())
-    mk = BRepBuilderAPI_MakeFace(plane, loop_wire(outers[0], ax))
+    turn = kernel_check.turned if sum(len(lp.get("vertices") or [0]) for lp in loops) > kernel_check.MANY else lambda wire, _loop, _forward: wire
+    mk = BRepBuilderAPI_MakeFace(plane, turn(loop_wire(outers[0], ax), outers[0], True))
     for h in holes:
-        mk.Add(loop_wire(h, ax))
+        mk.Add(turn(loop_wire(h, ax), h, False))
     if not mk.IsDone():
         raise RuntimeError("The profile does not make a face.")
+    if kernel_check.face_is_good(mk.Face()):
+        return mk.Face()
     fixer = ShapeFix_Face(mk.Face())
     fixer.FixOrientation()
     fixer.Perform()

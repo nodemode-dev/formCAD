@@ -127,6 +127,7 @@ function bindShortcuts(): void {
     const cmd = commands.forCombo(combo);
     const line = t instanceof HTMLInputElement && t.classList.contains('cv-cmd-input') && (/F\d{1,2}$/.test(combo) || (combo === 'Delete' && t.value === '' && !selection.commandActive && selection.handles.length > 0));
     if (!cmd || (typing && !line && !combo.includes('Mod+'))) return;
+    if (document.body.classList.contains('cv-home-open') && !['File', 'Help', 'Window', 'Preferences'].includes(cmd.group ?? '')) return;
     if (commands.run(cmd.id)) e.preventDefault();
   });
 }

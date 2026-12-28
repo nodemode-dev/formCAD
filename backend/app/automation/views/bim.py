@@ -1,6 +1,6 @@
 from app.automation import ops
 from app.automation.ops import OpError
-from app.automation.views import local
+from app.automation.views import local, names
 
 
 def _doc(a) -> object:
@@ -79,7 +79,7 @@ def tools() -> list:
     def t_structure(a):
         doc = _doc(a)
         what = str(a.get("what") or "list")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/structure" % doc.id
         if what == "list":
             return _result(local.json_of("GET", base))
@@ -116,7 +116,7 @@ def tools() -> list:
     def t_bcf_edit(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         g = str(vals.pop("guid", "") or "")
         if what == "edit":
             return _result(local.json_of("PATCH", _path(doc, "/bcf/topics/%s" % g), body=vals))
@@ -141,12 +141,12 @@ def tools() -> list:
                 "free_grid": "grids/free", "grid_bind": "grids/bind", "storey_insert": "storeys/insert", "copy_to_storeys": "copy-to-storeys", "pushpull": "pushpull",
                 "from_walls": "from-walls", "follow_walls": "edges", "wall_split": "walls/split", "wall_trim": "walls/trim", "wall_turn": "walls/turn"}.get(what)
         if what == "wall_length":
-            vals = dict(a.get("values") or {})
+            vals = names.values(a)
             return _result(local.json_of("POST", "/api/docs/%s/building/walls/%s/length" % (doc.id, str(vals.pop("wall", ""))), body=vals))
         if what == "mass_to_building":
             return _result(local.json_of("POST", "/api/docs/%s/building/mass/%s/convert" % (doc.id, str(a.get("mass") or "")), body=dict(a.get("values") or {})))
         if what == "grid_move":
-            vals = dict(a.get("values") or {})
+            vals = names.values(a)
             return _result(local.json_of("POST", "/api/docs/%s/building/grids/%s/move" % (doc.id, str(vals.pop("grid", ""))), body=vals))
         if what == "adopt_ifc":
             return _result(local.json_of("POST", "/api/docs/%s/bim/models/%s/to-building" % (doc.id, str((a.get("values") or {}).get("model") or ""))))
@@ -170,7 +170,7 @@ def tools() -> list:
         doc = _doc(a)
         what = str(a.get("what") or "list")
         base = "/api/docs/%s/sheets" % doc.id
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         if what == "list":
             return _result(local.json_of("GET", base))
         if what == "make_set":
@@ -209,7 +209,7 @@ def tools() -> list:
     def t_coord(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/bim/" % doc.id
         if what == "clash":
             return _result(local.json_of("POST", base + "clash", body=vals))
@@ -241,7 +241,7 @@ def tools() -> list:
     def t_data(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/building/" % doc.id
         kind = str(vals.get("kind") or "door")
         if what == "schedule":
@@ -280,7 +280,7 @@ def tools() -> list:
     def t_review(a):
         doc = _doc(a)
         what = str(a.get("what") or "list")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/review" % doc.id
         if what == "list":
             return _result(local.json_of("GET", base))
@@ -351,7 +351,7 @@ def tools() -> list:
     def t_takeoff(a):
         doc = _doc(a)
         what = str(a.get("what") or "list")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/review/takeoff" % doc.id
         if what == "list":
             return _result(local.json_of("GET", "/api/docs/%s/review" % doc.id)["takeoff"])
@@ -368,7 +368,7 @@ def tools() -> list:
         if what == "bid":
             given = "&".join("%s=%s" % (k, float(vals[k])) for k in ("overhead", "profit", "tax") if vals.get(k) is not None)
             if vals.get("save"):
-                return _result(local.json_of("PUT", base + "/bid", body=vals))
+                return _result(local.json_of("PUT", base + "/bid", body={k: v for k, v in vals.items() if k != "save"}))
             return _result(local.json_of("GET", base + "/bid" + ("?" + given if given else "")))
         if what == "find":
             return _result(local.json_of("POST", base + "/find", body=vals))
@@ -389,8 +389,15 @@ def tools() -> list:
     def t_steel(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/building/steel/" % doc.id
+        from app.building import steelnames
+
+        try:
+            if what != "connection":
+                steelnames.check(what, vals)
+        except ValueError as err:
+            raise OpError("%s Nothing was changed." % err)
         if what == "profiles":
             return _result(local.json_of("GET", "/api/steel/profiles"))
         if what == "connection":
@@ -424,8 +431,10 @@ def tools() -> list:
         if what == "parts":
             return _result(local.json_of("GET", base + "connections/%s" % str(vals.get("id") or "")))
         if what == "cuts":
-            return _result(local.json_of("PATCH", "/api/docs/%s/building/elements/%s" % (doc.id, str(vals.get("member") or "")), body={"cuts": vals.get("cuts") or []}))
+            return _result(local.json_of("POST", base + "cuts", body=vals))
         if what == "nc1_view":
+            if not any(vals.get(k) for k in ("path", "id", "piece")):
+                raise OpError("Say which piece: id, a member; piece, a mark; or path, an NC1 file.")
             return _result(local.json_of("POST", base + "nc1/view", body={k: str(vals.get(k) or "") for k in ("path", "id", "piece")}))
         if what == "plates_dxf":
             return _result(local.json_of("POST", base + "plates/dxf", body={"folder": str(vals.get("folder") or ""), "ids": [str(x) for x in vals.get("ids") or []]}))
@@ -458,7 +467,7 @@ def tools() -> list:
         if what == "fabrication":
             return _result(local.json_of("POST", base + "fabrication", body=vals) if vals else local.json_of("GET", base + "fabrication"))
         if what == "lists":
-            return _result(local.json_of("POST", base + "lists/export", body={"path": str(vals["path"])}) if vals.get("path") else local.json_of("GET", base + "lists"))
+            return _result(local.json_of("POST", base + "lists/export", body=vals) if vals.get("path") else local.json_of("GET", base + "lists"))
         if what == "part_sheets":
             return _result(local.json_of("POST", base + "part-sheets", body=vals))
         if what == "assembly":
@@ -470,7 +479,7 @@ def tools() -> list:
         if what == "marks":
             return _result(local.json_of("GET", base + "marks"))
         if what == "number":
-            return _result(local.json_of("POST", base + "marks", body={k: bool(vals[k]) for k in ("again", "remove") if k in vals}))
+            return _result(local.json_of("POST", base + "marks", body=vals))
         if what == "cut_list":
             return _result(local.json_of("POST", base + "cut-list", body={k: vals[k] for k in ("stock", "saw") if k in vals}))
         if what == "rebar_follow":
@@ -480,7 +489,7 @@ def tools() -> list:
     def t_site(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/site" % doc.id
         posts = {"cloud": "/clouds", "surface": "/surfaces", "alignment": "/alignments", "corridor": "/corridors", "pad": "/pads", "structure": "/structures", "pipe": "/pipes",
                  "rain": "/rain", "route": "/routes", "show": "/show", "landxml_import": "/landxml/import", "landxml_export": "/landxml/export", "ifc_export": "/ifc"}
@@ -521,7 +530,7 @@ def tools() -> list:
     def t_concept(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/concept" % doc.id
         posts = {"pushpull": "/pushpull", "make_building": "/make-building", "sun": "/sun", "study": "/sun/study", "style": "/style", "scene": "/scenes",
                  "entourage": "/entourage", "guide": "/guides", "sketch": "/sketch", "material": "/materials", "dae": "/dae"}
@@ -536,7 +545,7 @@ def tools() -> list:
     def t_systems(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/systems" % doc.id
         if what == "list":
             return _result(local.json_of("GET", base))
@@ -553,7 +562,7 @@ def tools() -> list:
     def t_perform(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/perform" % doc.id
         if what == "list":
             return _result(local.json_of("GET", base))
@@ -613,7 +622,7 @@ def tools() -> list:
         ("building_add", "Author the project's own building model (BIM studio, Model area). what: 'storey' {name, height, elevation}; 'grid' {axis x|y, name, offset}; 'free_grid' {kind line {start, end} | arc {center, radius, a0, a1} | ray {center, angle, r0, r1}, name}; 'grid_move' {grid, and offset, p0/p1, center, radius, angle or a0/a1} moves a grid line and every element bound to it; 'grid_bind' {elements, grids [one or two names]}; 'storey_insert' {ref, where above|below, height} shifts the storeys over it; 'copy_to_storeys' {elements or from (a storey, all of it), storeys} copies them with their doors, windows, openings, bars and connections; 'pushpull' {element, face top|bottom|start|end|left|right|edgeN, distance}; 'from_walls' {kind slab|ceiling|roof, storey, and at [x,y] in a room or walls [ids] or neither for every closed ring, side outer|middle|inner, overhang} makes a floor, ceiling or roof whose edges follow the walls; 'follow_walls' {elements, and nothing to tie their edges to the walls beside them, side and overhang to shift them, or free true to let go}; 'wall_split' {storey, at}; 'wall_trim' {storey, near, near2, both false to extend only the first} brings two walls to one corner, near being a point on the part to keep; 'wall_turn' {elements} swaps the outer and inner side; 'wall_length' {wall, length, end start|end}; 'adopt_ifc' {model} turns an opened IFC model's walls, slabs, columns, beams, doors, windows and spaces into editable elements; 'element' one element record; 'elements' {elements:[records]} up to 2000; 'spaces' {storey} finds rooms enclosed by walls; 'mass' {programme:[{name, area m2}], storeys, at}; 'mass_to_building' with mass id; 'option' {set, name}. An element record has kind (wall, slab, roof, column, beam, stair, railing, curtain, door, window, space, mass, object, freeform), storey, and its own fields in mm: wall {start, end, thickness, height, external, layers}, slab or space {outline}, roof {outline, roof flat|single|hip, slope}, column {at or grid:[x,y]}, door or window {host wall id, at, width, height, sill}, object {definition table|cabinet|bed, at, params}. Example: {what:'element', values:{kind:'wall', storey:'L0', start:[0,0], end:[6000,0], thickness:200, external:true}}.",
          _obj({"what": {"type": "string", "enum": ["storey", "grid", "free_grid", "grid_move", "grid_bind", "storey_insert", "copy_to_storeys", "pushpull", "from_walls", "follow_walls", "wall_split", "wall_trim", "wall_turn", "wall_length", "adopt_ifc", "element", "elements", "spaces", "mass", "mass_to_building", "option"]}, "values": {"type": "object"}, "mass": {"type": "string"}, "document": DOC}, ["what"]),
          _ann("Add to the building model", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_build),
-        ("building_query", "Read the project's own building model: what 'summary' (storeys, grids, every element with spaces' areas and walls' lengths), 'check' (spaces without names, hosted elements without a wall), 'objects' (the parametric object library and its parameters).",
+        ("building_query", "Read the project's own building model: what 'summary' (storeys, grids, every element with spaces' areas and walls' lengths), 'check' (elements that stand in each other, spaces without names or that do not close, hosted elements without a wall, stairs and ramps outside the limits), 'objects' (the parametric object library and its parameters).",
          _obj({"what": {"type": "string", "enum": ["summary", "check", "objects"]}, "document": DOC}), _ann("Read the building model", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_building),
         ("building_export", "Write the building model as IFC through the BIM worker: schema IFC4 (default), IFC2X3 or IFC4X3; mvd reference or design; mapping names a saved exchange mapping. The path must be in a granted folder. Returns {path, elements, openings, counts, mvd}.",
          _obj({"path": {"type": "string"}, "schema": {"type": "string", "enum": ["IFC4", "IFC2X3", "IFC4X3"]}, "mvd": {"type": "string", "enum": ["reference", "design"]}, "mapping": {"type": "string"}, "document": DOC}, ["path"]),

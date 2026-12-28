@@ -92,7 +92,7 @@ def open_refusal(path, runner=None) -> str:
     return path_refusal(text, runner) or "That file is outside the folders granted to this %s." % ("macro" if caller(runner) == "macro" else "agent")
 
 
-FILE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj", ".3mf", ".glb", ".gltf", ".ply", ".fcad", ".csv", ".pdf", ".png", ".jpg", ".jpeg", ".txt", ".json", ".py", ".lsp", ".lisp", ".scr", ".xlsx", ".xls") + foreign.EXT
+FILE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj", ".3mf", ".glb", ".gltf", ".ply", ".fcad", ".csv", ".pdf", ".png", ".jpg", ".jpeg", ".txt", ".json", ".py", ".lsp", ".lisp", ".dcl", ".dic", ".scr", ".xlsx", ".xls") + foreign.EXT
 
 
 def looks_like_path(tok) -> bool:
@@ -127,6 +127,8 @@ def refusal(runner, spec) -> str:
         return ""
     name = spec.name
     if who == "agent":
+        if name == "appload":
+            return lisp_refusal(runner)
         return "%s is not available to outside agents; use the FormCAD window." % name.upper() if name in AGENT_BARRED else ""
     if name in MACRO_NAMES:
         return ""
@@ -140,5 +142,5 @@ def lisp_refusal(runner) -> str:
     if who == "macro":
         return "LISP is not available to a Python macro; use the FormCAD window."
     if who == "agent":
-        return "LISP is not available to outside agents; use the FormCAD window."
+        return "LISP is not available to outside agents. Use formcad_steps for several commands in one call, or formcad_script for typed lines. A person runs LISP routines in the FormCAD window."
     return ""

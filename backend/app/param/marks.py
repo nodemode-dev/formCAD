@@ -2,7 +2,7 @@ import math
 import weakref
 
 from app.doc import curvepath, nurbs
-from app.param import adapt, ops
+from app.param import adapt, dimlook, ops
 from app.param import store as S
 
 TONES = {"under": [59, 130, 246], "over": [239, 68, 68], "fully": None, "dangling": [234, 179, 8]}
@@ -96,6 +96,9 @@ def compute(doc) -> dict:
             if h in sk["construction"]:
                 out["sketch"][h]["construction"] = True
     slots = {}
+    placed = {}
+    for sk in sketches:
+        placed.update(dimlook.looks(d, sk["name"], [r for r in recs if r.get("label") and r.get("sketch") == sk["name"] and not r.get("dangling")], point_of))
     for r in recs:
         hs = sorted(set(adapt.handles_of(r)))
         ents = [(h, d.get(h)) for h in hs]
@@ -114,7 +117,7 @@ def compute(doc) -> dict:
                     continue
                 q = point_of(d.get(int(r["refs"][-1][0])), r["refs"][-1][1]) if len(r["refs"]) > 1 else None
                 at = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0] if q else p
-                out["dims"].setdefault(h, []).append({"id": r["id"], "name": r["label"], "expr": r.get("expr") or "", "value": r.get("value"), "driving": bool(r.get("driving", True)), "kind": r["kind"], "p": at})
+                out["dims"].setdefault(h, []).append({"id": r["id"], "name": r["label"], "expr": r.get("expr") or "", "value": r.get("value"), "driving": bool(r.get("driving", True)), "kind": r["kind"], "p": at, **placed.get(r["id"], {})})
             else:
                 if not visible(cfg, "bars", "bar_except", h):
                     continue

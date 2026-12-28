@@ -83,6 +83,17 @@
         "parcel_add, parcel_front, parcel_subdivide through site_edit, with the ids that came back",
         "Reports four lots of 600 m2 that add up to 2400 m2"
       ]
+    },
+    {
+      "id": 9,
+      "name": "show-me-where",
+      "prompt": "I have FormCAD open and I am new to this. Where do I round a corner?",
+      "files": [],
+      "expected_behavior": [
+        "formcad_guide find with the person's words, then show with the command it returned and one or two short sentences",
+        "Runs no fillet itself and waits for the person",
+        "Says the menu path in words when on_screen is false, and ends with clear"
+      ]
     }
   ],
   "trigger_evals": [
@@ -112,6 +123,10 @@
     },
     {
       "query": "size the ducts in my formcad building",
+      "should_trigger": true
+    },
+    {
+      "query": "where is the fillet button in formcad",
       "should_trigger": true
     },
     {

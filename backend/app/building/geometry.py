@@ -12,12 +12,12 @@ KIND_COLOUR = {
     "wall": (0.86, 0.84, 0.80), "slab": (0.62, 0.64, 0.68), "roof": (0.58, 0.30, 0.26), "column": (0.70, 0.66, 0.60), "beam": (0.55, 0.58, 0.64),
     "stair": (0.74, 0.70, 0.64), "railing": (0.40, 0.42, 0.46), "curtain": (0.55, 0.72, 0.86), "door": (0.55, 0.40, 0.28), "window": (0.60, 0.78, 0.92),
     "space": (0.48, 0.70, 0.52), "mass": (0.78, 0.74, 0.92), "object": (0.82, 0.70, 0.52), "freeform": (0.80, 0.80, 0.84),
-    "connection": (0.36, 0.40, 0.48), "rebar": (0.70, 0.30, 0.22),
+    "connection": (0.36, 0.40, 0.48), "rebar": (0.70, 0.30, 0.22), "ramp": (0.74, 0.70, 0.64), "separator": (0.20, 0.55, 0.35),
 }
 STATUS_COLOUR = {"new": (0.86, 0.30, 0.25), "existing": (0.62, 0.62, 0.62), "demolish": (0.95, 0.80, 0.20), "temporary": (0.30, 0.55, 0.90)}
 IFC = {"wall": "IfcWall", "slab": "IfcSlab", "roof": "IfcRoof", "column": "IfcColumn", "beam": "IfcBeam", "stair": "IfcStair", "railing": "IfcRailing",
        "curtain": "IfcCurtainWall", "door": "IfcDoor", "window": "IfcWindow", "space": "IfcSpace", "mass": "IfcBuildingElementProxy", "object": "IfcFurniture", "freeform": "IfcBuildingElementProxy",
-       "connection": "IfcPlate", "rebar": "IfcReinforcingBar", "ceiling": "IfcCovering", "dormer": "IfcRoof", "opening": "IfcOpeningElement"}
+       "connection": "IfcPlate", "rebar": "IfcReinforcingBar", "ceiling": "IfcCovering", "dormer": "IfcRoof", "opening": "IfcOpeningElement", "ramp": "IfcRamp", "separator": "IfcVirtualElement"}
 
 
 def axis_points(e: dict) -> list:
@@ -171,7 +171,29 @@ def _convex_cover(ring: list) -> list:
     return covers or [ring]
 
 
-def _curtain(h: dict, e: dict):
+def _curtain_fills(h: dict, e: dict) -> tuple:
+    """What is taken out of the glass of a curtain wall and the solid panels put in, each None without any."""
+    from app.building import curtainparts
+
+    z = M.base_z(h, e)
+    a, b = np.asarray(e["start"], float), np.asarray(e["end"], float)
+    L, H, m = float(np.linalg.norm(b - a)), float(e["height"]), e["mullion"]
+    d, ang = (b - a) / L, math.atan2(*(b - a)[::-1])
+    w, t = L / e["cols"], H / e["rows"]
+    out = away = None
+    for key in e.get("panels") or {}:
+        row, col = (int(x) for x in key.split("-"))
+        fill = curtainparts.filled(e, row, col)
+        p = a + d * (w * (col - 0.5))
+        cell = _box(p[0], p[1], z + t * (row - 0.5), w - m, 200.0, t - m, ang)
+        away = cell if away is None else away + cell
+        if fill["kind"] != "open":
+            body = _box(p[0], p[1], z + t * (row - 0.5), w - m, fill["thickness"], t - m, ang)
+            out = body if out is None else out + body
+    return away, out
+
+
+def _curtain(h: dict, e: dict, solid: bool = True):
     z = M.base_z(h, e)
     a, b = np.asarray(e["start"], float), np.asarray(e["end"], float)
     L = float(np.linalg.norm(b - a))
@@ -186,8 +208,21 @@ def _curtain(h: dict, e: dict):
         mid = (a + b) / 2
         parts += _box(mid[0], mid[1], z + e["height"] * j / e["rows"], L, 150, m, ang)
     mid = (a + b) / 2
-    parts += _box(mid[0], mid[1], z + e["height"] / 2, L, 24, e["height"], ang)
-    return parts
+    glass = _box(mid[0], mid[1], z + e["height"] / 2, L, 24, e["height"], ang)
+    away, own = _curtain_fills(h, e)
+    parts += glass if away is None else glass - away
+    return parts + own if solid and own is not None else parts
+
+
+def _curtain_painted(h: dict, e: dict) -> tuple | None:
+    """The mesh of a curtain wall with its solid panels in a colour of their own: vertices, triangles and the runs of colours."""
+    own = _curtain_fills(h, e)[1]
+    if own is None:
+        return None
+    one, two = (s.to_mesh64() for s in (_curtain(h, e, False), own))
+    v, w = (np.asarray(m.vert_properties, np.float64)[:, :3] for m in (one, two))
+    tris = np.concatenate([np.asarray(one.tri_verts, np.uint32), np.asarray(two.tri_verts, np.uint32) + len(v)])
+    return np.concatenate([v, w]), tris, [[len(v), *KIND_COLOUR["curtain"]], [len(w), 0.42, 0.45, 0.50]]
 
 
 def _rebar(e: dict):
@@ -381,9 +416,12 @@ def colour(e: dict, mode: str) -> tuple:
 
 def build(h: dict, mode: str = "material", storey: str = "", kinds=None, upto: int = 0, forms: dict | None = None) -> list:
     shapes = solids.Shapes(h, forms)
+    from app.building import worksets
+
+    away = worksets.hidden(h)
     out = []
     for e in sorted(h["elements"].values(), key=lambda x: (x["kind"], x["id"])):
-        if not M.visible(h, e) or (storey and e["storey"] != storey) or (kinds and e["kind"] not in kinds) or (upto and e.get("seq") and e["seq"] > upto):
+        if not M.visible(h, e) or (away and worksets.of(h, e) in away) or(storey and e["storey"] != storey) or (kinds and e["kind"] not in kinds) or (upto and e.get("seq") and e["seq"] > upto):
             continue
         mesh = shapes.mesh(e)
         if mesh is None:
@@ -391,6 +429,10 @@ def build(h: dict, mode: str = "material", storey: str = "", kinds=None, upto: i
         v, t = mesh
         out.append({"id": e["id"], "kind": e["kind"], "class": IFC[e["kind"]] if e["kind"] not in ("object", "freeform") else e.get("ifc_class", IFC[e["kind"]]), "verts": v, "tris": t,
                     "colour": colour(e, mode) + ((0.35,) if e["kind"] in ("space", "mass") else (0.55,) if e["kind"] == "curtain" else (1.0,))})
+        if e.get("panels") and mode != "renovation":
+            own = _curtain_painted(h, e)
+            if own is not None:
+                out[-1].update(verts=own[0], tris=own[1], paint=own[2])
         paint = (e.get("look") or e).get("paint") if mode != "renovation" else None
         if paint and sum(r[0] for r in paint) == len(v):
             out[-1]["paint"] = paint

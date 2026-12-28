@@ -16,6 +16,7 @@ SCRIPT_FONTS = {
     "thai": ("TH Sarabun New", "Angsana New", "Cordia New", "IBM Plex Sans Thai", "Noto Sans Thai", "Leelawadee UI", "Leelawadee", "Tahoma", "Thonburi", "Ayuthaya", "Loma", "Garuda", "Norasi", "FreeSerif", "DejaVu Sans", "Arial Unicode MS"),
 }
 SCRIPT_FACES = {}
+HEAVY_OR_FINE = ("black", "bold", "heavy", "thin", "light", "medium", "italic", "oblique", "condensed", "mono", "serif")
 MAX_SCAN_FILES = 60
 MAX_SCAN_BYTES = 512 * 1024 * 1024
 MAX_FAMILY_FILES = 3000
@@ -66,6 +67,11 @@ def key_of(name):
 
 def squash(s):
     return "".join(c for c in str(s).lower() if c.isalnum())
+
+
+def plainness(stem):
+    """Orders font files so that the upright one of ordinary weight comes first."""
+    return (sum(w in stem for w in HEAVY_OR_FINE), len(stem), stem)
 
 
 def is_wide(ch):
@@ -201,15 +207,14 @@ class Registry:
                 return self.char_cache[ch]
             self.scan()
             for stem in WELL_KNOWN:
-                for k, paths in self.stems.items():
-                    if k.startswith(stem):
-                        face = self.load(paths[0], 0)
-                        if face is not None and face.has(ch):
-                            self.char_cache[ch] = face
-                            return face
-                        break
+                near = [k for k in self.stems if k.startswith(squash(stem))]
+                if near:
+                    face = self.load(self.stems[min(near, key=plainness)][0], 0)
+                    if face is not None and face.has(ch):
+                        self.char_cache[ch] = face
+                        return face
             checked = 0
-            for path in self.files:
+            for path in sorted(self.files, key=lambda p: plainness(squash(key_of(p)))[0]):
                 if checked >= MAX_SCAN_FILES or self.scanned_bytes > MAX_SCAN_BYTES:
                     break
                 if (path, 0) in self.faces:
@@ -345,4 +350,6 @@ class FontSet:
 def wide(face, g):
     s = 1.0 / face.em_over_cap
     contours = [c * s for c in g.contours]
-    return Glyph(1.0, 0.0, contours=contours, box=box_of(contours), build_tris=g.build_tris)
+    out = Glyph(1.0, 0.0, contours=contours, box=box_of(contours), build_tris=g.build_tris)
+    out.src, out.size = g.src, s
+    return out

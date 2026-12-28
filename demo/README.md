@@ -7,7 +7,7 @@ An offline demo of formCAD that runs in a browser with no engine, no Tauri shell
 - Double-click `demo/index.html` (it works from `file://`), or
 - serve the folder with any static server, for example `python3 -m http.server --directory demo 8000`.
 
-Every script, style, font and the recording are local to this folder: `index.html`, `favicon.png` and `assets/` (one classic deferred script `assets/formcad-demo.js`, one stylesheet `assets/formcad-demo.css`, the Inter and JetBrains Mono font files).
+Every script, style, font and the recording are local to this folder: `index.html`, `favicon.png` and `assets/` (one classic deferred script `assets/formcad-demo.js`, one stylesheet `assets/formcad-demo.css`, one small script per language in `assets/languages/` that the page adds only when somebody picks that language, the Inter and JetBrains Mono font files).
 
 ## What it shows
 
@@ -69,7 +69,7 @@ cd demo && ../frontend/node_modules/.bin/vite build --config vite.config.mjs
 
 `demo/tools/record` (Node 22, standard library only, plus the `vite` already in `frontend/node_modules`) starts the real engine from `backend/venv` on a free port with a private data folder, opens the document, serves `frontend/` through its own `vite.config.ts` on another free port, drives the interface in `google-chrome --headless=new` over the DevTools protocol, and writes every `/api` request and response plus the event socket frames. It removes its temporary folder and stops only the processes it started. Options: `--steps pick,clear,dock,palette,layers` (the view steps after boot), `--picks 8` (objects of distinct kinds clicked in the pick step, followed by a window selection over the whole canvas), `--script <file.mjs>` (a module whose default export runs more steps with `{ cdp, click, key, rects, idle, sleep, log }`; the part and graph demos use it), `--size 1440x900`, `--screenshot <png>`, `--chrome <bin>`, `--python <bin>`, `--idle 1500` (quiet milliseconds that end a step). Run `demo/tools/record --help` for the list.
 
-The build bundles `frontend/index.html` with the entry `demo/src/main.ts`, emits one classic deferred script so the page opens from `file://`, copies `frontend/public/favicon.png` and, when present, the home screen pictures from `frontend/public/demos/`, and escapes the symbol code points U+2600 to U+27BF and U+1F000 to U+1FAFF in the script. `vite preview --config vite.config.mjs` serves the built folder on http://localhost:5491; the dev server port is 5391, both bound to localhost only. `../frontend/node_modules/.bin/tsc --noEmit -p .` in `demo/` type-checks the shim and the entry.
+The build bundles `frontend/index.html` with the entry `demo/src/main.ts`, emits one classic deferred script so the page opens from `file://`, writes the texts of every language into a script of its own (`demo/tools/languages.mjs`, shared by the three demos), copies `frontend/public/favicon.png` and, when present, the home screen pictures from `frontend/public/demos/`, and escapes the symbol code points U+2600 to U+27BF and U+1F000 to U+1FAFF in the script. `vite preview --config vite.config.mjs` serves the built folder on http://localhost:5491; the dev server port is 5391, both bound to localhost only. `../frontend/node_modules/.bin/tsc --noEmit -p .` in `demo/` type-checks the shim and the entry.
 
 ## Licences
 

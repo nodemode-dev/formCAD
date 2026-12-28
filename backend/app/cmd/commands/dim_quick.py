@@ -1,6 +1,7 @@
 import math
 
 from app.cmd import dim_support as DS
+from app.cmd import ucs
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
 from app.dim import vars as DV
@@ -67,17 +68,25 @@ def build(ctx, mode, pts, rounds, pos, datum=None, orient=None):
         return out
     if len(pts) < 2 and mode != "Ordinate":
         return out
-    pts = dedupe(pts)
+    plane = ucs.current(ctx.doc)
+    pts = [tuple(plane.from_world(p)[:2]) for p in dedupe(pts)]
+    pos = plane.from_world(pos)
+    datum = plane.from_world(datum) if datum else None
+
+    def made(kind, turned, **at):
+        return DS.new_dimension(ctx, kind, rotation=turned + plane.angle, **{k: plane.to_world([p[0], p[1], 0.0])[:2] + [0.0] for k, p in at.items()})
+
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     a, b = (min(xs), min(ys)), (max(xs), max(ys))
     rot = orient if orient is not None else DS.default_orientation(a, b, pos)
     vertical = abs(rot - math.pi / 2.0) < 1e-9
     key = (lambda p: p[1]) if vertical else (lambda p: p[0])
-    srt = sorted(pts, key=key)
+    # A turned system leaves noise in the last digits, which must not decide which of two points on one line is measured.
+    srt = sorted(pts, key=lambda p: round(key(p), 7))
     uniq = []
     for p in srt:
-        if not uniq or abs(key(p) - key(uniq[-1])) > 1e-9:
+        if not uniq or abs(key(p) - key(uniq[-1])) > 1e-7:
             uniq.append(p)
     step = _step(ctx)
     axis = 0 if vertical else 1
@@ -101,7 +110,7 @@ def build(ctx, mode, pts, rounds, pos, datum=None, orient=None):
                 kind = "x"
             if geom.dist(end, p) < geom.EPS:
                 continue
-            e = DS.new_dimension(ctx, "ordinate", def_point=[datum[0], datum[1], 0.0] if datum else [0.0, 0.0, 0.0], p13=[p[0], p[1], 0.0], p14=end)
+            e = made("ordinate", 0.0, def_point=datum or (0.0, 0.0), p13=p, p14=end)
             e.marks["ordinate"] = kind
             out.append((e, None))
         return out
@@ -112,12 +121,12 @@ def build(ctx, mode, pts, rounds, pos, datum=None, orient=None):
             if p is base:
                 continue
             k += 1
-            out.append((DS.new_dimension(ctx, "linear", p13=[base[0], base[1], 0.0], p14=[p[0], p[1], 0.0], def_point=loc_at(k - 1), rotation=rot), None))
+            out.append((made("linear", rot, p13=base, p14=p, def_point=loc_at(k - 1)), None))
         return out
     for i in range(len(uniq) - 1):
         p, q = uniq[i], uniq[i + 1]
         row = (i % 2) if mode == "Staggered" else 0
-        out.append((DS.new_dimension(ctx, "linear", p13=[p[0], p[1], 0.0], p14=[q[0], q[1], 0.0], def_point=loc_at(row), rotation=rot), None))
+        out.append((made("linear", rot, p13=p, p14=q, def_point=loc_at(row)), None))
     return out
 
 

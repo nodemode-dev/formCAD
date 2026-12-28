@@ -1,11 +1,13 @@
 import math
 
 from app.cmd import annot_grips, jig
-from app.doc import geom
+from app.doc import dynblock, geom
+from app.doc.blocktools import EditError
 from app.doc.entities import AttDef, Arc, Circle, Dimension, Ellipse, Hatch, Insert, Line, LwPolyline, MText, Point, Polyline3d, Ray, Solid, Spline, Text, XLine
 
 MAX_OTHERS = 200
 MAX_COPIES = 1000
+DYN = "dyn:"
 MODES = ("stretch", "move", "rotate", "scale", "mirror")
 OPTIONS = ("add_vertex", "remove_vertex", "convert_arc", "convert_line", "lengthen", "radius")
 DEGENERATE = "The objects can't be edited that way (locked, or the result would be degenerate)."
@@ -119,8 +121,37 @@ def grip_sets(doc, handles) -> list:
     for h in handles[:200]:
         e = d.get(h)
         if e is not None and not d.layer_locked(e.layer):
-            out.append({"h": h, "grips": grips_of(e)})
+            row = {"h": h, "grips": grips_of(e)}
+            if e.kind == "insert":
+                info = dynblock.reference_properties(d, h)
+                if info["dynamic"]:
+                    row["grips"] += [{"id": DYN + g["id"], "p": g["p"], "kind": g["kind"], "param": g["param"], "from": g.get("from")} for g in dynblock.custom_grips(d, h)]
+                    row["dynamic"] = info
+            out.append(row)
     return out
+
+
+def _dynamic(doc, handle, gid, to, preview, value) -> dict:
+    """A grip of a dynamic block drives one of its values; a typed number is taken as that value."""
+    d = doc.drawing
+    ent = d.get(handle)
+    if ent is None:
+        raise GripError("No such object.")
+    if d.layer_locked(ent.layer):
+        raise GripError("The object is on a locked layer.")
+    try:
+        name, v = dynblock.drag_value(d, handle, gid[len(DYN):], to)
+        if value is not None:
+            v = value
+        if preview:
+            vals = dynblock.changed_values(d, ent, name, v)
+            return {"items": jig.entity_items(dynblock.picture(d, handle, vals), d), "value": vals[2][name]}
+        label = "Grip %s" % name
+        with doc.transaction(label):
+            done = dynblock.set_property(doc, handle, name, v)
+        return {"rev": doc.rev, "label": label, "handles": [handle], "values": done["values"]}
+    except EditError as err:
+        raise GripError(str(err))
 
 
 def _find(e, grip):
@@ -676,6 +707,11 @@ def run(doc, handle, grip, mode, to, base=None, copy_flag=False, preview=False, 
         rn = doc.get_runner()
         if rn.run is not None:
             raise GripError("Finish or cancel the running command first.")
+        if isinstance(grip, str) and grip.startswith(DYN):
+            if mode == "stretch":
+                return _dynamic(doc, handle, grip, to, preview, value)
+            at = next((g["p"] for g in dynblock.custom_grips(doc.drawing, handle) if DYN + g["id"] == grip), None)
+            base, grip = base if base is not None else at, "ins"
         if isinstance(grip, list):
             ops = plan_hot(doc, grip, to, base, copy_flag, more)
         else:

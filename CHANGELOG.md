@@ -2,6 +2,470 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 1.4.0 · 2026-12-28
+
+The points that 1.3.0 left open.
+
+New
+
+- One panel of a curtain wall can be solid, open or thicker than the others, under Panels in Picked element. Solid panels have a colour of their own, and IFC files carry them there and back.
+- The steel check names braces that run through a beam, a column or the plates of a joint they do not belong to.
+- L, Last, P, Previous and #handle name the object wherever a command asks for one, such as DIMRADIUS, OFFSET and PEDIT. An option with the same letter goes first.
+
+Improved
+
+- Multileaders lie along a turned coordinate system, turn with ROTATE, and keep that in DXF files. Centre marks and level texts of dimensions follow the axes too.
+- Making an IFC model editable names the walls whose volume changes because FormCAD joins them to their neighbours.
+- An IFC file that stops before its end says so, stays marked, and is not written over.
+- Yen, won and other currencies without a small coin are written without decimals in the window, the letter, the summary and CSV files.
+- The card of an agent stands beside the drawing when the window is wide enough.
+- The three demos in the browser show this version.
+
+Fixed
+
+- IFC files whose length unit is written inside another record keep it when they are saved.
+- A name that a drawing sets letter by letter leaves no widths of its letters behind after Remove for good.
+- The coloured ground of a text covers the hatch behind it in the window, as it does on paper.
+
+## 1.3.0 · 2026-12-28
+
+Roofs that stay on their walls, drawings in a turned coordinate system, and a closed shell that keeps its wall. Look at this first: a Shell without a face to remove gave the room inside instead of the wall round it. Open such parts and look at their weight again.
+
+New
+
+- Cut, Shell and the other features that need a body work on a block that stands beside the tree when it is the only one. With several, a message asks which one is meant.
+- Walls around takes 6000x4000 and 6000;4000, and a corner can be typed as @5000<90.
+
+Improved
+
+- A roof from walls lies on the walls under its eaves. Walls under a gable may stand higher. When the walls under the eaves differ, a message names the lowest one and by how much.
+- The check of a building finds walls, columns and beams that stand only partly in each other, and the same object twice at one place.
+- Feature forms take a comma before decimals, and a click into a field selects a size with a unit too.
+- The arrow keys go through the list of the Guided card.
+- A new view on a layout shows long texts in blocks, dimensions and tables whole.
+
+Fixed
+
+- A shell that stays closed keeps its wall. An outward one asks for an open side.
+- A roof stays on its walls when its slope changes or the walls get lower or higher. It hung in the air or stood in them.
+- An overhang measured from the middle or the inner face of the walls leaves no wall in the roof.
+- In a turned coordinate system, ROTATE by points or by a reference turns by the right angle, mirrored ordinate dimensions keep their number, and hatch angles, leader texts and tables follow the axes.
+- Quick dimensions in a turned system start at the same points as in the world.
+
+## 1.2.0 · 2026-12-28
+
+Agents, money, reviews and files.
+
+New
+
+- The mesher and the BIM worker show the size of their download, can be stopped while they load, and can be removed.
+- A project that a newer FormCAD saved says so when it opens.
+- An agent can ask for the conversion of a price list into another currency.
+
+Improved
+
+- Agents on every computer can send and read the letters of every alphabet, and no message ends their way to the window.
+- The currency that stands in a row of a price list goes first, and a dollar sign asks which dollar it is.
+- An agent that changes the currency of a job without a rate is told what happened to the prices. A second conversion keeps the first amount.
+- A damaged IFC file stays marked in the list of models.
+- An agent gets the session key to FormCAD only, not to another program on the same port.
+
+Fixed
+
+- A removal finds names that are written with spaces between the letters or broken over two lines, and tells the places where they can still be read.
+- Sheet numbers stay in the bookmarks after a removal.
+- Objects on a layer that is not printed stay off the paper inside blocks and dimensions too.
+- Colours inside a text are the ones that other programs show. Texts coloured inside with an earlier FormCAD show red and blue exchanged once; choose the colour again.
+- In a shared review, new words win over a later change of the status, and a markup that somebody changed is not deleted by a person who did not see the change.
+- The copy that FormCAD keeps before it writes over an IFC file is never written over itself.
+- Two FormCAD windows in one browser no longer lock each other out after a reload.
+- STEP parts with a name such as 1:20 keep it.
+
+## 1.1.0 · 2026-12-28
+
+The first steps, and Guided.
+
+New
+
+- Guided forgives slips of typing, understands wishes to change something that is there, and takes whole sentences in every language of the window. It also takes the language of the browser while the window is English.
+- Guided knows Remove for good, Go to Sheet, Zoom and Volume, and Show me where rings the button in the open panel.
+- Points of a length or an area that Escape took away come back with Bring them back or Ctrl+Y.
+- Shell stands on the bar of the part.
+
+Improved
+
+- A click on another edge adds it to Round Edge. Edges at the back can be picked too.
+- A click into a size selects it, also after a click on the button that opened the form, so that the typed size takes its place.
+- In a narrow window the Guided card starts as its title line.
+- MOVE takes a height for bodies.
+- A place typed for a wall is shown as X and Y before it is taken.
+
+Fixed
+
+- Edges rounded with Model, Solid and bodies moved with MOVE stay so when a feature of the part changes.
+- An expression in parentheses on the command line is sent with Enter and no longer cut at its first space.
+- A part that is visited again after a drawing or a building shows its 3D view.
+
+## 1.0.0 · 2026-12-28
+
+Repairs that come first. Look at this first: an adaptive clearing with an extra stock on floors could cut deeper than its stepdown on the way down. Make such programs again with this version before you cut.
+
+Fixed
+
+- Adaptive clearing with stock on floors never cuts deeper than the stepdown.
+- LISP is closed to agents at every prompt too, also for answers, functions of their own and files. For people nothing changes.
+- A script of an agent that is cancelled is taken back whole, on every way it was started, and the next one can start.
+- The report after a removal looks through every sheet, layer, link, field and note of a set of any size, and names each removed word that can still be read.
+- An item with a waste takes its price from the price list. It had none, and the bid was too low.
+- The exchange rate a job has goes before an older one of the bank, and a message says which one stays.
+- Long names with letters of other alphabets in STEP files are readable in other programs.
+- An open list takes entries that arrive late and keeps the choice.
+
+## 0.99.0 · 2026-12-27
+
+Guided is made anew: say in your own words what you want to do, and it finds the tool, explains it and starts it. The rest are repairs of drawings, files, steel and machining. Look at these first: programs with a stock to leave on floors that is larger than the one on walls.
+
+New
+
+- Guided understands whole sentences, in the drawing, the part, the building, the review and the takeoff. "Make the hole 8 instead of 5" or "how many metres of skirting board" gives the tools that fit, each with a line that says what it does, in every language of the window. A wish with several steps gets a tool for each step.
+- "Use it" starts the tool, "Show me where" rings it in the window, and the card says what to click next while the tool runs. Escape goes back to the list.
+- The Guided card stands in a lane of its own beside the drawing. In a narrow window it lies over the drawing and folds while a tool runs.
+- The checks of a building find walls, columns, beams, slabs, rooms and objects that stand in each other, and openings that overlap.
+
+Improved
+
+- Names in STEP files keep the letters of every alphabet, and a placement that has only a made-up number takes the name of its part.
+- MASSPROP measures regions as well as solids.
+- QDIM follows the axes of a turned coordinate system.
+- NEW, QSELECT and DSETTINGS typed on the command line open their windows.
+- A new view on a layout shows long texts whole.
+
+Fixed
+
+- Adaptive clearing leaves the asked stock on floors when it is larger than the stock on walls. It cut the floor too deep. Make such programs again before you cut.
+- Shop drawings carry the piece mark that the cutting files carry.
+- The background of a text covers what lies behind it in PDF, PNG and SVG as well.
+- DXF files keep their custom drawing properties, and texts in columns are written so that older formats keep the columns.
+- A corner cut from a polygon in a sketch gets the size that was asked for, and the other sides stay.
+- A graph that moves a value to the end of its range says so in the answer.
+- A new part on a busy computer no longer keeps showing the body of the part before.
+
+## 0.98.0 · 2026-12-27
+
+Easier first steps in a part, and agents that find the right tool sooner.
+
+New
+
+- Fillet, chamfer, hole, shell, draft and sketch work on a body that BOX, a copy or an import made. It becomes part of the feature tree by itself.
+- For a fillet or a chamfer the edges are picked one after another, without a key held down.
+
+Improved
+
+- A drawing tool started in a part says that it draws in the flat drawing, and offers to start a sketch or to show the drawing.
+- The first list of tools reaches an agent at once, and a single command is described without describing all of them.
+- An agent that asks for the edge at a point gets the edge that the point lies on, a circle too, with its distance.
+- An agent that looks at the window hears which command runs, what it asks for and which dialog is open. Looking at a review asks nobody for permission; changing it does.
+- The MCP server finds the key of an engine on this computer by itself when only the port is given, and answers clients that send no version header.
+- A sheet scale is understood as 100, 1:100 or 1/100 on every way in.
+
+Changed
+
+- LISP is refused to agents and to Python macros, except at the prompt of a LISP command that waits for an answer, which 1.0.0 closes, and the answer names what to use: `formcad_steps` for drawing steps and `formcad_script` for scripts. For people nothing changes.
+
+## 0.97.0 · 2026-12-27
+
+Wrong results and lost work are repaired, and prices in other currencies are converted. Look at these first: bids with prices from lists in another currency, and roofs drawn from walls.
+
+New
+
+- Prices in another currency are converted. When a price list or a job holds more than one currency, a window asks which currency everything becomes, what an unclear sign such as $ stands for, and what each other currency is worth. Type the rate, or let FormCAD get the rates of the day.
+- FormCAD goes online for rates only after you agree. The window says that it pulls one small file of the European Central Bank from the web, that nothing of your work is sent, and that the bank sees your internet address. The rates are for information; when a contract names a rate, type that one.
+- Every converted price keeps its first amount, its currency, the rate and the source of the rate.
+- Walls around take two typed sides such as 6000,4000, and wall corners can be typed as places: 8000,0 from the origin or @8000,0 from the last point.
+
+Fixed
+
+- A roof made from walls lies on the top of the highest wall, also with a slope and an overhang.
+- Escape while counting keeps the marks that were already placed.
+- When two people change the same markup, the words of both stay: the later ones in the markup, the earlier ones as a reply.
+- Colours of parts inside blocks, dimensions and texts are shown and printed as they are in the file.
+- The number shown while a dimension is placed is no longer printed.
+- A script or a list of steps that is stopped stops at once and does not go on in the background.
+- A click into a number field selects the number, so that a typed one takes its place. A comma works as the decimal sign for lengths.
+- A damaged IFC file opens with a notice that says what is wrong with it.
+- The `.bak` copy beside a file from another program stays the file as it was when you opened it. A second save wrote over it.
+
+## 0.96.1 · 2026-12-27
+
+The new BIM worker is here: install it from the message in the window, and large IFC models open quickly to the last element.
+
+Changed
+
+- FormCAD installs and offers BIM worker 0.9.0-4.
+
+Fixed
+
+- Remove for good takes away words that are drawn as a fill pattern, and tells when such a pattern elsewhere in the file still has them. A surname that stands alone elsewhere is told too.
+- While a large IFC file opens, the plan beside the 3D view no longer shows the project from before.
+
+## 0.96.0 · 2026-12-27
+
+Large IFC models open quickly to the last element, and repairs of drawing, steel, machining and the window. Look at these first: programs of machining setups from the side or from below, and column splices with braces or beams at the same floor.
+
+Improved
+
+- The whole of a large IFC model opens quickly, not only its first part. Nine models of 5 to 49 MB that took 3 to 109 seconds to read now take 1 to 6; a tower of 17 MB with many bodies cut by others still takes 12 to 14. Faces with hundreds of corners, bent reinforcing bars, walls given as a skin, and bodies and colours the way older programs write them no longer wait for the geometry kernel. This is in BIM worker 0.9.0-4.
+
+Fixed
+
+- The work zero of a machining setup from the side or from below is where its name says. Programs of such setups change: make them again and check the zero before you cut. "Model origin" is now called "Part top, minimum corner", which is what it was.
+- Column splices stand above the floor when beams or braces meet there, a beam at a column joint gets one connection instead of two, and the check of the steel names plates of two joints that stand in each other.
+- Dimensions keep their ties when a polyline is rounded a second time, and DIMREASSOCIATE keeps the good ones.
+- In a turned coordinate system RECTANG, POLYGON, XLINE, DIMLINEAR, DIMORDINATE, MTEXT, REVCLOUD and the rectangular arrays follow its axes. DIMORDINATE reads its coordinates, also after a file is saved and opened. DIMLINEAR with Vertical on a circle measures the diameter instead of 0.
+- After a reload the part tool bar has all its tools. 14 of 20 were missing.
+- While a large IFC file opens, the 3D view no longer shows the project from before.
+
+## 0.95.0 · 2026-12-27
+
+Repairs of bids, removal in PDF files, STEP files, agents and restarts. Look at these first: bids that went out as a workbook, and PDF files from which names were removed.
+
+Fixed
+
+- The takeoff workbook works out the right bid for a wall that is measured by its length and priced by its area. Excel gave another figure than FormCAD.
+- Remove for good also looks for a name behind a label such as "Client:", for short names, and in links, layer names, page labels and form fields, and says where one can still be read. The name leaves the title of the sheet in the project, and the gap in the text no longer shows how wide each letter was.
+- A STEP file with an odd number of quote marks no longer stops the engine.
+- No message of an agent ends the agent server. Unsaved work was lost when that happened.
+- A markup of a bid that an agent sends without its base keeps the base it has. Takeoff from a drawing says how many objects lie on hidden layers.
+- A page that is reloaded while the engine starts is no longer locked out. Only the browser that had the page gets back in.
+
+## 0.94.0 · 2026-12-26
+
+Agents can show you the way, and every picture is new.
+
+Added
+
+- `formcad_guide`, a tool for agents: it finds the button for what you want to do, puts a ring round it, opens its panel and writes the next step beside it. You do the work, and the agent leads. A new skill tells agents how to guide a person.
+- Pictures of 15 parts of the app in light and dark, in the README, the wiki and `docs/images`. `setup/make_pictures.py` takes them all again with one command.
+
+Changed
+
+- The agent skills, the MCP server's own description, the manual, the README and the wiki match this version.
+
+Fixed
+
+- A roof made from walls by an agent, by the API or by a lesson lies on top of the walls. It started at floor level, inside the house, unless a height was given.
+- Schematics and boards have colours of their own in light mode. Labels, wires and symbols were too pale to read.
+
+## 0.93.0 · 2026-12-26
+
+Guided: a small card that helps you find your way while you work.
+
+Added
+
+- Preferences, Guided, with three choices: Off, New to CAD, and I know CAD. It is also in the Help menu and on the start page, and it is off until you turn it on.
+- New to CAD explains the tool under the pointer in plain words and says what the running command wants next.
+- I know CAD is a smaller card with the name to type, the place in the menus and the keys, for people who come from another program.
+- What do you want to do? finds tools by plain words, such as round corner, and puts a frame round the button.
+- Show me around leads through the parts of the window.
+
+## 0.92.0 · 2026-12-26
+
+Damaged IFC files are safe, and large ones open faster.
+
+Changed
+
+- FormCAD installs and offers the newest workers: 3D kernel 8.0.1-4, mesher 6.2.2608-3 and BIM worker 0.9.0-3. Install them from the message in the window or from the panels.
+- Large IFC models show their first part much sooner: after 2 to 3 seconds instead of 17 to 18 in two test buildings. The whole model is there in about 11 to 13 seconds instead of 17 to 18.
+- Solids with thousands of edges on one face are made in seconds, and STEP files with such faces open.
+
+Fixed
+
+- An IFC file with lines that cannot be read is no longer written over. FormCAD says so and saves under a new name. With an older BIM worker, which cannot see such lines, it keeps the original as a `.bak` file.
+
+## 0.91.3 · 2026-12-26
+
+You choose what typed coordinates mean.
+
+Added
+
+- Settings, Snaps and Tracking, Typed coordinates: whether `160,100` after a first point is a point in the drawing or a size from the first point. One choice is for rectangles with the pointer on the drawing, the other for the command line and all other commands. Until you change them, both read as before.
+- `#160,100` is always a point and `@160,100` always a size. Scripts, routines and agents always read plain coordinates as a point.
+
+Fixed
+
+- A name removed from a PDF is also removed from its bookmarks when the marked box reaches the comma or full stop beside it. Before, it could stay readable there, most often on macOS and Windows.
+- Agents see every parameter of a command when FormCAD runs from source on Python 3.14.
+
+Changed
+
+- FormCAD installs and offers the newer workers: 3D kernel 8.0.1-3, mesher 6.2.2608-2 and BIM worker 0.9.0-2. With this BIM worker IFC2X3 models can be made editable, and exported IFC files keep the ids of elements from other programs.
+
+## 0.91.0 · 2026-12-26
+
+An easier start, agents that see what they do, teamwork that holds, and files of other programs that are checked when they come in.
+
+Added
+
+- The first drawing starts in the units of your country, and the start page changes them with one click.
+- One search finds commands, settings and the manual, which opens inside the app without a network. Buildings leave as IFC from the Export dialog.
+- Every imported solid is checked. FormCAD compares its volume with the file where the file allows it, and names a body that came in damaged or in the wrong size.
+- An export says what is not in the file, and What a File Leaves Out says it before you write one. Exported DXF and DWG drawings hold the edges of solids.
+- STEP files keep the colours of single faces and the names of parts. SVG files keep their text, colours, line widths, fillings and repeated symbols.
+- Agents get a short list of 15 tools and find about 1,000 more by search, with every parameter and its unit. Several steps are one undo, a dry run lists what would change, a read-only mode changes nothing, and pictures of parts, buildings, plans, sheets and layouts need no window.
+- Teams join with one line of invitation. Two versions in one drawing are told to both sides.
+- Every download has a complete list of its parts, with licences and hashes.
+
+Fixed
+
+- Object snaps, grips and the other drafting settings are remembered between starts, and the drawings of the last session open again.
+- Damaged drawings give back what is left of them, or the backup copy, and the damaged file is kept.
+- Computers with wrong clocks can work together, a lost connection is noticed in under 20 seconds, and nothing is lost after a crash or when two people add the first mark at once.
+- An agent can no longer read files outside its folders through a project that names them as a template. Misspelt names are refused, replaced files are announced, and a cancelled call is stopped and taken back.
+- A failed or cancelled kernel download says so and offers another try, with the size of the download.
+- A price you type in the takeoff takes nothing from a price remembered under the same name.
+- Portable mode keeps everything in one folder beside the program.
+- When the engine stops, the page says so within seconds and keeps what you are typing. It refuses changes instead of losing them, and goes on with the recovered drawings when the engine runs again.
+- Undo after saving into a PDF no longer takes back what a colleague changed there. Saving warns about places that are only marked for removal, and asks before it replaces another file.
+- A scan is read before it is compared with its PDF. Words the reading is not sure of are listed as such.
+- Words typed straight after drawing a cloud or another shape belong to it.
+- Prices, quotes and crews that cannot be read in an imported list are named and left out, never taken as zero. **Check price lists you imported from CSV files.**
+- LandXML roads keep their sharp corners and all their elements. A road that cannot be placed as the file says is left out and named.
+- A core inside a room gets its own room, and the room around it keeps its name. A floor beside a partition that ends short has no slanting edge.
+- Steel joints that slope and turn are cut to the face they meet, and plates stay clear of flanges. Joints that are left out or fail the check are named before anything is issued.
+- Walls and doors inside a building go out of IFC export as internal.
+- Find Holes and Pockets names the stock on top of the part, around bosses and outside the outline, and offers the operations that take it off.
+- A plain save keeps the DWG or DXF version you chose in Save As.
+- Typed sizes in Push or Pull such as `4in x 2-1/2in` give both sides their size, and a size that cannot be read is refused. A rectangle over the rim of a hollow box becomes a lid.
+- With Fillet or another form open, a clicked edge or face goes into the field that waits for it.
+- Commands typed while a sketch is still opening land in the sketch.
+- Long words in a title block stay in their field, and a solid can be exported as an SVG, PDF or PNG picture.
+
+Changed
+
+- IFC files of steel frames are about 30 times smaller and written about six times faster, because equal bolts, plates and members share one shape.
+- Panels are built when they are first seen, so the window is ready sooner.
+- The tools of review, takeoff, civil and steel fold into menus in narrow windows instead of being cut. Tab stays inside dialogs, and small text is easier to read in every theme.
+- The data folder is closed to other accounts of the computer.
+- The Linux packages are smaller, because no library is stored twice.
+
+## 0.90.0 · 2026-12-26
+
+Review rounds, estimates, map grids and steel drawing sets.
+
+Added
+
+- Requests for information, submittals with stamps, review rounds and transmittals are in the Review area, with due dates, who is next, a history, and reports as PDF, XLSX, CSV and BCF. Several people can work on them, on the markups and on the sheets through one file in a shared folder, without a server.
+- PDF review: names, prices and details can be taken out of a PDF for good, and the new file is read back and checked. Two whole issues are compared by number or order, with the words that changed, and the markups can be taken over to the new one. PDF layers can be switched, forms filled and stamps can hold fields. Sheets are numbered when a set is added, and sheet numbers in the text lead to their sheets.
+- Takeoff has a price list to edit, import and export, labour from crews, markups and taxes by kind of cost, alternates, quotes side by side, other currencies, and a bid letter or proposal as PDF or Word document. Quantities are read straight from DXF, DWG and IFC files and read again when the file changes. The workbook works out its recipe materials, order list, hours and bid with live formulas.
+- Civil sites know 5,627 map grids of the world, with the US state plane zones, found by country, state, name, number or place. Field books of total stations (RW5, FBK, SDR, GSI, JobXML) become points. Fire flow, hydrant tests, storms followed in time through pipes and ponds, named road cross sections, and a deed that shows its closure while you type.
+- One step makes the drawing set of a steel frame, gives letters to the sheets that changed and fills a folder for the workshop. NC1 files become members. 1,908 sections. The arrangement drawing has the grid and its dimensions.
+
+Fixed
+
+- Saving markups into a PDF that somebody else changed meanwhile keeps their edits, moves and deletions. When both sides changed one markup, both versions are kept and marked.
+- Stirrups with 135 degree hooks were cut too short, 1375 instead of 1575 mm for a 300 x 500 beam. **Check bar schedules made with BS 8666 or ACI 318 lengths and hooked links before this version.**
+- NC1 files whose holes give no depth open again. Notches in hollow sections and angles are in the NC1 file. A member that cannot be made is named while the others are written.
+- Steel beams that meet at a slant are cut along the face and coped far enough. End plates stop at the top of a column. A mark you type is kept. Shop drawings show long members at a readable size, and bar density is right in beams, columns and walls.
+- A signed PDF asks before it is changed and offers a copy. A scan can be compared with the file it was printed from. An outline that crosses itself gives the right area.
+- A recipe no longer counts one piece too many when a length divides evenly. A remembered price is used only when its unit and currency fit.
+- The station table follows a changed profile. A straight grade prints no curve values. Exported contours hold no lines without length. Survey labels can be read on the ground.
+- Map grids on old datums give latitude and longitude with the datum move. A water network at rest can be solved.
+
+Changed
+
+- A set of 200 sheets opens faster. Lists of a 600-member steel frame take about a second.
+
+## 0.89.0 · 2026-12-26
+
+Buildings: a plan to draw in, elements that follow their type, and complete IFC files with the BIM worker you already have.
+
+Added
+
+- Each storey has a flat plan to draw in, with the 3D view beside it: filled walls, door swings, and rooms with their areas. Walls, doors and windows can be dragged or moved by a typed distance, and dimensions can be locked. Walls around makes four walls and the room in them with two clicks.
+- Project phases of your own, worksets, room types that make and keep floors and ceilings, room separators, ramps with landings, and walls that lean.
+- Building sheets place themselves: the scale is found for the paper, and four elevations, two sections and a 3D view get their place. Long schedules go on over more sheets. Sheets carry revisions with a table and clouds, and the text of a published sheet can be searched.
+- IFC files carry quantities, room boundaries, curtain walls in their separate parts, outside doors and windows marked as such, and the ids that elements brought from other programs.
+- A building can be checked against an IDS file before you send it.
+
+Fixed
+
+- Columns and beams of every section have their true body in IFC2X3, IFC4 and IFC4X3 files.
+- An element that cannot be written to IFC is named and left out instead of stopping the export.
+- IFC2X3 models can be made editable. Stair flights, sloping walls, property sets, classes, phases and zones come along, and what cannot be edited stays as a fixed body of the right size.
+- A door or window clicked onto a wall in 3D goes into that wall and not into the one behind it. A typed move of a wall is exact.
+- An empty sheet page no longer covers the next drawing. Beam and Column use the steel profile you chose.
+- Walls attach to every roof that lies over a part of them. A room around another room keeps its shape.
+
+Changed
+
+- A picked wall, door or column shows its type, sizes, rooms, layers and quantities at once, and IFC export is one click. The panels stay quick with very large models.
+- A misspelt value of a building element is refused with the name that was meant. Scripts that sent unknown names now get an error.
+
+## 0.88.0 · 2026-12-26
+
+Drafting, sketching, parts, push and pull, printing and machining, with ten courses and a layout for phones and tablets.
+
+Added
+
+- Ten courses with 27 short lessons, one for each trade. FormCAD checks each step in the drawing, shows the move, can do a step for you, and goes on where you stopped.
+- Typing: a coordinate system of your own (UCS) for points, angles and reports, and FILTER, SPELL, LAYTRANS, HELP, OPTIONS and about 220 more names an experienced drafter types. Typed lengths take parameter names. Scripts reach every option of -LAYER, and a mistake names its line. LISP routines can open dialogs.
+- The Plot window shows the sheet large while you change it. CTB and STB plot style files are listed, edited and saved. Batch Publish takes sheets of other drawings, puts them in order and can write one file for each sheet. ETRANSMIT packs a drawing with everything it uses into one zip.
+- In a part sketch the sizes you type while drawing stay as dimensions, drawn with dimension lines beside the shape. Size the Rest adds the ones that are still missing. Parameters may hold text, and expressions know conditions such as `if(screw = "M8", 9, 11)`.
+- Make Drawing turns a part into a finished sheet in one step, with views at a fitting scale, all sizes, hole notes and a title block with material and mass. 79 everyday materials are found by name, grade or number.
+- Edges, corners and lines drawn across a face can be dragged in Push or Pull. Ridge turns a flat roof into a gable, and Hollow opens a block into a box. A picked face shows one arrow and takes a typed distance, and size and volume of what is picked stay in view. A component can cut its own opening, and every copy does the same.
+- The Print panel prepares a plate with one button: it turns each part to its best side, arranges the parts and shows what needs support and which walls are thin. Large parts are split into pieces with pins. Screws, nuts and fits get a gap that you set, and the plate opens in your slicer.
+- New machine programs: a Fanuc-style lathe, and five-axis work for three control families. Routers cut a sheet in steps. 60 more simulation materials.
+- Phones and tablets have a layout and a button bar of their own. You draw, select, turn and pull with your fingers.
+- Dynamic blocks are changed with grips and in Properties.
+
+Fixed
+
+- The cutter no longer moves at rapid speed into standing stock. Operations for found holes and pockets start at the top of what still stands. The simulation tests rapid moves before the cut that follows them, and generating, previewing and exporting say when a rapid would hit metal. **Create and check programs again that were made with Find holes and pockets.**
+- After the 3D worker ended or was stopped, the first change to a part could leave the solid and the saved file at the old size while FormCAD said ok. Files saved this way are put right when they are opened, with a message.
+- A fillet or chamfer keeps every piece of its edge, however often the edge is cut.
+- Dimensions stay tied when a corner is rounded, cut off, trimmed, exploded or joined, and FormCAD says when a tie is lost. Radius and diameter dimensions follow rounded polyline corners.
+- A size in a stepped outline changes only its own side and the one opposite. It is no longer refused, and no side shrinks to nothing. Sketch Dimension takes small circles and short sides, and a polygon with round corners stays regular.
+- Clicks made before a prompt appears are no longer lost. A typed length follows the pointer.
+- Chinese, Japanese and Korean text plots without black blocks and is real text in PDF files. Colours inside a text stay beside Hebrew and Arabic. The scale in a title block follows the viewport.
+- Programs for Fanuc-style and Haas-style mills write every number with its decimal point, and tool changes, coolant and approach moves are right. Inch feeds are right on Sinumerik-style and conversational controls. Tilted operations cut where the stock is. Stress at a point is right on the surface.
+- Midpoints, corners and centres snap in 3D from the start. A number typed in the 3D view keeps its first digit.
+- "Use this orientation" works, and plates written as 3MF keep their colours and say when a body is open.
+- In the browser edition, drawn areas become solids again, and IFC files open after a restart of the page that keeps your drawings.
+
+Changed
+
+- A cut or hole goes into the part, whichever side its sketch lies on. Holes, copies and areas that miss the part are counted in a warning.
+- New turning operations are set by the tip of the insert.
+
+## 0.87.0 · 2026-12-26
+
+Large files open faster, and FormCAD needs less memory.
+
+Added
+
+- A large IFC model shows its first part within seconds. The BIM models panel shows how far it is and can stop and go on.
+- Reading a big STEP or IGES file can be stopped, and other 3D work goes on meanwhile.
+- FormCAD shows a newer 3D kernel with its size. A download can be cancelled and says how it ended, and the kernel can be removed.
+- FormCAD opens and exports the kernel's shape text (.brep).
+
+Fixed
+
+- LandXML files in map coordinates open again when they hold two or more manholes, or survey points and a manhole.
+- External references keep their paths in every DWG version. Saving keeps the DWG version a drawing came in, from 2000 to 2018.
+- A drawing file that was cut off is not replaced by the part that could be read.
+- Objects in tilted planes stand at their right place and go back into their plane when saved. One object with an impossible size is left out and named, and the rest of the drawing opens.
+- Tables are saved as tables in DXF of version 2007 and later. Tables and arrays are no longer lost when a block has the same internal name.
+- Attributes keep a text style of their own, fields are saved for other programs as what they say, and dimension styles with two different arrows come through DXF.
+- Names and texts in Cyrillic, Chinese, Japanese and other scripts are right in DWG files of every version. Splines keep their fit points, and dynamic blocks of other programs keep their parameters and grips when saved in the same version.
+- Mirror without Merge no longer loses the original body on kernel 8.0.1.
+- An IFC file with lines that cannot be read is no longer written over. This needs the next BIM worker.
+
+Changed
+
+- DXF drawings open about 3 to 7 times faster and save about 5 to 18 times faster, depending on what they hold. DWG drawings open up to three times faster. Large drawings appear on the screen in about half the time after the file is read.
+- The 3D kernel and the BIM worker start when they are first needed. FormCAD uses about 300 MB less memory while you draw in 2D.
+- With the next BIM worker, large IFC models show their first part much sooner and are complete somewhat sooner. With the next 3D kernel, solids and STEP files with thousands of edges on one face are made and opened several times faster.
+
 ## 0.86.0 · 2026-12-25
 
 Daily work in each trade: drafting, sketching, PDF review, takeoff, buildings, steel and civil sites. Your work also survives a crash.
@@ -48,7 +512,7 @@ Changed
 - Recovery copies are written a few seconds after your last change, and within about a minute while you keep working, instead of every 10 minutes. An interval you set yourself is kept, unless it is 10.
 - In schedule formulas, the area of a wall is now the area without its openings.
 - A numbered survey list without a title line is read as number, north, east, level, code.
-- Making IFC2X3 models editable, keeping the ids of other programs' elements in exported IFC files and naming changed materials need the next BIM worker. Everything else works with the present one.
+- Making IFC2X3 models editable, keeping the ids of other programs' elements in exported IFC files, writing quantities of walls, slabs, roofs and beams into them and naming changed materials need the next BIM worker. Everything else works with the present one.
 
 ## 0.85.3 · 2026-12-24
 

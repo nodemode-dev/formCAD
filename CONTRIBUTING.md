@@ -14,7 +14,8 @@ It gets better through real use and real contributions.
   builds the same thing twice.
 - **Read the laws first.** [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) bind
   every change, whether a person or an agent makes it. The wiki's
-  [Contributing](.docs/wiki/Contributing.md) page lists them with the reasons.
+  [Development Workflow](.docs/wiki/Development-Workflow.md) page says how a change
+  reaches `main` and what CI checks.
 
 ## Setting up
 

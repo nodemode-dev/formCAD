@@ -9,6 +9,8 @@ import { cam } from './cam-store';
 import { LayerPreview } from './layer-preview';
 import { lathePanel } from './lathe-panel';
 import { nestPanel } from './nest-panel';
+import { PrintLayer } from './print-layer';
+import { printView } from './print-part';
 import { SimLayer } from './sim-layer';
 import { simPanel, simView } from './sim-panel';
 import { ToolpathLayer } from './toolpath-layer';
@@ -28,11 +30,13 @@ function attach(vp: Viewport3D): void {
   cam.layer = tp;
   simView.layer = sim;
   previewView.layer = lp;
+  printView.layer = new PrintLayer(vp);
+  vp.addLayer(printView.layer);
   vp.addLayer(tp);
   vp.addLayer(sim);
   vp.addLayer(lp);
   cam.schedule(0);
-  if (import.meta.env.DEV) Object.assign(window, { formcadP12: { cam, vp, tp, sim, lp } });
+  if (import.meta.env.DEV) Object.assign(window, { formcadP12: { cam, vp, tp, sim, lp }, formcadPrint: printView });
 }
 
 document.addEventListener('formcad:view3d-created', (e) => { attach((e as CustomEvent<{ vp: Viewport3D }>).detail.vp); });

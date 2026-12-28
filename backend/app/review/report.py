@@ -2,8 +2,9 @@ import datetime
 import hashlib
 import os
 
-from app.output.pdfwrite import Pdf, num
+from app.output.pdfwrite import Pdf, num, text_string
 from app.review import pictures
+from app.review.rfi_text import Lettering
 
 W, H = 595.28, 841.89
 M = 42.0
@@ -24,21 +25,6 @@ def _esc(s: str) -> str:
     return _latin(s).replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)").replace("\r", " ").replace("\n", " ")
 
 
-def _wrap(s: str, size: float, width: float) -> list:
-    out = []
-    for para in str(s).split("\n"):
-        line = ""
-        for word in para.split(" "):
-            cand = (line + " " + word).strip()
-            if _w(cand, size) <= width or not line:
-                line = cand
-            else:
-                out.append(line)
-                line = word
-        out.append(line)
-    return out
-
-
 class Report:
     def __init__(self, title: str):
         self.pdf = Pdf(compress=True)
@@ -46,6 +32,7 @@ class Report:
         self.title = title
         self.why = ""
         self.y = 0.0
+        self.letters = Lettering(self.pdf)
         self.font = self.pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
         self.bold = self.pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
         self.page()
@@ -64,12 +51,12 @@ class Report:
 
     def text(self, s: str, size: float = 10, bold: bool = False, grey: bool = False, x: float = M):
         self.need(size * 1.4)
-        self.ops.append("BT /%s %s Tf %s g %s %s Td (%s) Tj ET" % ("F2" if bold else "F1", num(size), "0.45" if grey else "0", num(x), num(self.y - size), _esc(s)))
+        self.ops.append(self.letters.show(str(s), x, self.y - size, size, bold, "0.45 g" if grey else "0 g"))
         self.y -= size * 1.4
 
-    def para(self, s: str, size: float = 10, x: float = M):
-        for line in _wrap(_latin(s), size, W - x - M):
-            self.text(line, size, x=x)
+    def para(self, s: str, size: float = 10, x: float = M, bold: bool = False):
+        for line in self.letters.wrap(s, size, W - x - M, bold):
+            self.text(line, size, bold, x=x)
 
     def rule(self):
         self.need(8)
@@ -77,17 +64,18 @@ class Report:
         self.y -= 8
 
     def row(self, cells: list, widths: list, size: float = 8.5, bold: bool = False):
-        lines = [_wrap(_latin(c), size, w - 4) for c, w in zip(cells, widths)]
-        hgt = max(len(l) for l in lines) * size * 1.3 + 3
-        self.need(hgt)
-        x = M
-        for l, w in zip(lines, widths):
-            yy = self.y
-            for t in l:
-                self.ops.append("BT /%s %s Tf 0 g %s %s Td (%s) Tj ET" % ("F2" if bold else "F1", num(size), num(x), num(yy - size), _esc(t)))
-                yy -= size * 1.3
-            x += w
-        self.y -= hgt
+        lines = [self.letters.wrap(c, size, w - 4, bold) for c, w in zip(cells, widths)]
+        high = max(len(l) for l in lines)
+        self.need(min(high, 40) * size * 1.3 + 3)
+        for k in range(high):
+            self.need(size * 1.3)
+            x = M
+            for l, w in zip(lines, widths):
+                if k < len(l) and l[k]:
+                    self.ops.append(self.letters.show(l[k], x, self.y - size, size, bold))
+                x += w
+            self.y -= size * 1.3
+        self.y -= 3
 
     def image(self, path: str, max_w: float, max_h: float, x: float = M) -> bool:
         key = hashlib.sha1(os.path.abspath(path).encode("utf-8", "replace")).hexdigest()[:12]
@@ -117,15 +105,16 @@ class Report:
         self.pages.append((self.ops, dict(self.images_on)))
         pages_id = self.pdf.reserve()
         kids = []
+        more = self.letters.write()
         for i, (ops, imgs) in enumerate(self.pages, 1):
             ops = ops + ["BT /F1 8 Tf 0.45 g %s %s Td (%s) Tj ET" % (num(W - M - 60), num(M - 20), "Page %d of %d" % (i, len(self.pages)))]
             content = self.pdf.stream("", "\n".join(ops).encode("latin-1"))
             xo = " ".join("/%s %d 0 R" % (k, v) for k, v in imgs.items())
-            kids.append(self.pdf.add("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> /XObject << %s >> >> /Contents %d 0 R >>"
-                                     % (pages_id, num(W), num(H), self.font, self.bold, xo, content)))
+            kids.append(self.pdf.add("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R%s >> /XObject << %s >> >> /Contents %d 0 R >>"
+                                     % (pages_id, num(W), num(H), self.font, self.bold, more, xo, content)))
         self.pdf.put(pages_id, "<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join("%d 0 R" % k for k in kids), len(kids)))
         root = self.pdf.add("<< /Type /Catalog /Pages %d 0 R >>" % pages_id)
-        info = self.pdf.add("<< /Title (%s) /Producer (FormCAD) /CreationDate (D:%s) >>" % (_esc(self.title), datetime.datetime.now().strftime("%Y%m%d%H%M%S")))
+        info = self.pdf.add("<< /Title %s /Producer (FormCAD) /CreationDate (D:%s) >>" % (text_string(self.title),datetime.datetime.now().strftime("%Y%m%d%H%M%S")))
         data = self.pdf.finish(root, info, hashlib.md5(self.title.encode("utf-8", "replace") + str(len(kids)).encode()).hexdigest())
         tmp = path + ".part"
         with open(tmp, "wb") as fh:

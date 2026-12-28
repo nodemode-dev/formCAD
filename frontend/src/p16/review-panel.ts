@@ -1,4 +1,5 @@
 import { live } from '../live/store';
+import { commands } from '../ui/commands';
 import { el, q, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
@@ -10,6 +11,8 @@ import { confirmAction } from '../ui/dialogs';
 import { button, buttons, emptyWord, keyedList, note, reportBox, section, selectCtl, stacked, textField, tip } from './kit';
 import { compareSection } from './review-search';
 import { inkOf } from './review-draw';
+import { compareSetsSection } from './review-issues-diff';
+import { removeSection } from './review-remove';
 import { addSet, away, chooseCopy, sendable, sendSet } from './review-file';
 import { KIND_LABEL, STATUSES, useTool } from './review-kit';
 import { changePicked, markOf, picks, rememberLook, removePicked } from './review-marks';
@@ -45,7 +48,7 @@ export function reviewPanel(): DockPanel {
         e.preventDefault();
         void req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/review/sets/${encodeURIComponent(bim.rset)}/find?label=${encodeURIComponent(goto.get())}`).then((p) => bim.setPage(bim.rset, Number(p.n))).catch((err) => toast(text(err), 'error'));
       });
-      st.body.append(slist, buttons(button('Add a set...', () => void pickPath('open', 'Add Drawing Set', '', SETS, 'Add').then(async (p) => { const r = p ? await addSet(p) : null; if (r) { await bim.refresh(); bim.setPage(String((r.result as Json).id), 1); reviewView.focus(); } }), 'primary')), page.el, goto.el);
+      st.body.append(slist, buttons(button('Add a set...', () => { void req('POST', '/api/review/ready').catch(() => undefined); void pickPath('open', 'Add Drawing Set', '', SETS, 'Add').then(async (p) => { const r = p ? await addSet(p) : null; if (r) { await bim.refresh(); bim.setPage(String((r.result as Json).id), 1); reviewView.focus(); } }); }, 'primary')), page.el, goto.el);
       const renderSets = keyedList<Json>(slist, () => {
         const r = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span><span class="bim-acts"><button class="bim-mini" type="button" data-a="send"></button><button class="bim-mini" type="button" data-a="own"></button><button class="bim-mini" type="button" data-a="del"></button></span></div>');
         setText(q(r, '[data-a="del"]'), t('Remove'));
@@ -138,12 +141,14 @@ export function reviewPanel(): DockPanel {
       const reply = (): void => { const v = say.input.value.trim(); if (!v || !picks.ids().length) return; void changePicked({ reply: v }).then((r) => { if (r) say.input.value = ''; }); };
       say.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') reply(); });
       const parts = [words.el, about.el, state.el, talk, say.el, buttons(button('Reply', reply), button('Remove', () => void removePicked()))];
-      ml.body.append(picked.el, ...parts);
+      const seen = buttons(button('Still right', () => void changePicked({ check: false })));
+      ml.body.append(picked.el, seen, ...parts);
       const renderTalk = keyedList<Json>(talk, () => el('<div class="rvw-said" role="listitem"><b></b><span></span></div>'), (r, x) => { setText(r.children[0], `${x.author} · ${String(x.when ?? '').slice(0, 16).replace('T', ' ')}`); setText(r.children[1], String(x.text)); }, (x) => String(x.i));
       let shownFor = '';
       const paintPicked = (): void => {
         const rows = picks.marks(), m = rows[0], many = rows.length > 1;
-        picked.set(!m ? t('Click a markup on the sheet or in the list.') : many ? `${rows.length} ${t('markups selected')}` : `${m.id} · ${t(KIND_LABEL[String(m.kind)] ?? String(m.kind))} · ${m.author}`);
+        picked.set(!m ? t('Click a markup on the sheet or in the list.') : many ? `${rows.length} ${t('markups selected')}` : `${m.id} · ${t(KIND_LABEL[String(m.kind)] ?? String(m.kind))} · ${m.author}${m.crossed ? ` · ${t('The outline crosses itself; every part is counted once.')}` : ''}${m.check ? ` · ${t('The drawing changed here. Look at it again.')}` : ''}`);
+        setClass(seen, 'is-gone', !rows.some((x) => x.check));
         for (const p of parts) setClass(p, 'is-off', !m);
         for (const c of [words, about, say]) (c.input as HTMLInputElement).disabled = !m || (many && c === words);
         const key = rows.map((x) => x.id).join('|');
@@ -244,7 +249,8 @@ export function reviewPanel(): DockPanel {
       })());
       vn.body.append(note(t('Recorded and played on this computer; the file stays in your FormCAD data folder.')).el, buttons(record), vpin, vrep.el);
 
-      body.append(st.root, ml.root, mk.root, cp.root, pu.root, vn.root);
+      const cs = compareSetsSection(), rm = removeSection();
+      body.append(buttons(button('Requests and rounds', () => commands.run('p16-requests-panel')), button('Request', () => commands.run('p16-new-rfi'))), st.root, ml.root, mk.root, cp.root, cs.root, rm.root, pu.root, vn.root);
       const paint = (): void => {
         const R = bim.review;
         const sets = (R?.sets ?? []) as Json[];
@@ -252,6 +258,8 @@ export function reviewPanel(): DockPanel {
         pageOptions(page.input as HTMLSelectElement, (bim.reviewSet()?.pages ?? []) as Json[]);
         if (page.get() !== String(bim.rpage)) page.set(String(bim.rpage));
         cp.paint();
+        cs.paint();
+        rm.paint();
         renderPunch(((R?.punch ?? []) as Json[]).filter(pshown));
         const vs = Object.keys((R?.punch_views ?? {}) as Json);
         const vsel = views.input as HTMLSelectElement;

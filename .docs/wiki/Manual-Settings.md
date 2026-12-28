@@ -5,12 +5,13 @@ Preferences opens with Tools, Preferences... or Mod+, (on a Mac also from the Fo
 | Section | Groups and what they hold |
 | --- | --- |
 | **General** | **Startup** (Show Home at launch, Show Home when the last drawing closes, Restore the last session), **Behavior**, **Settings Storage**, **Reset** (Reset all preferences) |
+| **Guided** | **Help while you work**: Off, New to CAD or I know CAD (see [[Manual-Interface]]) |
 | **Interface** | **Theme** (the family's 26, then 13 more looks, with Match system appearance), **Language, Text and Scale**, **Motion and Notices** |
 | **Workspace** | **Panels** (Show command line, Show side dock, Dock width, Panel layout: Reset Panels), **Tool buttons** (names and icons above the drawing, or icons only down the side), **Command line** (history; F2 opens the full history, Ctrl+9 shows or hides the line, typing anywhere still reaches it), the title bar options; on Linux, Use the Desktop's Titlebar |
 | **Display** | **Interface** (theme mode, animations, interface size) and **Drawing area** (Model background, Layout paper, Crosshair size (%), Keep the system cursor visible over the drawing area, for screen magnifiers and readers) |
 | **Drafting** | **Object snap** and **Snap, grid, polar tracking and Dynamic Input**, the quick versions of the drafting aids |
 | **Selection** | **Selection modes**, **Grips and preview**, **Visual Effect Settings** (selection effect colour, selection area opacity) |
-| **Snaps and Tracking** | **Snap and Grid**, **Polar Tracking**, **Object Snap**, **Dynamic Input**, **Ortho**: the full drafting settings (also Tools, Drafting Settings...) |
+| **Snaps and Tracking** | **Snap and Grid**, **Polar Tracking**, **Object Snap**, **Dynamic Input**, **Typed coordinates** (whether `160,100` is a point or a size, for rectangles and for everything else), **Ortho**: the full drafting settings (also Tools, Drafting Settings...) |
 | **Units and Precision** | **Display units** (Length unit, Angle unit, precision) and the **Current drawing**'s units |
 | **Open and Save** | **New drawings** (Default save version), **Autosave and backup**, **DWG files** (Use a DWG converter: one you installed, or the DWG tools; FormCAD reads and writes DWG without it) |
 | **Plot and Publish** | **Plotting** defaults, plot transparency |

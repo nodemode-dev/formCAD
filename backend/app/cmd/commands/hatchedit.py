@@ -3,6 +3,7 @@ import math
 from dataclasses import fields
 
 from app.cmd import hatch_support as HS
+from app.cmd import ucs
 from app.cmd.commands import hatch as HC
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
@@ -295,9 +296,12 @@ def hatchedit_cmd(ctx):
         ok = yield from HC.ask_pattern(ctx, st)
         if not ok:
             return
+        axis = ucs.current(ctx.doc).angle
+        st.angle -= axis
         ok = yield from HC.ask_scale_angle(ctx, st)
         if not ok:
             return
+        st.angle += axis
         if st.pattern != hatches[0].pattern or hatches[0].gradient:
             spec["pattern"] = st.pattern
         spec["scale"] = st.scale

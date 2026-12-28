@@ -1,0 +1,23 @@
+.rd-group { display: flex; min-width: 0; gap: var(--space-2) var(--space-4); }
+.rd-group.is-column { flex-direction: column; }
+.rd-group.is-row { flex-flow: row wrap; align-items: center; }
+.rd-group.is-row > .rd-group { flex: 1 1 0; align-self: stretch; }
+.rd-group.is-boxed { padding: var(--space-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.rd-group.is-centered { justify-content: center; }
+.rd-legend { flex: 1 0 100%; color: var(--text-secondary); font-size: var(--fs-11); font-weight: 600; }
+.rd-group.is-column > .rd-legend { flex: 0 0 auto; }
+.rd-field { display: flex; align-items: center; gap: var(--space-2); min-width: 0; color: var(--text-secondary); font-size: var(--fs-12); }
+.rd-group.is-column > .rd-field:not(.is-tick, .is-stack) { justify-content: space-between; }
+.rd-field.is-stack { flex-direction: column; align-items: stretch; }
+.rd-field.is-stack > .cv-input { height: auto; padding: var(--space-1); }
+.rd-field.is-off { opacity: 0.5; }
+.rd-field > select.cv-input:not(.cv-dd-native), .rd-field > .cv-dd-btn { min-width: 120px; max-width: 100%; }
+.rd-text { min-height: 1.4em; color: var(--text-secondary); font-size: var(--fs-12); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-text.is-error { color: var(--danger-text); }
+.rd-button { min-width: 72px; }
+.rd-button.cv-btn-ghost { border: 1px solid var(--line-3); background: var(--surface-2); color: var(--text-primary); }
+.rd-scrim .cv-dialog-foot { display: none; }
+.rd-button.is-centered, .rd-text.is-centered { align-self: center; }
+.rd-button.is-right, .rd-text.is-right { align-self: flex-end; }
+.rd-image { align-self: center; padding: 0; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: transparent; line-height: 0; }
+.rd-space { min-height: var(--space-2); }

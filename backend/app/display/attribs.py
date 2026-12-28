@@ -25,11 +25,7 @@ def add_attributes(ctx, ent, m, pp, state, outer=None):
             continue
         g, prims, _grips, bb = res
         state["count"] += 1
-        tag = None
-        if cp.rgb != pp.rgb or cp.c7 != pp.c7:
-            tag = {"c": list(cp.rgb)}
-            if cp.c7:
-                tag["c7"] = True
+        tag = I.part_tag(cp, pp)
         state["parts"].append(I.part_props(I.xf_geom(g, outer), cp))
         state["prims"].extend(I.xf_prims(prims, outer, tag))
         bb = I.xf_bounds(bb, outer)

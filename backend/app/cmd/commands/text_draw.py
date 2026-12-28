@@ -1,6 +1,6 @@
 import math
 
-from app.cmd import jig
+from app.cmd import jig, ucs
 from app.cmd.commands import text_common as tc
 from app.cmd.commands.draw import anum, dnum
 from app.cmd.context import CommandError
@@ -294,7 +294,7 @@ def _columns(ctx, st):
 @command("mtext", aliases=("t", "mt"), group="draw", label="Multiline Text", description="Multiline text in a box with height, justify, spacing, rotation, style, width, columns.", menu="Draw > Text > Multiline Text...")
 def mtext(ctx):
     rec = tc.style_record(ctx)
-    st = {"height": rec["height"] or tc.default_height(ctx), "attach": 1, "rot": 0.0, "style": rec["name"], "width": None, "spacing": 1.0, "exact": False, "columns": {}}
+    st = {"height": rec["height"] or tc.default_height(ctx), "attach": 1, "rot": ucs.current(ctx.doc).angle, "style": rec["name"], "width": None, "spacing": 1.0, "exact": False, "columns": {}}
     ctx.say('Current text style: "%s"  Text height: %s  Annotative: %s' % (rec["name"], ctx.fd(st["height"]), "Yes" if rec.get("annotative") else "No"))
     p1 = yield ctx.point("Specify first corner")
     if p1.kind != "point":

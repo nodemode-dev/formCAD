@@ -74,7 +74,7 @@ def run_static(ctx):
     react = reactions(ctx, basis, K, f, u, structural_fixtures(ctx))
     applied = total_force(basis, f)
     total_react = np.sum([r for r in react.values()], axis=0) if react else np.zeros(3)
-    fields = {"u": u, "disp": disp, "disp_mag": mag, "vm": st["vm"], "s1": st["s1"], "vm_element": st["vm_element"]}
+    fields = {"u": u, "disp": disp, "disp_mag": mag, "vm": st["vm"], "s1": st["s1"], "vm_element": st["vm_element"], "sigma": st["sigma"]}
     meta_fields = [
         field("disp", "m", "node", 3, label="Displacement"),
         field("disp_mag", "m", "node", 1, label="Displacement magnitude"),
@@ -284,7 +284,7 @@ def run_thermal_stress(ctx):
     disp = fem.nodal_vector(vb, u, nv)
     mag = np.linalg.norm(disp, axis=1)
     Tn = T[sb.nodal_dofs[0, :nv]]
-    fields = {"u": u, "T": T, "disp": disp, "disp_mag": mag, "vm": st["vm"], "s1": st["s1"], "temperature": Tn, "vm_element": st["vm_element"]}
+    fields = {"u": u, "T": T, "disp": disp, "disp_mag": mag, "vm": st["vm"], "s1": st["s1"], "temperature": Tn, "vm_element": st["vm_element"], "sigma": st["sigma"]}
     meta_fields = [
         field("disp", "m", "node", 3, label="Displacement"),
         field("disp_mag", "m", "node", 1, label="Displacement magnitude"),

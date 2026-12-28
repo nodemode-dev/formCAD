@@ -223,6 +223,32 @@ def cobie(doc_id: str, body: PathBody) -> dict:
     return read(doc_id, lambda h, d: data.cobie(h, target, _author(doc_id), d.drawing))
 
 
+class RequireBody(BaseModel):
+    ids_path: str
+    schema_name: str = "IFC4"
+    mapping: str = ""
+    bcf_out: str = ""
+
+
+@router.post("/docs/{doc_id}/building/ids-check")
+def ids_check(doc_id: str, body: RequireBody) -> dict:
+    """The project's own building against an IDS file, as its IFC export would be."""
+    from app.bim import requirements
+    from app.bim.store import BimStoreError
+    from app.building import identity
+    from app.routers.bim import _author, _ids_path
+
+    try:
+        ids_path = _ids_path(body.ids_path)
+        bcf = checked(body.bcf_out, (".bcf", ".bcfzip"), ".bcf") if body.bcf_out else ""
+    except (BimStoreError, OutputRefused) as err:
+        raise HTTPException(400, str(err))
+    for p in (ids_path, bcf):
+        if p:
+            _guard(p)
+    return read(doc_id, lambda h, d: requirements.check(h, identity.of(d.drawing), ids_path, body.schema_name, bcf, _author(doc_id), body.mapping))
+
+
 def _bsdd_path() -> str:
     from app.core import config
 

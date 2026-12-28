@@ -1,0 +1,23 @@
+.op-plot.op-plot-live { grid-template-columns: minmax(320px, 1fr) minmax(0, 1.1fr); }
+.op-plot-live .op-plot-side { justify-items: stretch; position: sticky; top: 0; }
+.op-plot-live .op-sketch { width: 100%; }
+.op-plot-live .op-sketch-slot { width: 100%; height: min(440px, 52vh); padding: 0; background: var(--surface-0); cursor: zoom-in; }
+.op-plot-live .op-sketch-slot:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.op-plot-live .op-sketch-box { inset: var(--space-3); }
+.op-plot-live .op-sketch-box img { transition: opacity 120ms linear; }
+.op-plot-live .op-sketch.is-late img { opacity: 0.55; }
+
+.op-prev-frame.is-near { cursor: grab; }
+
+.op-pub-drag { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1); }
+.op-pub-drag > .op-pub-row { min-width: 0; }
+.op-pub-list + .cv-field.cv-check { grid-template-columns: auto auto; justify-content: start; }
+.op-pub-moves { display: inline-flex; gap: var(--space-1); padding-right: var(--space-1); }
+.op-pub-moves .cv-btn { height: var(--ctl-sm); min-width: var(--ctl-sm); padding: 0 var(--space-1); }
+
+@media (max-width: 760px) {
+  .op-plot.op-plot-live { grid-template-columns: minmax(0, 1fr); }
+  .op-plot-live .op-plot-side { position: static; order: -1; }
+  .op-plot-live .op-sketch-slot { height: 38vh; }
+}
+@media (prefers-reduced-motion: reduce) { .op-plot-live .op-sketch-box img { transition: none; } }

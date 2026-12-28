@@ -9,6 +9,7 @@ import { landSections } from './site-land';
 import { mapSections, sheetSections } from './site-map';
 import { deedSection, measureSection } from './site-measure';
 import { roadSections } from './site-roads';
+import { fireFlow, stormNetwork } from './site-storm';
 import { surveySections } from './site-survey';
 import { attachSiteView, siteView } from './site-view';
 import { waterSections } from './site-water';
@@ -114,10 +115,12 @@ export function sitePanel(): DockPanel {
         const cells = [(Number(r.sta) / 1000).toFixed(3), g === null ? '' : (g / 1000).toFixed(3), d === null ? '' : (d / 1000).toFixed(3), g === null || d === null ? '' : ((d - g) / 1000).toFixed(3)];
         cells.forEach((v, i) => setText(tr.children[i] as HTMLElement, v));
       }, (r) => String(r.sta));
+      let asked = 0;
       const loadAlign = async (id: string): Promise<void> => {
-        if (!id) { render([]); return; }
+        if (!id) { asked++; render([]); arep.set([]); return; }
+        const me = ++asked;
         const r = await bim.siteGet<Json>(`alignments/${encodeURIComponent(id)}?step=10000`);
-        if (!r) return;
+        if (!r || me !== asked) return;
         render((r.profile ?? []) as Json[]);
         const g = (r.grades ?? []) as Json[];
         arep.set([`${t('Stations')}: ${(r.stations as number[]).map((s) => (s / 1000).toFixed(3)).join(', ')}`, g.length ? `${t('Grades')}: ${g.map((x) => `${x.grade_percent}%`).join(', ')}` : t('No vertical profile yet.')]);
@@ -137,14 +140,22 @@ export function sitePanel(): DockPanel {
       };
       let pending = '';
       ab.body.append(aSel.el, aName.el, aStart.el, aBear.el, aSta.el, aEls.el, aProf.el, buttons(button('Save alignment', saveAlign, 'primary')), wrap, arep.el);
-      aSel.input.addEventListener('change', () => {
-        const a = ((bim.site?.alignments ?? []) as Json[]).find((x) => x.id === aSel.get());
-        if (a) {
-          aName.set(String(a.name)); aStart.set((a.start as number[]).join(', ')); aBear.set(Number(a.bearing)); aSta.set(Number((a.stations as number[])[0]));
-          aEls.set(elementText(a.elements as Json[])); aProf.set(((a.profile ?? []) as number[][]).map((p) => p.join(', ')).join('\n'));
-        }
-        void loadAlign(aSel.get());
-      });
+      const picked = (): Json | undefined => ((bim.site?.alignments ?? []) as Json[]).find((x) => x.id === aSel.get());
+      const fillAlign = (a: Json | undefined): void => {
+        if (!a) return;
+        aName.set(String(a.name)); aStart.set((a.start as number[]).join(', ')); aBear.set(Number(a.bearing)); aSta.set(Number((a.stations as number[])[0]));
+        aEls.set(elementText(a.elements as Json[])); aProf.set(((a.profile ?? []) as number[][]).map((p) => p.join(', ')).join('\n'));
+      };
+      let shape = '', ground = '';
+      const followAlign = (): void => {
+        const a = picked(), was = shape, stood = ground;
+        shape = a ? JSON.stringify(a) : '';
+        ground = JSON.stringify([bim.docId, ((bim.site?.surfaces ?? []) as Json[]).map((x) => [x.id, x.points, x.z, x.visible]), bim.site?.stamp ?? '']);
+        if (!a) { if (was) void loadAlign(''); return; }
+        if (shape !== was) fillAlign(a);
+        if (shape !== was || ground !== stood) void loadAlign(String(a.id));
+      };
+      aSel.input.addEventListener('change', () => { shape = ''; followAlign(); if (!aSel.get()) void loadAlign(''); });
 
       const gb = section('Grading');
       const gType = selectCtl('Object', [['pad', 'Building pad'], ['pond', 'Pond'], ['swale', 'Swale']]);
@@ -217,7 +228,9 @@ export function sitePanel(): DockPanel {
       xb.body.append(buttons(button('Import LandXML...', () => void pickPath('open', 'Import LandXML', '', LANDXML, 'Import').then(async (p) => {
         if (!p) return;
         const r = await bim.siteCall<Json>('POST', 'landxml/import', { path: p });
-        if (r) xrep.set([`${((r.result as Json).made as string[]).join(', ')} ${t('added')}`]);
+        if (!r) return;
+        const made = (r.result as Json).made as string[], left = ((r.result as Json).left_out ?? []) as Json[];
+        xrep.set([made.length ? `${made.join(', ')} ${t('added')}` : t('The file holds no surface and no road.'), ...left.map((x) => `${t('Left out')}: ${x.name}. ${x.why}`)], !made.length || left.length > 0);
       })), button('Export LandXML...', () => void pickPath('save', 'Export LandXML', 'site.xml', LANDXML, 'Export').then(async (p) => {
         if (!p) return;
         const r = await bim.siteCall<Json>('POST', 'landxml/export', { path: p });
@@ -291,16 +304,16 @@ export function sitePanel(): DockPanel {
       });
       tg.body.append(tgSurf.el, tgOp.el, tgPts.el, tgBy.el, buttons(button('Draw in the view', drawEdit), button('Edit surface', editSurface)), tgFeat.el, tgClosed.el, tgLevel.el, buttons(button('Draw the feature line', drawFeature)), tgCut.el, tgFill.el,
         buttons(button('Grade to daylight', grade, 'primary')), tgId.el, buttons(button('Balance cut and fill', balance), button('Make finished ground', paste), button('Mass haul', haul)), tgRep.el);
-      const survey = surveySections(), roads = roadSections(), land = landSections(), water = waterSections(), maps = mapSections(), sheets = sheetSections(), measure = measureSection(), deed = deedSection();
+      const survey = surveySections(), roads = roadSections(), land = landSections(), water = waterSections(), maps = mapSections(), sheets = sheetSections(), measure = measureSection(), deed = deedSection(), storm = stormNetwork(), fire = fireFlow();
       const sets: Record<string, HTMLElement[]> = {
         ground: [survey[0].root, sb.root, survey[1].root, measure.root, survey[2].root, tg.root, gb.root, survey[3].root],
         roads: [...roads.slice(0, 5).map((x) => x.root), ab.root, roads[5].root],
         land: [land[0].root, deed.root, ...land.slice(1).map((x) => x.root)],
-        water: [water[0].root, water[1].root, nb.root, ...water.slice(2).map((x) => x.root), rb.root],
+        water: [water[0].root, water[1].root, nb.root, water[2].root, storm.root, ...water.slice(3).map((x) => x.root), fire.root, rb.root],
         map: [...maps.map((x) => x.root), xb.root],
         sheets: sheets.map((x) => x.root),
       };
-      const all: Section[] = [...survey, measure, deed, ...roads, ...land, ...water, ...maps, ...sheets];
+      const all: Section[] = [...survey, measure, deed, storm, fire, ...roads, ...land, ...water, ...maps, ...sheets];
       const nav = el('<div class="bim-tabs site-tabs" role="tablist"></div>');
       const tabs = new Map<string, HTMLElement>();
       let tab = stored(TAB_KEY) ?? 'ground';
@@ -339,7 +352,7 @@ export function sitePanel(): DockPanel {
         setClass(lostActs, 'is-gone', !gone.length);
         const als = (s.alignments ?? []) as Json[];
         const next = JSON.stringify([clouds().map((c) => [c.id, c.name]), als.map((a) => [a.id, a.name]), s.show, s.contour]);
-        if (next === sig) return;
+        if (next === sig) { followAlign(); return; }
         sig = next;
         const csel = cloudSel.input as HTMLSelectElement;
         const keepC = csel.value;
@@ -350,6 +363,7 @@ export function sitePanel(): DockPanel {
         pending = '';
         asel.replaceChildren(new Option(t('New alignment'), ''), ...als.map((a) => new Option(`${a.id} ${a.name}`, String(a.id))));
         asel.value = als.some((a) => a.id === keepA) ? keepA : '';
+        followAlign();
         const show = (s.show ?? {}) as Json;
         contours.set(show.contours !== false); bands.set(show.bands !== false); arrows.set(!!show.slopes);
         if (document.activeElement !== interval.input) interval.set(Number(s.contour ?? 1000));

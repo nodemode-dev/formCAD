@@ -3,7 +3,8 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
 import { progressBar } from '../p14b/kit';
-import { button, buttons, checkCtl, emptyWord, keyedList, numberCtl, reportBox, section, selectCtl, stacked, textField, tip } from './kit';
+import { button, buttons, checkCtl, emptyWord, keyedList, numberCtl, reportBox, selectCtl, stacked, textField, tip } from './kit';
+import { section } from './takeoff-fold';
 import { addSet } from './review-file';
 import { toolButtons } from './review-tools';
 import { reviewView, ropts } from './review-view';
@@ -13,9 +14,12 @@ import { topts } from './takeoff-draw';
 export const SETS: FileKind[] = [{ name: 'Drawing set', extensions: ['pdf', 'dxf', 'dwg'] }];
 const enc = encodeURIComponent;
 
-export interface Part { root: HTMLElement; paint(): void }
+export interface Part { root: HTMLElement; paint(): void; first?(open: boolean): void }
 
-export const money = (v: unknown): string => (v === null || v === undefined ? '' : Number(v).toFixed(2));
+/** Currencies without a smaller coin show whole amounts, as in money.py. */
+const WHOLE = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF']);
+export const amountIn = (v: unknown, currency: string): string => (v === null || v === undefined ? '' : Number(v).toFixed(WHOLE.has(currency) ? 0 : 2));
+export const money = (v: unknown): string => amountIn(v, String((bim.review?.takeoff as Json | undefined)?.currency ?? ''));
 
 export function table(heads: string[], cls = ''): { el: HTMLElement; body: HTMLElement } {
   const wrap = el(`<div class="bim-table-wrap${cls ? ` ${cls}` : ''}"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>`);
@@ -73,6 +77,7 @@ export function setsPart(): Part {
   buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })), bar.el, rep.el);
   return {
     root: s.root,
+    first: s.first,
     paint() {
       options(set.input as HTMLSelectElement, setRows());
       if (set.get() !== bim.rset) set.set(bim.rset);

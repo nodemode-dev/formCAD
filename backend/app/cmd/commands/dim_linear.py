@@ -1,7 +1,7 @@
 import math
 
 from app.cmd import dim_support as DS
-from app.cmd import jig
+from app.cmd import jig, ucs
 from app.cmd.context import CommandError
 from app.cmd.draw_support import pick_entity, pick_point
 from app.cmd.registry import command, executes
@@ -18,10 +18,11 @@ def _make_linear(ctx, a, b, loc, st, forced, aligned, circle=None):
     elif forced is not None:
         rot = forced
     else:
-        rot = DS.default_orientation(a, b, loc)
-        if circle is not None and abs(rot - math.pi / 2.0) < 1e-9:
-            c, r = circle.center, circle.radius
-            a, b = [c[0], c[1] - r], [c[0], c[1] + r]
+        plane = ucs.current(ctx.doc)
+        rot = DS.default_orientation(*(plane.from_world(p) for p in (a, b, loc))) + plane.angle
+    if circle is not None and not aligned:
+        c, r = circle.center, circle.radius
+        a, b = ([c[0] + k * r * math.cos(rot), c[1] + k * r * math.sin(rot)] for k in (-1.0, 1.0))
     e = DS.new_dimension(ctx, "aligned" if aligned else "linear", p13=a, p14=b, def_point=loc, rotation=rot)
     DS.apply_state(e, st)
     return e
@@ -62,9 +63,9 @@ def _run_linear(ctx, aligned):
         r = yield from DS.location_prompt(ctx, "Specify dimension line location", extras, st, lambda p, s: _make_linear(ctx, a, b, p, s, forced, aligned, circle))
         if r.kind == "keyword":
             if r.value == "Horizontal":
-                forced = 0.0
+                forced = ucs.current(ctx.doc).angle
             elif r.value == "Vertical":
-                forced = math.pi / 2.0
+                forced = ucs.current(ctx.doc).angle + math.pi / 2.0
             elif r.value == "Rotated":
                 ang = yield ctx.angle("Specify angle of dimension line", default=0.0)
                 if ang.kind == "number":

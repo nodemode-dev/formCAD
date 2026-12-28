@@ -71,7 +71,9 @@ def generate(ctx):
     top = h.top
     bottom = opkit.clamp_bottom(ctx, surf) + p["stock_to_leave_floor"]
     zs = common.levels(top, bottom, p["stepdown"] if p["stepdown"] is not None else t.diameter)
-    zs = opkit.with_flats(zs, opkit.flats(surf, 0.25 * t.diameter ** 2), stl + p["stock_to_leave_floor"], top, bottom, stl)
+    faces, leave = opkit.flats(surf, 0.25 * t.diameter ** 2), stl + p["stock_to_leave_floor"]
+    zs = opkit.with_flats(zs, faces, leave, top, bottom, stl)
+    kept = opkit.KeptFloors(surf, faces if p["stock_to_leave_floor"] > opkit.LIFT else [], leave, cu.R)
     ae = p["optimal_load"] if p["optimal_load"] is not None else 0.1 * t.diameter
     if ae <= 0 or ae >= t.diameter / 2.0:
         raise CamError("The optimal load must be between zero and half the tool diameter.")
@@ -106,6 +108,9 @@ def generate(ctx):
         bar = paths3d.waterline(surf, cu, [z], wb, grid, tol, stl, ctx.check, None, True)[0][1]
         barrier = loops_to_rings(bar)
         cen = geom.difference(stock_rings, barrier) if barrier else stock_rings
+        floor, off = kept.at(z)
+        if floor:
+            region_rings, cen = geom.difference(region_rings, floor), geom.difference(cen, off)
         if not region_rings or sum(geom.area(r) for r in region_rings) <0.05 * t.diameter ** 2:
             continue
         worth = bool(geom.offset(region_rings, -grid))

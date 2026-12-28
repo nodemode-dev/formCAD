@@ -1,0 +1,19 @@
+:root {
+  --pv-bed: var(--ok);
+  --pv-support: var(--danger);
+  --pv-thin: var(--warn);
+}
+
+.pv-hold { display: grid; }
+.pv-hold > * { grid-area: 1 / 1; min-width: 0; }
+.pv-hold > .cm-empty { padding: var(--space-2); pointer-events: none; }
+.pv-parts { height: 104px; overflow-y: auto; scrollbar-gutter: stable; }
+.pv-row { grid-template-columns: minmax(0, 1fr) 46px auto; min-height: 30px; }
+.pv-row .pv-count { width: 46px; min-width: 0; text-align: right; }
+.pv-row .u8-mini { min-width: 42px; }
+.pv-row .u8-mini.is-away { visibility: hidden; }
+.pv-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); min-height: 18px; }
+.pv-advice { height: 92px; overflow-y: auto; scrollbar-gutter: stable; display: grid; align-content: start; gap: var(--space-1); padding: var(--space-1) var(--space-2); border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--bg-primary); font-size: var(--fs-11); line-height: 1.4; color: var(--text-primary); }
+.pv-numbers { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); font-size: var(--fs-11); line-height: 1.6; color: var(--text-secondary); }
+.pv-numbers output { color: var(--text-primary); font-variant-numeric: tabular-nums; text-align: right; }
+.pv-slicer { min-height: calc(1.45 * var(--fs-11)); }

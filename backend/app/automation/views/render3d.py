@@ -22,6 +22,7 @@ BACKGROUND = np.array([246, 247, 249], dtype=np.float64)
 BODY = np.array([168, 176, 188], dtype=np.float64)
 EDGE = np.array([24, 28, 36], dtype=np.uint8)
 MAX_TRIANGLES = 2_000_000
+PIXELS_AT_ONCE = 3_000_000
 
 
 def _unit(v) -> np.ndarray:
@@ -69,50 +70,69 @@ class Frame:
         return np.stack([sx, sy, p @ self.fwd], axis=1)
 
 
-def _shade(n: np.ndarray, fwd: np.ndarray) -> tuple[float, bool]:
-    ln = np.linalg.norm(n)
-    if ln < 1e-15:
-        return 0.6, False
-    d = float(np.dot(n / ln, -fwd))
-    return 0.3 + 0.7 * abs(d), d < 0
-
-
-def _raster(img, zbuf, frame, body, section, flat: bool):
+def _raster(img, zbuf, frame, body, section, flat: bool, owner=None):
     pos = body["pos"]
     scr = frame.project(pos)
     base = np.array(body["rgb"], dtype=np.float64) if body["rgb"] else BODY
     cut = None
     if section is not None:
         cut = (pos - section[0]) @ section[1]
-    for a, b, c in body["idx"]:
-        P = scr[[a, b, c]]
-        x0, x1 = int(max(0, np.floor(P[:, 0].min()))), int(min(frame.W - 1, np.ceil(P[:, 0].max())))
-        y0, y1 = int(max(0, np.floor(P[:, 1].min()))), int(min(frame.H - 1, np.ceil(P[:, 1].max())))
-        if x1 < x0 or y1 < y0:
-            continue
-        area = (P[1, 0] - P[0, 0]) * (P[2, 1] - P[0, 1]) - (P[2, 0] - P[0, 0]) * (P[1, 1] - P[0, 1])
-        if abs(area) < 1e-12:
-            continue
-        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
-        w0 = ((P[1, 0] - gx) * (P[2, 1] - gy) - (P[2, 0] - gx) * (P[1, 1] - gy)) / area
-        w1 = ((P[2, 0] - gx) * (P[0, 1] - gy) - (P[0, 0] - gx) * (P[2, 1] - gy)) / area
+    idx = body["idx"]
+    tri = scr[idx]
+    lo = np.maximum(np.floor(tri[:, :, :2].min(axis=1)), 0).astype(np.int64)
+    hi = np.minimum(np.ceil(tri[:, :, :2].max(axis=1)), [frame.W - 1, frame.H - 1]).astype(np.int64)
+    area = (tri[:, 1, 0] - tri[:, 0, 0]) * (tri[:, 2, 1] - tri[:, 0, 1]) - (tri[:, 2, 0] - tri[:, 0, 0]) * (tri[:, 1, 1] - tri[:, 0, 1])
+    span = np.maximum(hi - lo + 1, 0)
+    todo = np.flatnonzero((span > 0).all(axis=1) & (np.abs(area) >= 1e-12))
+    if not len(todo):
+        return
+    normal = np.cross(pos[idx[:, 1]] - pos[idx[:, 0]], pos[idx[:, 2]] - pos[idx[:, 0]])
+    size = np.linalg.norm(normal, axis=1)
+    facing = -(normal @ frame.fwd) / np.maximum(size, 1e-300)
+    light = np.where(size < 1e-15, 0.6, (0.3 + 0.7 * np.abs(facing)) * np.where(facing < 0, 0.55, 1.0))
+    colour = np.clip((body["tint"] if body.get("tint") is not None else base[None, :]) * light[:, None], 0, 255)
+    cells = np.cumsum(span[todo, 0] * span[todo, 1])
+    depth = zbuf.ravel()
+    paint = img.reshape(-1, 3)
+    at = 0
+    while at < len(todo):
+        done = cells[at - 1] if at else 0
+        stop = max(at + 1, int(np.searchsorted(cells, done + PIXELS_AT_ONCE)))
+        part, at = todo[at:stop], stop
+        wide, count = span[part, 0], span[part, 0] * span[part, 1]
+        who = np.repeat(np.arange(len(part)), count)
+        nth = np.arange(int(count.sum())) - np.repeat(np.cumsum(count) - count, count)
+        px, py = lo[part, 0][who] + nth % wide[who], lo[part, 1][who] + nth // wide[who]
+        t = part[who]
+        P, gx, gy = tri[t], px + 0.5, py + 0.5
+        w0 = ((P[:, 1, 0] - gx) * (P[:, 2, 1] - gy) - (P[:, 2, 0] - gx) * (P[:, 1, 1] - gy)) / area[t]
+        w1 = ((P[:, 2, 0] - gx) * (P[:, 0, 1] - gy) - (P[:, 0, 0] - gx) * (P[:, 2, 1] - gy)) / area[t]
         w2 = 1.0 - w0 - w1
         inside = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6)
-        if not inside.any():
-            continue
-        z = w0 * P[0, 2] + w1 * P[1, 2] + w2 * P[2, 2]
         if cut is not None:
-            inside &= (w0 * cut[a] + w1 * cut[b] + w2 * cut[c]) <= 0.0
-        sub = zbuf[y0:y1 + 1, x0:x1 + 1]
-        win = inside & (z < sub)
-        if not win.any():
-            continue
-        sub[win] = z[win]
-        if flat:
-            continue
-        light, back = _shade(np.cross(pos[b] - pos[a], pos[c] - pos[a]), frame.fwd)
-        colour = base * light * (0.55 if back else 1.0)
-        img[y0:y1 + 1, x0:x1 + 1][win] = np.clip(colour, 0, 255)
+            inside &= (w0 * cut[idx[t, 0]] + w1 * cut[idx[t, 1]] + w2 * cut[idx[t, 2]]) <= 0.0
+        z = w0 * P[:, 0, 2] + w1 * P[:, 1, 2] + w2 * P[:, 2, 2]
+        cell = py * frame.W + px
+        cell, z, t = cell[inside], z[inside], t[inside]
+        np.minimum.at(depth, cell, z)
+        won = z == depth[cell]
+        if owner is not None:
+            owner.reshape(-1, 4)[cell[won]] = np.column_stack([body["part"][t[won]] + 1.0, normal[t[won]] / np.maximum(size[t[won]], 1e-300)[:, None]])
+        if not flat:
+            paint[cell[won]] = colour[t[won]]
+
+
+def _creases(out, owner) -> None:
+    """Lines where one element meets another or a surface bends, for bodies that come without edges of their own."""
+    line = np.zeros(owner.shape[:2], dtype=bool)
+    for axis in (0, 1):
+        a, b = (owner[:-1], owner[1:]) if axis == 0 else (owner[:, :-1], owner[:, 1:])
+        differs = (a[:, :, 0] != b[:, :, 0]) | ((a[:, :, 1:] * b[:, :, 1:]).sum(axis=2) < 0.8) & (a[:, :, 0] > 0)
+        if axis == 0:
+            line[:-1] |= differs
+        else:
+            line[:, :-1] |= differs
+    out[line] = EDGE
 
 
 def _edges(img, zbuf, frame, body, section, depth_test: bool):
@@ -141,11 +161,15 @@ def _edges(img, zbuf, frame, body, section, depth_test: bool):
 
 
 def render(doc, view: str = "iso", direction=None, size: int = 1000, style: str = "shaded_edges", handles=None, section=None, detail: float = 1.0) -> bytes:
-    if style not in STYLES:
-        raise OpError("The style is one of %s." % ", ".join(STYLES))
     bodies = [b for b in meshes.collect(doc, handles, detail) if len(b["pos"])]
     if not bodies:
         raise OpError("There are no visible solid, mesh or subdivision bodies to render. formcad_render draws 2D linework.")
+    return picture_of(bodies, view, direction, size, style, section)
+
+
+def picture_of(bodies: list, view: str = "iso", direction=None, size: int = 1000, style: str = "shaded_edges", section=None) -> bytes:
+    if style not in STYLES:
+        raise OpError("The style is one of %s." % ", ".join(STYLES))
     if sum(len(b["idx"]) for b in bodies) > MAX_TRIANGLES:
         raise OpError("The model has more than %d triangles at this detail; lower detail or pick bodies by handle." % MAX_TRIANGLES)
     cut = None
@@ -156,9 +180,12 @@ def render(doc, view: str = "iso", direction=None, size: int = 1000, style: str 
     img = np.empty((frame.H, frame.W, 3), dtype=np.float64)
     img[:] = BACKGROUND
     zbuf = np.full((frame.H, frame.W), np.inf)
+    owner = np.zeros((frame.H, frame.W, 4)) if any("part" in b for b in bodies) else None
     for b in bodies:
-        _raster(img, zbuf, frame, b, cut, style == "wireframe")
+        _raster(img, zbuf, frame, b, cut, style == "wireframe", owner if "part" in b else None)
     out = img.astype(np.uint8)
+    if owner is not None and style != "shaded":
+        _creases(out, owner)
     if style != "shaded":
         for b in bodies:
             _edges(out, zbuf, frame, b, cut, style == "shaded_edges")

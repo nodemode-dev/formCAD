@@ -10,6 +10,8 @@ export interface Command {
   checked?: () => boolean;
   group?: string;
   description?: string;
+  /** What the tool wants next while it runs in the view and not in the command line. */
+  step?: () => string;
 }
 
 const CODE_KEYS: Record<string, string> = {

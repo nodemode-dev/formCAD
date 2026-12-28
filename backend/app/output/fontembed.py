@@ -9,8 +9,14 @@ logging.getLogger("fontTools").setLevel(logging.ERROR)
 LOCK = threading.RLock()
 
 
+def plain_ids(ttf) -> bool:
+    """A viewer finds the shapes of a CFF font by character id; the plot writes glyph numbers, so both must be the same."""
+    top = ttf["CFF "].cff[0]
+    return not hasattr(top, "ROS") or all(name == ".notdef" or name == "cid%05d" % i for i, name in enumerate(ttf.getGlyphOrder()))
+
+
 def embeddable(ttf) -> bool:
-    if "glyf" not in ttf or "CFF " in ttf or "CFF2" in ttf:
+    if "CFF2" in ttf or ("CFF " in ttf) == ("glyf" in ttf) or "CFF " in ttf and not plain_ids(ttf):
         return False
     os2 = ttf["OS/2"] if "OS/2" in ttf else None
     fs = int(getattr(os2, "fsType", 0) or 0)
@@ -28,6 +34,7 @@ class EmbedFont:
         self.gids = set()
         with LOCK:
             ttf = src.ttf
+            self.cff = "CFF " in ttf
             self.ok = embeddable(ttf)
             self.upem = float(ttf["head"].unitsPerEm)
             self.em_over_cap = float(src.em_over_cap)
@@ -44,7 +51,7 @@ class EmbedFont:
             self.hmtx = ttf["hmtx"]
             self.order = ttf.getGlyphOrder()
             self.reverse = {}
-            for cp, name in sorted((ttf.getBestCmap() or {}).items(), reverse=True):
+            for cp, name in sorted((ttf.getBestCmap() or {}).items(), key=lambda it: (it[0] < 0x2E80 or 0x2FDF < it[0] < 0xF900, -it[0])):
                 self.reverse[name] = cp
             self.family = src.family() or "Font"
 
@@ -79,4 +86,7 @@ class EmbedFont:
             out = io.BytesIO()
             ttf.save(out)
             ttf.close()
+            if self.cff:
+                out.seek(0)
+                return TTFont(out, lazy=True).reader["CFF "]
             return out.getvalue()

@@ -240,6 +240,31 @@ def nodal_vector(basis, u, count):
     return np.stack([u[basis.nodal_dofs[i, :count]] for i in range(3)], axis=1)
 
 
+SIX = ((0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (0, 2))
+
+
+def corner_stress(basis, sig, tets, nv):
+    """The six stresses at every corner node: each element gives its linear field at its own corners, and a node takes the mean of its elements."""
+    x = np.asarray(basis.quadrature[0])
+    fit = np.linalg.pinv(np.stack([1.0 - x[0] - x[1] - x[2], x[0], x[1], x[2]], axis=1))
+    out = np.zeros((nv, 6))
+    for c, (i, j) in enumerate(SIX):
+        at = sig[i, j] @ fit.T
+        total, count = np.zeros(nv), np.zeros(nv)
+        for a in range(4):
+            np.add.at(total, tets[a], at[:, a])
+            np.add.at(count, tets[a], 1.0)
+        out[:, c] = total / np.maximum(count, 1.0)
+    return out
+
+
+def full_tensor(six):
+    out = np.zeros((3, 3, *six.shape[:-1]))
+    for c, (i, j) in enumerate(SIX):
+        out[i, j] = out[j, i] = six[..., c]
+    return out
+
+
 def stress_fields(ctx, basis, u, lam, mu, dT=None, alpha=0.0):
     sig = strain_stress(basis, u, lam, mu, dT, alpha)
     vm = von_mises(sig)
@@ -247,9 +272,12 @@ def stress_fields(ctx, basis, u, lam, mu, dT=None, alpha=0.0):
     nv = ctx.model.nodes_mm.shape[0]
     tets = ctx.model.mesh.t[:4]
     avg = vm.mean(axis=1)
+    six = corner_stress(basis, sig, tets, nv)
+    node = full_tensor(six)
     return {
-        "vm": element_to_nodes(tets, avg, nv),
-        "s1": element_to_nodes(tets, s1.mean(axis=1), nv),
+        "vm": von_mises(node),
+        "s1": principal_max(node)[0],
+        "sigma": six,
         "vm_element": avg,
         "vm_max_quad": float(vm.max()),
         "s1_max_quad": float(s1.max()),

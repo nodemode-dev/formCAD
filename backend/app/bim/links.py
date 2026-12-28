@@ -185,7 +185,9 @@ def stamp(h: dict, path: str) -> bool:
 
 
 def levels(h: dict, doc_id: str, rec: dict) -> dict:
-    got = bim.call("native", {"model": handle(h, doc_id, rec)}, timeout=600.0)
+    from app.bim import carry
+
+    got = carry.raw(h, doc_id, rec)
     return {"storeys": {s["guid"]: {"what": "storey", "name": s["name"], "elevation": s["elevation"], "height": s["height"]} for s in got["storeys"]},
             "grids": {g["guid"]: {"what": "grid", "name": g["name"], "points": g["points"]} for g in got.get("grids") or [] if g["name"]}}
 

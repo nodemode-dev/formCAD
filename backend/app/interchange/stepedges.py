@@ -5,7 +5,7 @@ import re
 import tempfile
 
 HAS_COMPOSITE = re.compile(rb"\bCOMPOSITE_CURVE\s*\(")
-ENTITY = re.compile(r"#(\d+)\s*=\s*((?:'(?:[^']|'')*'|[^';])*);")
+ENTITY = re.compile(r"#(\d+)\s*=\s*((?:'[^']*'|[^';])*);")
 SIMPLE = re.compile(r"\s*([A-Z0-9_]+)\s*\((.*)\)\s*$", re.S)
 MAX_REWRITE = 256 * 1024 * 1024
 MAX_DEPTH = 16

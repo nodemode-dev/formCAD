@@ -13,7 +13,8 @@ NAMES = {"lwpolyline": "POLYLINE", "insert": "BLOCK REFERENCE", "mtext": "MTEXT"
 
 
 def xyz(ctx, p) -> str:
-    z = p[2] if len(p) > 2 else 0.0
+    p = ctx.local(p)
+    z = p[2]
     return "X=%s  Y=%s  Z=%s" % (ctx.fd(p[0]), ctx.fd(p[1]), ctx.fd(z))
 
 
@@ -25,13 +26,14 @@ def describe(ctx, e) -> list:
     k = e.kind
     out = ['%-16s Layer: "%s"' % (NAMES.get(k, k.upper()), e.layer), space_line(ctx, e), "Handle = %X" % e.handle]
     if k == "line":
-        dx, dy = e.end[0] - e.start[0], e.end[1] - e.start[1]
+        a, b = ctx.local(e.start), ctx.local(e.end)
+        dx, dy = b[0] - a[0], b[1] - a[1]
         out += ["from point, " + xyz(ctx, e.start), "  to point, " + xyz(ctx, e.end), "Length = %s,  Angle in XY Plane = %s" % (ctx.fd(math.hypot(dx, dy)), ctx.fa(math.atan2(dy, dx) % math.tau)), "Delta X = %s,  Delta Y = %s,  Delta Z = %s" % (ctx.fd(dx), ctx.fd(dy), ctx.fd(0.0))]
     elif k == "circle":
         out += ["center point, " + xyz(ctx, e.center), "radius %s" % ctx.fd(e.radius), "circumference %s" % ctx.fd(math.tau * e.radius), "area %s" % ctx.fd(math.pi * e.radius**2)]
     elif k == "arc":
         sweep = (e.end_angle - e.start_angle) % math.tau
-        out += ["center point, " + xyz(ctx, e.center), "radius %s" % ctx.fd(e.radius), "start angle %s" % ctx.fa(e.start_angle), "end angle %s" % ctx.fa(e.end_angle), "length %s" % ctx.fd(e.radius * sweep)]
+        out += ["center point, " + xyz(ctx, e.center), "radius %s" % ctx.fd(e.radius), "start angle %s" % ctx.fdir(e.start_angle), "end angle %s" % ctx.fdir(e.end_angle), "length %s" % ctx.fd(e.radius * sweep)]
     elif k == "lwpolyline":
         out.append("Closed" if e.closed else "Open")
         out.append("Constant width %s" % ctx.fd(e.const_width))
@@ -47,11 +49,11 @@ def describe(ctx, e) -> list:
         a = math.hypot(e.major[0], e.major[1])
         out += ["center point, " + xyz(ctx, e.center), "major radius %s" % ctx.fd(a), "minor radius %s" % ctx.fd(a * e.ratio)]
     elif k == "text":
-        out += ["Style = %s" % e.style, "insertion point, " + xyz(ctx, e.position), "height %s" % ctx.fd(e.height), "text %s" % e.text, "rotation angle %s" % ctx.fa(e.rotation % math.tau)]
+        out += ["Style = %s" % e.style, "insertion point, " + xyz(ctx, e.position), "height %s" % ctx.fd(e.height), "text %s" % e.text, "rotation angle %s" % ctx.fdir(e.rotation % math.tau)]
     elif k == "mtext":
         out += ["Style = %s" % e.style, "insertion point, " + xyz(ctx, e.position), "height %s" % ctx.fd(e.height), "width %s" % ctx.fd(e.width), "contents %s" % Q.plain_text(e.contents)]
     elif k == "insert":
-        out += ["block name: %s" % e.block, "insertion point, " + xyz(ctx, e.position), "X scale factor %s" % ctx.fd(e.scale[0]), "Y scale factor %s" % ctx.fd(e.scale[1]), "rotation angle %s" % ctx.fa(e.rotation % math.tau)]
+        out += ["block name: %s" % e.block, "insertion point, " + xyz(ctx, e.position), "X scale factor %s" % ctx.fd(e.scale[0]), "Y scale factor %s" % ctx.fd(e.scale[1]), "rotation angle %s" % ctx.fdir(e.rotation % math.tau)]
         for a in e.attributes or []:
             out.append("attribute %s = %s" % (a.get("tag", ""), a.get("value", "")))
     elif k == "point":

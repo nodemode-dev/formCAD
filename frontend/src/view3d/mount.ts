@@ -14,16 +14,19 @@ import { toast } from '../ui/toast';
 import { LEVEL_IDS, PLANE_IDS, STD_VIEW_IDS } from './menu-ids';
 import { fetchGrid, fetchPlane } from './plane-api';
 import { parseScene } from './scene-format';
-import type { AngleConvention, BodyData, DisplayMode, PickLevel, Projection, SceneModel, SelectionState, SnapPoint } from './types';
+import type { AngleConvention, BodyData, DisplayMode, PickLevel, Projection, SceneModel, SelectionState, SnapKind, SnapPoint } from './types';
 import { MODE_LABELS, MODE_ORDER } from './types';
 import { NamedViews3dDialog } from './views-dialog';
 import { Viewport3D, type ViewPage } from './viewport';
 
 const PREF_KEY = 'formCAD.view3d';
 const enc = encodeURIComponent;
+const EDGE_COMMANDS = new Set(['FILLETEDGE', 'BLENDEDGE', 'CHAMFEREDGE']);
+const FLAT_COMMANDS = new Set(['LINE', 'PLINE', 'RECTANG', 'POLYGON', 'CIRCLE', 'ARC', 'ELLIPSE', 'DONUT', 'SPLINE', 'XLINE', 'RAY', 'MLINE', 'POINT', 'SOLID', 'REVCLOUD', 'HATCH', 'TEXT', 'MTEXT', 'SLOT', 'CENTERLINE', 'CENTERMARK', 'REGION', 'WIPEOUT']);
 
-interface Prefs { mode: DisplayMode; projection: Projection; level: PickLevel; grid: boolean; cube: boolean; angle: AngleConvention }
-const DEFAULTS: Prefs = { mode: 'shadedEdges', projection: 'perspective', level: 'any', grid: true, cube: true, angle: 'third' };
+interface Prefs { mode: DisplayMode; projection: Projection; level: PickLevel; grid: boolean; cube: boolean; angle: AngleConvention; nosnap: SnapKind[] }
+const DEFAULTS: Prefs = { mode: 'shadedEdges', projection: 'perspective', level: 'any', grid: true, cube: true, angle: 'third', nosnap: [] };
+const SNAP_IDS: Array<[SnapKind, string]> = [['vertex', 'Snap to Corners in 3D'], ['midpoint', 'Snap to Midpoints in 3D'], ['center', 'Snap to Centres in 3D']];
 
 function loadPrefs(): Prefs {
   try {
@@ -35,6 +38,7 @@ function loadPrefs(): Prefs {
       grid: v.grid !== false,
       cube: v.cube !== false,
       angle: v.angle === 'first' ? 'first' : 'third',
+      nosnap: Array.isArray(v.nosnap) ? v.nosnap : [],
     };
   } catch {
     return { ...DEFAULTS };
@@ -101,7 +105,8 @@ export class View3dController {
   private expectPoint = false;
   private asking = false;
   private readonly pages = new Map<string, ViewPage>();
-  private readonly waits = new Map<string, { active: boolean; expect: string; picked: number[] }>();
+  private readonly waits = new Map<string, { active: boolean; expect: string; picked: number[]; edges: boolean }>();
+  private untell: () => void = () => undefined;
   private firstFit = true;
   private arrived = false;
   private readonly shown = new Map<string, boolean>();
@@ -199,7 +204,7 @@ export class View3dController {
     const os = sysvars.num('OSMODE', 4133);
     vp.snapOn = (os & 16384) === 0 && (os & 16383) !== 0;
     vp.gridSnap = sysvars.num('SNAPMODE', 0) === 1;
-    vp.snapAllowed = (k) => (k === 'vertex' ? (os & 1) !== 0 : k === 'midpoint' ? (os & 2) !== 0 : k === 'center' ? (os & 4) !== 0 : true);
+    vp.snapAllowed = (k) => !this.prefs.nosnap.includes(k);
   }
 
   private bindWorld(): void {
@@ -231,7 +236,9 @@ export class View3dController {
     for (const name of ['formcad:command-state', 'formcad:cmdline-applied']) {
       document.addEventListener(name, (e) => {
         const d = (e as CustomEvent<{ doc: string; state: CommandLineState }>).detail;
-        this.waits.set(d.doc, { active: d.state.active, expect: d.state.active ? d.state.expect ?? 'none' : 'none', picked: d.state.picked ?? [] });
+        const { active, command = '' } = d.state, expect = active ? d.state.expect ?? 'none' : 'none';
+        if (d.doc === docStore.activeId && active && !this.waits.get(d.doc)?.active) this.tellFlat(command);
+        this.waits.set(d.doc, { active, expect, picked: d.state.picked ?? [], edges: expect === 'text' && EDGE_COMMANDS.has(command) });
         if (d.doc === docStore.activeId) this.follow();
       });
     }
@@ -239,6 +246,16 @@ export class View3dController {
       const d = (e as CustomEvent<{ handles?: Array<string | number>; commit?: boolean }>).detail;
       if (this.on && this.vp && d.commit === false) this.vp.setBodySelection((d.handles ?? []).map(Number));
     });
+  }
+
+  /** What the flat drawing tools make is not shown in the 3D view, so a part says where it goes and how to come to a sketch. */
+  private tellFlat(command: string): void {
+    const id = docStore.activeId;
+    if (!id || !this.on || docStore.current()?.kind !== 'part' || !FLAT_COMMANDS.has(command.split('.')[0])) return;
+    this.untell();
+    this.untell = toast(t('This tool draws in the flat drawing, which the 3D view does not show. To make a shape for the part, start a sketch.'), 'info', { actions: [
+      { label: t('Start Sketch'), run: () => { void api.cancelCommand(id).then((state) => { document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc: id, state } })); commands.run('pt-sketch'); }).catch(() => undefined); } },
+      { label: t('Show the drawing'), run: () => { void this.leave(); } }] });
   }
 
   private words(): void {
@@ -310,7 +327,9 @@ export class View3dController {
     const mine = ++this.token;
     const stop = delayedIndicator(() => hint(t('Loading the 3D view...')), () => hint(''), 250, 250);
     try {
-      await this.load(true);
+      // The scene of the document before may still be on its way; without waiting for it the view would open with its bodies.
+      while (this.busy && mine === this.token) await new Promise((r) => window.setTimeout(r, 20));
+      if (mine === this.token) await this.load(true);
     } catch (e) {
       stop();
       toast(e instanceof Error ? e.message : 'The 3D view could not load', 'error');
@@ -343,6 +362,12 @@ export class View3dController {
     document.dispatchEvent(new CustomEvent('formcad:cursor', { detail: null }));
     hint('');
     document.dispatchEvent(new CustomEvent('formcad:view3d', { detail: { on: false } }));
+  }
+
+  /** Whether another tab than the given one is open now and has the 3D view for itself, so that who leaves the given one must not turn it off. */
+  keeps(before: string): boolean {
+    const id = docStore.activeId;
+    return !!id && id !== before && this.shown.get(id) === true;
   }
 
   toggle(): void {
@@ -421,9 +446,10 @@ export class View3dController {
       } while (this.again);
     } finally {
       this.busy = false;
+      // Also after a failure: the document before may be closed, and the one that is open now still waits for its scene.
+      if (docStore.activeId !== id && this.on) this.schedule();
     }
     void first;
-    if (docStore.activeId !== id && this.on) this.schedule();
   }
 
   private async pullSelection(): Promise<void> {
@@ -451,7 +477,7 @@ export class View3dController {
     const expect = wait?.expect ?? 'none';
     this.expectPoint = expect === 'point' || expect === 'distance' || expect === 'angle';
     const asks = expect === 'selection' || expect === 'entity';
-    if (this.vp) this.vp.commandRuns = !!wait?.active;
+    if (this.vp) { this.vp.commandRuns = !!wait?.active; this.vp.wantsEdges = !!wait?.edges; }
     this.vp?.askObject(asks);
     if (asks && this.on) this.vp?.setBodySelection(wait?.picked ?? []);
     else if ((this.asking || fresh) && !asks && this.on) void this.pullSelection();
@@ -516,6 +542,11 @@ export class View3dController {
       this.save();
       if (v) v.setGrid(this.prefs.grid); else this.sync();
     }, { checked: () => vp()?.gridOn ?? this.prefs.grid });
+    for (const [id, label] of SNAP_IDS) this.add(`v3-snap-${id}`, label, () => {
+      this.prefs.nosnap = this.prefs.nosnap.includes(id) ? this.prefs.nosnap.filter((k) => k !== id) : [...this.prefs.nosnap, id];
+      this.save();
+      this.sync();
+    }, { checked: () => !this.prefs.nosnap.includes(id) });
     this.add('v3-section', 'Section at Plane', () => void this.with3d((v) => { v.setSection(!v.sectionState.on); this.sync(); }), { checked: () => !!vp()?.sectionState.on });
     this.add('v3-section-flip', 'Flip Section Side', () => void this.with3d((v) => v.setSection(v.sectionState.on, !v.sectionState.flip)));
     this.add('v3-views', '3D Views...', () => void this.dialog.show());

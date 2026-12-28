@@ -19,7 +19,7 @@ def link(v: Vault) -> dict | None:
         return None
     if got.get("cert"):
         T.know(got["url"], got["cert"])
-    return got
+    return {**got, "url": T.current(got["url"])}
 
 
 def _need(v: Vault) -> dict:

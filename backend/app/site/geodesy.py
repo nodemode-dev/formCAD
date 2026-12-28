@@ -3,59 +3,28 @@ import re
 
 import numpy as np
 
+from app.site import crstable as CT
+from app.site import projections as PJ
 from app.site.tin import SiteError
 
 FT_US = 1200.0 / 3937.0
 ELL = {"WGS 84": (6378137.0, 298.257223563), "GRS 1980": (6378137.0, 298.257222101), "Airy 1830": (6377563.396, 299.3249646), "Airy Modified 1849": (6377340.189, 299.3249646), "Clarke 1866": (6378206.4, 294.978698213898), "International 1924": (6378388.0, 297.0), "Bessel 1841": (6377397.155, 299.1528128), "GRS 1967 Modified": (6378160.0, 298.25)}
-METHODS = ("tm", "lcc1", "lcc2", "geographic", "local")
+METHODS = ("tm", "lcc1", "lcc2", "geographic", "local", *PJ.KINDS)
 FIELDS = ("lat0", "lon0", "k0", "fe", "fn", "sp1", "sp2")
-
-
-def _tm(name, ell, lat0, lon0, k0, fe, fn, datum, shift=None, unit=1.0):
-    return {"name": name, "method": "tm", "ellipsoid": ell, "lat0": lat0, "lon0": lon0, "k0": k0, "fe": fe, "fn": fn, "datum": datum, "shift": shift, "unit": unit}
-
-
-def _l2(name, ell, lat0, lon0, sp1, sp2, fe, fn, datum, shift=None, unit=1.0):
-    return {"name": name, "method": "lcc2", "ellipsoid": ell, "lat0": lat0, "lon0": lon0, "sp1": sp1, "sp2": sp2, "fe": fe, "fn": fn, "datum": datum, "shift": shift, "unit": unit}
-
-
-D = lambda d, m, s=0.0: d + m / 60.0 + s / 3600.0
-TABLE = {
-    "4326": {"name": "WGS 84 latitude and longitude", "method": "geographic", "ellipsoid": "WGS 84", "datum": "WGS 84", "shift": None, "unit": 1.0},
-    "27700": _tm("OSGB36 / British National Grid", "Airy 1830", 49.0, -2.0, 0.9996012717, 400000.0, -100000.0, "OSGB36", [446.448, -125.157, 542.06, 0.15, 0.247, 0.842, -20.489]),
-    "29903": _tm("TM75 / Irish Grid", "Airy Modified 1849", 53.5, -8.0, 1.000035, 200000.0, 250000.0, "TM75"),
-    "2157": _tm("IRENET95 / Irish Transverse Mercator", "GRS 1980", 53.5, -8.0, 0.99982, 600000.0, 750000.0, "IRENET95"),
-    "2193": _tm("NZGD2000 / New Zealand Transverse Mercator 2000", "GRS 1980", 0.0, 173.0, 0.9996, 1600000.0, 10000000.0, "NZGD2000"),
-    "2154": _l2("RGF93 v1 / Lambert-93", "GRS 1980", 46.5, 3.0, 49.0, 44.0, 700000.0, 6600000.0, "RGF93 v1"),
-    "3812": _l2("ETRS89 / Belgian Lambert 2008", "GRS 1980", D(50, 47, 52.134), D(4, 21, 33.177), D(49, 50), D(51, 10), 649328.0, 665262.0, "ETRS89"),
-    "3034": _l2("ETRS89-extended / LCC Europe", "GRS 1980", 52.0, 10.0, 35.0, 65.0, 4000000.0, 2800000.0, "ETRS89"),
-    "2226": _l2("NAD83 / California zone 2 (US survey feet)", "GRS 1980", D(37, 40), -122.0, D(39, 50), D(38, 20), 6561666.667, 1640416.667, "NAD83", None, FT_US),
-    "2263": _l2("NAD83 / New York Long Island (US survey feet)", "GRS 1980", D(40, 10), -74.0, D(41, 2), D(40, 40), 984250.0, 0.0, "NAD83", None, FT_US),
-    "2278": _l2("NAD83 / Texas South Central (US survey feet)", "GRS 1980", D(27, 50), -99.0, D(30, 17), D(28, 23), 1968500.0, 13123333.333, "NAD83", None, FT_US),
-    "3978": _l2("NAD83 / Canada Atlas Lambert", "GRS 1980", 49.0, -95.0, 49.0, 77.0, 0.0, 0.0, "NAD83"),
-    "32040": _l2("NAD27 / Texas South Central (US survey feet)", "Clarke 1866", D(27, 50), -99.0, D(28, 23), D(30, 17), 2000000.0, 0.0, "NAD27", None, FT_US),
-}
-ZONED = [("326", "WGS 84 / UTM zone %dN", 1, 60, "WGS 84", "WGS 84", 0.0), ("327", "WGS 84 / UTM zone %dS", 1, 60, "WGS 84", "WGS 84", 10000000.0), ("258", "ETRS89 / UTM zone %dN", 28, 38, "GRS 1980", "ETRS89", 0.0), ("269", "NAD83 / UTM zone %dN", 1, 23, "GRS 1980", "NAD83", 0.0), ("78", "GDA2020 / MGA zone %d", 46, 59, "GRS 1980", "GDA2020", 10000000.0), ("283", "GDA94 / MGA zone %d", 48, 58, "GRS 1980", "GDA94", 10000000.0)]
-
-
-def catalogue() -> list:
-    out = [{"code": k, "name": v["name"], "method": v["method"]} for k, v in TABLE.items()]
-    for pre, name, a, b, *_ in ZONED:
-        out += [{"code": "%s%02d" % (pre, z), "name": name % z, "method": "tm"} for z in range(a, b + 1)]
-    return out
+DIRECT = {("GDA94", "GDA2020"): [0.06155, -0.01087, -0.04019, 0.0394924, 0.0327221, 0.0328979, -0.009994]}
+WORLD = {"code": "EPSG:4326", "name": "WGS 84 latitude and longitude", "method": "geographic", "ellipsoid": "WGS 84", "datum": "WGS 84", "shift": None, "unit": 1.0}
 
 
 def lookup(code) -> dict:
     c = re.sub(r"^(urn:ogc:def:crs:)?EPSG:+(\d+\.\d+)?:?", "", str(code).strip(), flags=re.I)
-    if c.upper().endswith("CRS84"):
-        c = "4326"
-    if c in TABLE:
-        return {"code": "EPSG:" + c, **TABLE[c]}
-    for pre, name, a, b, ell, datum, fn in ZONED:
-        if c.startswith(pre) and len(c) == len(pre) + 2 and c[len(pre):].isdigit() and a <= int(c[-2:]) <= b:
-            z = int(c[-2:])
-            return {"code": "EPSG:" + c, **_tm(name % z, ell, 0.0, z * 6.0 - 183.0, 0.9996, 500000.0, fn, datum)}
-    raise SiteError("EPSG:%s is not in the table; enter the projection's numbers instead." % c)
+    if c.upper().endswith("CRS84") or c == "4326":
+        return dict(WORLD)
+    hit = CT.entry(c)
+    if hit is None:
+        raise SiteError("EPSG:%s is not in the table; enter the projection's numbers instead." % c)
+    if ELL.get(hit["ellipsoid"]) is None:
+        ELL.update({k: v for k, v in CT.ellipsoids().items() if k not in ELL})
+    return hit
 
 
 def define(raw) -> dict:
@@ -65,7 +34,7 @@ def define(raw) -> dict:
         return lookup(raw["code"])
     m = str(raw.get("method") or "")
     if m not in METHODS:
-        raise SiteError("A coordinate system is transverse Mercator, Lambert conformal conic with one or two parallels, geographic, or local.")
+        raise SiteError("A coordinate system is one of these methods: %s." % ", ".join(METHODS))
     out = {"code": str(raw.get("code") or "")[:40], "name": str(raw.get("name") or "Own coordinate system")[:80], "method": m, "datum": str(raw.get("datum") or "")[:60], "unit": float(raw.get("unit") or 1.0)}
     if m == "local":
         return out
@@ -74,15 +43,23 @@ def define(raw) -> dict:
     else:
         out["ellipsoid"] = str(raw.get("ellipsoid") or "GRS 1980")
         if out["ellipsoid"] not in ELL:
+            ELL.update({k: v for k, v in CT.ellipsoids().items() if k not in ELL})
+        if out["ellipsoid"] not in ELL:
             raise SiteError("The ellipsoid is one of %s, or its axis and flattening." % ", ".join(ELL))
     sh = raw.get("shift")
     out["shift"] = [float(x) for x in sh][:7] + [0.0] * (7 - len(sh)) if sh else None
     if m == "geographic":
         return out
-    for k in FIELDS:
-        if k in ("sp1", "sp2") and m != "lcc2":
+    for k in (*PJ.NEEDS[m], "fe", "fn") if m in PJ.KINDS else FIELDS:
+        if k in ("sp1", "sp2") and m in ("tm", "lcc1"):
             continue
         out[k] = float(raw.get(k) if raw.get(k) not in (None, "") else 1.0 if k == "k0" else 0.0)
+    if m in PJ.KINDS:
+        if abs(out.get("lat0", 0.0)) > 90 or abs(out.get("sp1", 0.0)) > 90 or abs(out["lon0"]) > 360 or out.get("k0", 1.0) <= 0 or out["unit"] <= 0:
+            raise SiteError("The latitude, longitude, scale or unit of the projection is out of range.")
+        if m == "albers" and abs(out["sp1"] + out["sp2"]) < 1e-9 or m in ("stereo", "hom_a", "hom_b", "krovak") and not 1e-6 < abs(out["lat0"]) < 89.999999:
+            raise SiteError("This projection needs an origin or parallels away from the equator and the poles.")
+        return out
     if abs(out["lat0"]) > 90 or abs(out["lon0"]) > 360 or out["k0"] <= 0 or out["unit"] <= 0:
         raise SiteError("The latitude, longitude, scale or unit of the projection is out of range.")
     if m == "lcc1" and abs(out["lat0"]) < 1e-6 or m == "lcc2" and abs(out["sp1"] + out["sp2"]) < 1e-9:
@@ -92,6 +69,8 @@ def define(raw) -> dict:
 
 def axes(c: dict) -> tuple:
     e = c["ellipsoid"]
+    if isinstance(e, str) and e not in ELL:
+        ELL.update({k: v for k, v in CT.ellipsoids().items() if k not in ELL})
     a, rf = ELL[e] if isinstance(e, str) else e
     f = 1.0 / rf if rf else 0.0
     return a, f, f * (2.0 - f)
@@ -142,9 +121,16 @@ def forward(c: dict, lon, lat) -> tuple:
         N, E = _tm_xi(c, p, lam)
         N0, _ = _tm_xi(c, np.array(math.radians(c["lat0"])), np.array(0.0))
         return c["fe"] + c["k0"] * E / u, c["fn"] + c["k0"] * (N - N0) / u
+    if c["method"] in PJ.KINDS:
+        a, _, e2 = axes(c)
+        x, y = PJ.KINDS[c["method"]](c, a, e2)[0](lam, p)
+        if not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
+            raise SiteError("That place is outside what %s can show." % c["name"])
+        return c["fe"] + x / u, c["fn"] + y / u
     n, F, r0, e = _cone(c)
     r = F * _t(p, e) ** n
-    return c["fe"] + r * np.sin(n * lam) / u, c["fn"] + (r0 - r * np.cos(n * lam)) / u
+    w = math.radians((c.get("twist") or 0.0) / 3600.0)
+    return c["fe"] + r * np.sin(n * lam - w) / u, c["fn"] + (r0 - r * np.cos(n * lam - w)) / u
 
 
 def _t(p, e):
@@ -153,6 +139,7 @@ def _t(p, e):
 
 def _cone(c: dict) -> tuple:
     a, _, e2 = axes(c)
+    a *= c.get("kf") or 1.0
     e = math.sqrt(e2)
     m = lambda p: math.cos(p) / math.sqrt(1 - e2 * math.sin(p) ** 2)
     if c["method"] == "lcc1":
@@ -193,11 +180,15 @@ def inverse(c: dict, E, N) -> tuple:
             if np.all(np.abs(d) < 1e-15 * (1 + np.abs(t))):
                 break
         return np.degrees(lam) + c["lon0"], np.degrees(np.arctan(t))
+    if c["method"] in PJ.KINDS:
+        lam, p = PJ.KINDS[c["method"]](c, a, e2)[1](x, y)
+        lon = np.degrees(lam) + c["lon0"]
+        return (lon + 180.0) % 360.0 - 180.0, np.degrees(p)
     n, F, r0, e = _cone(c)
     s = math.copysign(1.0, n)
     r = s * np.hypot(x, r0 - y)
     t = (r / F) ** (1.0 / n)
-    lam = np.arctan2(s * x, s * (r0 - y)) / n
+    lam = (np.arctan2(s * x, s * (r0 - y)) + math.radians((c.get("twist") or 0.0) / 3600.0)) / n
     p = math.pi / 2 - 2 * np.arctan(t)
     for _ in range(20):
         q = math.pi / 2 - 2 * np.arctan(t * ((1 - e * np.sin(p)) / (1 + e * np.sin(p))) ** (e / 2))
@@ -239,7 +230,10 @@ def convert(a: dict, b: dict, x, y) -> tuple:
     if a.get("code") and a.get("code") == b.get("code"):
         return np.asarray(x, float), np.asarray(y, float)
     lon, lat = inverse(a, x, y)
-    if (a.get("shift") or b.get("shift")) and a.get("datum") != b.get("datum"):
+    pair = (a.get("datum"), b.get("datum"))
+    if pair in DIRECT or pair[::-1] in DIRECT:
+        lon, lat, _ = geodetic(b, helmert(geocentric(a, lon, lat), DIRECT.get(pair) or DIRECT[pair[::-1]], pair not in DIRECT))
+    elif (a.get("shift") or b.get("shift")) and a.get("datum") != b.get("datum"):
         X = geocentric(a, lon, lat)
         if a.get("shift"):
             X = helmert(X, a["shift"])
@@ -280,6 +274,24 @@ def describe(St: dict) -> dict:
             out["lonlat"] = [round(float(lon), 8), round(float(lat), 8)]
         except SiteError:
             pass
+        out["notes"] = notes(g["crs"], out.get("lonlat"))
+    return out
+
+
+def notes(c: dict, lonlat=None) -> list:
+    """What a surveyor should know before trusting a grid: a place outside its area, a datum without a known move, a grid that was replaced."""
+    out = []
+    if c.get("box") and (lonlat is None or not CT.inside(c["box"], lonlat[0], lonlat[1], 0.25)):
+        out.append("The project zero lies outside the area of %s: %s. Check the grid, its unit and the coordinates." % (c["name"], c["area"]))
+    if "accuracy_m" in c:
+        if c["accuracy_m"] is None:
+            out.append("No move from %s to WGS 84 is held, so latitude and longitude can be off by some hundred metres. Coordinates in the grid itself are exact." % c["datum"])
+        elif c["accuracy_m"] > 2.0:
+            out.append("Latitude and longitude from %s are good to about %g m; coordinates in the grid itself are exact." % (c["datum"], c["accuracy_m"]))
+    if c.get("withdrawn"):
+        out.append("This grid was withdrawn from the register; look for its newer entry.")
+    if c.get("turned"):
+        out.append("This grid counts west and south. FormCAD keeps east and north, so the survey's numbers change their sign.")
     return out
 
 
@@ -308,6 +320,6 @@ def from_map(g: dict, en) -> np.ndarray:
 def ifc_params(g: dict) -> dict:
     c = g["crs"]
     t = math.radians(g["rotation"])
-    kind = {"tm": "Transverse Mercator", "lcc1": "Lambert Conformal Conic", "lcc2": "Lambert Conformal Conic"}.get(c["method"], "")
+    kind = PJ.LABELS.get(c["method"], "")
     return {"crs": {"Name": c.get("code") or c["name"], "Description": c["name"], "GeodeticDatum": c.get("datum") or None, "MapProjection": kind or None}, "unit_m": c.get("unit") or 1.0,
             "map_conversion": {"Eastings": g["origin"][0], "Northings": g["origin"][1], "OrthogonalHeight": g["origin"][2], "XAxisAbscissa": math.cos(t), "XAxisOrdinate": math.sin(t), "Scale": g["scale"] / (c.get("unit") or 1.0)}}

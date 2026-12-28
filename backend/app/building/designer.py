@@ -12,6 +12,7 @@ DOC: contextvars.ContextVar = contextvars.ContextVar("schedule_doc", default=Non
 OPS = ("=", "!=", "<", "<=", ">", ">=", "contains", "empty", "not empty")
 TOTALS = ("none", "sum", "count", "avg", "min", "max")
 LOCKED = {"id", "kind", "storey", "psets", "outline", "path", "start", "end", "at", "layers", "profile", "openings", "history", "expr"}
+WORKED_OUT = {"layer_list", "rooms", "type_name", "zones"}
 MAX_SCHEDULES = 200
 
 
@@ -25,13 +26,55 @@ def _flat(prefix: str, d: dict, out: dict) -> None:
             out[prefix + k] = v
 
 
-def rows_of(doc, h: dict, source: str, linked: str = "without") -> list:
+def _reach(h: dict, e: dict) -> tuple:
+    """Points beside an element where a room can be: on both sides of a wall, a door or a window, else its own place."""
+    host = h["elements"].get(e.get("host") or "", {}) if e["kind"] in M.HOSTED else e
+    if host.get("kind") in ("wall", "curtain") and host.get("start") and host.get("end"):
+        a, b = host["start"], host["end"]
+        L = math.dist(a, b) or 1.0
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        off = float(host.get("thickness") or 100.0) / 2.0 + 200.0
+        steps = [float(e["at"])] if e is not host else [L * (i + 0.5) / max(1, min(40, round(L / 500.0))) for i in range(max(1, min(40, round(L / 500.0))))]
+        return [(a[0] + u[0] * s - u[1] * off * k, a[1] + u[1] * s + u[0] * off * k) for s in steps for k in (1.0, -1.0)]
+    at = e.get("at") or e.get("start") or (e.get("path") or [None])[0]
+    return [(float(at[0]), float(at[1]))] if isinstance(at, (list, tuple)) and len(at) >= 2 else []
+
+
+def _holds(ring: list, q: tuple) -> bool:
+    hit, j = False, len(ring) - 1
+    for i in range(len(ring)):
+        a, b = ring[i], ring[j]
+        if (a[1] > q[1]) != (b[1] > q[1]) and q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0]:
+            hit = not hit
+        j = i
+    return hit
+
+
+def rooms_of(h: dict, e: dict, spaces: dict) -> str:
+    spots = _reach(h, e)
+    names = []
+    for s, x0, y0, x1, y1 in spaces.get(e.get("storey"), []):
+        if any(x0 <= q[0] <= x1 and y0 <= q[1] <= y1 and _holds(s["outline"], q) and not any(_holds(o, q) for o in s.get("holes") or []) for q in spots):
+            names.append(" ".join(x for x in (s.get("number"), s.get("name") or s["id"]) if x))
+    return ", ".join(names)
+
+
+def _spaces(h: dict) -> dict:
+    out: dict = {}
+    for s in h["elements"].values():
+        if s["kind"] == "space" and s.get("outline") and M.visible(h, s):
+            xs, ys = [p[0] for p in s["outline"]], [p[1] for p in s["outline"]]
+            out.setdefault(s["storey"], []).append((s, min(xs), min(ys), max(xs), max(ys)))
+    return out
+
+
+def rows_of(doc, h: dict, source: str, linked: str = "without", only: str = "") -> list:
     if source not in SOURCES:
         raise DesignerError("A schedule lists %s." % ", ".join(SOURCES))
     doc = doc or DOC.get()
     out = []
     if linked != "only":
-        out = _own(doc, h, source)
+        out = _own(doc, h, source, only)
     if linked != "without" and doc is not None and (source in BUILDING or source == "element"):
         from app.bim import links
 
@@ -42,7 +85,7 @@ def rows_of(doc, h: dict, source: str, linked: str = "without") -> list:
     return out
 
 
-def _own(doc, h: dict, source: str) -> list:
+def _own(doc, h: dict, source: str, only: str = "") -> list:
     names = {s["id"]: s["name"] for s in h["storeys"]}
     out = []
     if source == "type":
@@ -68,7 +111,9 @@ def _own(doc, h: dict, source: str) -> list:
     if source in BUILDING or source in ("element", "steel"):
         shapes = DA.shapes(h)
         types = h.get("types") or {}
-        for e in sorted(h["elements"].values(), key=lambda x: (x.get("storey", ""), x["id"])):
+        spaces = _spaces(h)
+        some = [h["elements"][only]] if only in h["elements"] else h["elements"].values()
+        for e in sorted(some, key=lambda x: (x.get("storey", ""), x["id"])):
             if source == "steel" and not (e["kind"] in ("column", "beam") and (e.get("profile") or {}).get("kind") == "i"):
                 continue
             if source in BUILDING and e["kind"] != source:
@@ -85,6 +130,11 @@ def _own(doc, h: dict, source: str) -> list:
             for k, v in DA.measure(h, e, shapes).items():
                 unit, part = ("_m", 1e3) if k in ("length", "perimeter") else ("_m2", 1e6) if k.endswith("area") else ("_m3", 1e9) if k == "volume" else ("_kg", 1.0)
                 r[k + unit] = round(v / part, 4)
+            layers = e.get("layers") or types.get(e.get("type") or "", {}).get("layers")
+            if layers:
+                r["layer_list"] = " | ".join("%s %g" % (l["material"], l["thickness"]) for l in layers)
+            if spaces and e["kind"] not in ("space", "slab", "roof", "ceiling", "mass"):
+                r["rooms"] = rooms_of(h, e, spaces)
             if e.get("profile"):
                 r["profile"] = e["profile"].get("name") or e["profile"].get("kind")
             for pset, vals in (e.get("psets") or {}).items():
@@ -227,7 +277,8 @@ def evaluate(doc, h: dict, defn: dict) -> dict:
     from app.review import plansets as PS
 
     d = check(defn)
-    rows = rows_of(doc, h, d["source"], d["linked"])
+    only = next((str(f["value"]) for f in d["filters"] if f["key"] == "id" and f["op"] == "="), "")
+    rows = rows_of(doc, h, d["source"], d["linked"], only)
     available = fields_of(rows)[:400]
     for r in rows:
         for c in d["calc"]:
@@ -273,7 +324,7 @@ def evaluate(doc, h: dict, defn: dict) -> dict:
         table.append({"type": "total", "label": "Total", "cells": grand, "text": [_fmt(v, f["decimals"] if f["decimals"] is not None else 2) for v, f in zip(grand, d["fields"])]})
     own = d["source"] in BUILDING or d["source"] in ("element", "steel")
     calc_keys = {c["key"] for c in d["calc"]}
-    editable = [own and k not in LOCKED and not k.endswith(("_m", "_m2", "_m3")) and k != "profile" and k not in calc_keys for k in keys]
+    editable = [own and k not in LOCKED and k not in WORKED_OUT and not k.endswith(("_m", "_m2", "_m3")) and k != "profile" and k not in calc_keys for k in keys]
     return {"schedule": d, "columns": [{"key": f["key"], "label": f["label"], "editable": editable[i]} for i, f in enumerate(d["fields"])], "table": table,
             "count": len(rows), "available": available}
 
@@ -282,7 +333,7 @@ def edit_cell(h: dict, defn: dict, eid: str, key: str, value) -> dict:
     d = check(defn)
     if not (d["source"] in BUILDING or d["source"] in ("element", "steel")):
         raise DesignerError("Only building schedules can be edited; edit %s in its own panel." % d["source"].replace("_", " "))
-    if key in LOCKED or key.endswith(("_m", "_m2", "_m3")) or key == "profile":
+    if key in LOCKED or key in WORKED_OUT or key.endswith(("_m", "_m2", "_m3")) or key == "profile":
         raise DesignerError("%s is measured or structural and cannot be typed in a schedule." % key)
     e = h["elements"].get(eid)
     if e is None and ":" in eid:

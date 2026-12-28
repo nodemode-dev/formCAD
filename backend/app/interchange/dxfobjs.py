@@ -81,7 +81,10 @@ def _raw(path: str, encoding: str) -> dict:
         return {}
     if data.startswith(b"AutoCAD Binary DXF"):
         return {}
-    m = SECTION.search(data)
+    m, at = None, data.rfind(b"OBJECTS")
+    while at >= 0:
+        m = SECTION.search(data, max(0, at - 64), at + 16)
+        at = data.rfind(b"OBJECTS", 0, at) if m is None else -1
     if not m:
         return {}
     end = re.compile(rb"\n[ \t]*0\r?\n[ \t]*ENDSEC\r?\n").search(data, m.end())
@@ -427,7 +430,7 @@ class Merge:
                 continue
             och = _hx(oc.dxf.handle)
             self.M[c] = och
-            if self.items[c][0] in REPLACE and oc.dxftype() == self.items[c][0]:
+            if self.items[c][0] in REPLACE and oc.dxftype() == self.items[c][0] and "\nformCAD" not in self.items[c][2]:
                 if self.claim(c, _hx(odict.dxf.handle), (odict, key)):
                     self.replaced[c] = oc
             else:

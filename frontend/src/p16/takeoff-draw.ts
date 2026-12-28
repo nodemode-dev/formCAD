@@ -55,6 +55,7 @@ export function given(): Json {
 class TakeDraw {
   private pts: number[][] = [];
   private undone: number[][] = [];
+  private dropped: number[][] = [];
   private hover: number[] | null = null;
   private layer: SVGGElement | null = null;
   private place = '';
@@ -78,7 +79,7 @@ class TakeDraw {
     const now = `${bim.docId}|${bim.rset}|${bim.rpage}|${bim.rtool}`;
     if (now !== this.place) {
       this.place = now;
-      this.pts = []; this.undone = []; this.hover = null;
+      this.pts = []; this.undone = []; this.dropped = []; this.hover = null;
       if (bim.rtool !== 'count') topts.addTo = '';
       if (['length', 'area'].includes(bim.rtool) && bim.reviewPage() && !scalesHere([[-1, -1]]) && this.warned !== `${bim.rset}|${bim.rpage}`) {
         this.warned = `${bim.rset}|${bim.rpage}`;
@@ -104,7 +105,7 @@ class TakeDraw {
     const last = this.pts[this.pts.length - 1];
     const raw = e.shiftKey && last ? straight(last, p) : p;
     this.pts.push(raw);
-    this.undone = [];
+    this.undone = []; this.dropped = [];
     if (ropts.snap && tool !== 'count') this.waiting = Promise.all([this.waiting, this.snapped(p, px).then((s) => { const i = this.pts.indexOf(raw); if (i >= 0) { this.pts[i] = e.shiftKey && i ? straight(this.pts[i - 1], s) : s; this.paint(); } })]).then(() => undefined);
     this.paint();
     if (this.pts.length === 2 && (tool === 'calibrate' || (topts.rect && (tool === 'area' || tool === 'hole')))) void this.finish();
@@ -123,9 +124,23 @@ class TakeDraw {
     const take = (): void => { e.preventDefault(); e.stopImmediatePropagation(); this.paint(); };
     if (((mod && k === 'z' && !e.shiftKey) || k === 'backspace' || k === 'delete') && this.pts.length) { this.undone.push(this.pts.pop() as number[]); take(); }
     else if (mod && (k === 'y' || (k === 'z' && e.shiftKey)) && this.undone.length) { this.pts.push(this.undone.pop() as number[]); take(); }
-    else if (k === 'enter' && this.pts.length) { take(); void this.finish(); }
-    else if (k === 'escape' && this.pts.length) { this.pts = []; this.undone = []; take(); }
+    else if ((k === 'enter' || (k === 'escape' && bim.rtool === 'count')) && this.pts.length) { take(); void this.finish(); }
+    else if (k === 'escape' && this.pts.length) { this.drop(); take(); }
+    else if (mod && (k === 'z' || k === 'y') && this.dropped.length) { this.bringBack(); take(); }
     else if (k === 'r' && !mod && !e.altKey && !this.pts.length && (bim.rtool === 'area' || bim.rtool === 'hole')) { topts.rect = !topts.rect; take(); bim.emit(); }
+  }
+
+  /** Escape takes the points back, and Undo brings them again as long as nothing else was started. */
+  private drop(): void {
+    this.dropped = this.pts;
+    this.pts = []; this.undone = [];
+    if (this.dropped.length > 2) toast(t('The points were taken back.'), 'info', { actions: [{ label: t('Bring them back'), run: () => { this.bringBack(); this.paint(); } }] });
+  }
+
+  private bringBack(): void {
+    if (!this.dropped.length || this.pts.length) return;
+    this.pts = this.dropped;
+    this.dropped = [];
   }
 
   private shape(pts: number[][]): number[][] {

@@ -2,6 +2,7 @@ import '../styles/recovery.css';
 import { ApiError, call, type DocSummary } from '../io/api';
 import { events } from '../io/events';
 import { WEB } from '../web/host';
+import './lifeline';
 import { commands } from './commands';
 import { confirmAction, Dialog } from './dialogs';
 import { docStore } from './doc-store';

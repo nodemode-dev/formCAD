@@ -6,7 +6,7 @@ Everything outside the window that drives FormCAD: LISP, scripts, macros, plugin
 
 | Way | What it is |
 | --- | --- |
-| LISP | a dialect with 188 builtins, in the console or loaded with `appload` |
+| LISP | a dialect with 255 core functions, for people only, in the console or loaded with `appload` |
 | Scripts | command lists run with `script` or `rscript` |
 | Macros | recorded command lists and Python macros in an isolated process |
 | Plugins | hashed folders that register commands, nodes or both |
@@ -72,9 +72,11 @@ A plugin folder has `plugin.json` with a hash for every file. Nothing is importe
 
 ## Agents over MCP
 
-The server has two transports: standard input and output (`./formCAD run mcp` in a checkout, `formcad-engine run mcp` in an installed app; `run mcp --check` prints the version and the number of tools as one JSON line, and the shorter `mcp` still works), and HTTP at `POST /mcp` on a running engine behind the session token. Register it with the line from `GET /api/automation/status`. The server lists 91 tools by default: the fixed `formcad_*` tools, the BIM, building, services, site, review and BCF tools, `team_edit`, the knowledge tools, and the `cmd_*` tools of the common drafting commands. Every other command runs through `formcad_execute`, and `--tools all` lists one `cmd_*` tool per command, 918 in all (counts from `agents/manifest.json`), when Tools offered to agents is set to Full in Preferences, Agents; with Standard it adds only the commands that read. Each tool carries read-only, destructive and idempotent hints. `formcad_status` is the first call: it says whether the kernel, the mesher and the BIM worker are installed and which folders are granted. Results are text plus structured content. Agents get the lower trust class, always. The tools are defined in `backend/app/automation/mcp.py` and, for the areas of the BIM studio and shared drawings, in `backend/app/automation/views/`.
+The server has two transports: standard input and output (`./formCAD run mcp` in a checkout, `formcad-engine run mcp` in an installed app; `run mcp --check` prints the version and the number of tools as one JSON line, and the shorter `mcp` still works), and HTTP at `POST /mcp` on a running engine behind the session token. Register it with the line from `GET /api/automation/status`. The server lists 16 tools by default. `formcad_search` finds every other tool (BIM, building, services, site, steel, takeoff, review, BCF, team, knowledge) and every command by plain words, with its parameters and their units, and `formcad_execute` runs it. `formcad_steps` runs several as one undo step, and `dry_run` lists what a call would change without changing it. `--tools more` lists all tools and the common drafting commands, and `--tools all` one `cmd_*` tool per command, 1012 in all (counts from `agents/manifest.json`), when Tools offered to agents is set to Full in Preferences, Agents; with Standard it adds only the commands that read. `--read-only` starts a server that can look but change nothing. Each tool carries read-only, destructive and idempotent hints. `formcad_status` is the first call: it says whether the kernel, the mesher and the BIM worker are installed and which folders are granted. Results are text plus structured content. Agents get the lower trust class, always. The tools are defined in `backend/app/automation/mcp.py` and, for the areas of the BIM studio and shared drawings, in `backend/app/automation/views/`.
 
 **Many operations in one tool.** The BIM, site, services and team tools take `what`, the operation, and `values`, its arguments; an unknown `what` is answered with the list of names. This keeps the tool list short. `site_edit` takes every operation of the Site panel.
+
+**Showing a person the way.** `formcad_guide` lets an agent teach instead of do. `what` is `find` (which tool fits these `words`, with its menu, keys and typed name), `show` (puts a ring round a `command` or a `part` of the window and opens the panel it is in), `say` (writes a `text` in the Guided card), `round` (starts Show me around) or `clear`. It needs an open window, changes no drawing and presses nothing. The code is in `backend/app/automation/views/window.py` and `frontend/src/ui/guide/guided/`; the skill `skills/formcad-driving/sub-skills/guide-a-person` says how to lead someone well.
 
 **In a shared drawing** (see [[Live-Editing]]) an agent's edits are sent to everyone under the name of the person who runs it. `team_edit` takes status, join, drawings, open, share, history, version, compare, restore, reserve, release and leave. Changes arrive by themselves; there is no sync operation. A change to something another person is editing is refused with their name.
 
@@ -93,7 +95,7 @@ The server has two transports: standard input and output (`./formCAD run mcp` in
 
 ## Skills
 
-Two skill packs live in `skills/` and are mirrored into `.claude/skills/` and `.agents/skills/`: `skills/formcad-driving` (using FormCAD: drafting, parts, assemblies, BIM, simulation, the dock and more, as sub-skills) and `skills/formcad-harness` (changing FormCAD: install and boot, extending the engine, kernel and mesher, freeze and ship, laws and logs, verify). Never edit the mirrors; edit `skills/` and run `agents sync`.
+Two skill packs live in `skills/` and are mirrored into `.claude/skills/` and `.agents/skills/`: `skills/formcad-driving` (using FormCAD: drafting, parts, assemblies, BIM, simulation, the dock, guiding a person and more, as sub-skills) and `skills/formcad-harness` (changing FormCAD: install and boot, extending the engine, kernel and mesher, freeze and ship, laws and logs, verify). Never edit the mirrors; edit `skills/` and run `agents sync`.
 
 ## The agent dock
 

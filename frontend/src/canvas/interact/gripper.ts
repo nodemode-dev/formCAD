@@ -1,6 +1,7 @@
 import { api, ApiError, type GripRequest } from '../../io/api';
 import type { DisplayItem, GripMark, Handle, Pt } from '../types';
 import type { Ctx } from './ctx';
+import { DynBlocks, setDynamic, type DynGrip, type DynProperty } from './dynblock';
 
 export type GripAction = 'stretch' | 'move' | 'rotate' | 'scale' | 'mirror';
 export const MODES: GripAction[] = ['stretch', 'move', 'rotate', 'scale', 'mirror'];
@@ -18,7 +19,9 @@ const OPTION_TEXT: Record<string, string> = {
   radius: '** RADIUS ** Specify point on new circle:',
 };
 
-export interface GripRef { h: Handle; id: string | number; p: Pt; kind: string; geom: string; item: DisplayItem }
+export interface GripRef { h: Handle; id: string | number; p: Pt; kind: string; geom: string; item: DisplayItem; dyn?: DynGrip; nudge?: number }
+
+const NUDGE_PX = 18;
 
 export interface GripSession {
   grips: GripRef[];
@@ -31,6 +34,8 @@ export interface GripSession {
   ask: 'base' | 'ref' | null;
   refFrom: Pt | null;
   ref: number | null;
+  value: number | null;
+  shown: number | null;
 }
 
 const MAX_OBJECTS = 200;
@@ -46,6 +51,8 @@ export class Gripper {
   private cache: GripRef[] = [];
   private cacheItems: DisplayItem[] = [];
 
+  private readonly blocks = new DynBlocks(() => { this.invalidate(); this.cx.schedule(); });
+
   constructor(private readonly cx: Ctx, private readonly selected: () => Set<Handle>, private readonly setJig: (items: DisplayItem[] | null) => void) {}
 
   active(): boolean {
@@ -55,17 +62,24 @@ export class Gripper {
   list(): GripRef[] {
     const s = this.cx.set();
     const sel = this.selected();
-    if (!s.grips || this.cx.state().active || sel.size === 0 || sel.size > MAX_OBJECTS || (s.gripobjlimit > 0 && sel.size > s.gripobjlimit)) return [];
     const items: DisplayItem[] = [];
-    for (const h of sel) {
-      const it = this.cx.canvas.item(h);
-      if (it) items.push(it);
+    if (sel.size <= MAX_OBJECTS) {
+      for (const h of sel) {
+        const it = this.cx.canvas.item(h);
+        if (it) items.push(it);
+      }
     }
+    this.blocks.look(this.cx.doc(), items);
+    if (!s.grips || this.cx.state().active || items.length === 0 || (s.gripobjlimit > 0 && sel.size > s.gripobjlimit)) return [];
     if (items.length === this.cacheItems.length && items.every((it, i) => it === this.cacheItems[i])) return this.cache;
     const out: GripRef[] = [];
     for (const it of items) {
       if (!it.grips) continue;
       for (const g of it.grips) out.push({ h: it.h as Handle, id: g.id, p: g.p, kind: g.kind ?? '', geom: it.geom?.type ?? '', item: it });
+      for (const g of this.blocks.grips(it.h as Handle)) {
+        const nudge = out.filter((o) => o.h === it.h && Math.hypot(o.p[0] - g.p[0], o.p[1] - g.p[1]) < 1e-9).length;
+        out.push({ h: it.h as Handle, id: g.id, p: g.p, kind: g.kind, geom: 'insert', item: it, dyn: g, nudge });
+      }
     }
     this.cacheItems = items;
     this.cache = out;
@@ -76,12 +90,32 @@ export class Gripper {
     this.cacheItems = [];
   }
 
+  /** Grips that share one place stand beside each other, so that each can be picked. */
+  private at(g: GripRef): Pt {
+    return g.nudge ? [g.p[0] + (g.nudge * NUDGE_PX) / this.cx.canvas.view.scale, g.p[1]] : g.p;
+  }
+
+  property(g: GripRef): DynProperty | undefined {
+    return g.dyn ? this.blocks.property(g.h, g.dyn.param) : undefined;
+  }
+
+  async setProperty(g: GripRef, value: unknown): Promise<void> {
+    const id = this.cx.doc();
+    if (!id || !g.dyn) return;
+    try {
+      await setDynamic(id, [g.h], g.dyn.param, value);
+    } catch (e) {
+      this.cx.toast(e instanceof Error ? e.message : 'The grip edit failed');
+    }
+  }
+
   hit(px: number, py: number): GripRef | null {
     const half = Math.max(2, this.cx.set().gripsize) + 3;
     let best: GripRef | null = null;
     let bd = Infinity;
     for (const g of this.list()) {
-      const [sx, sy] = this.cx.canvas.screenFromWorld(g.p[0], g.p[1]);
+      const at = this.at(g);
+      const [sx, sy] = this.cx.canvas.screenFromWorld(at[0], at[1]);
       const d = Math.max(Math.abs(sx - px), Math.abs(sy - py));
       if (d <= half && d < bd) { best = g; bd = d; }
     }
@@ -96,7 +130,7 @@ export class Gripper {
       const key = `${String(g.h)}|${String(g.id)}`;
       const hot = hotKeys.has(key) || (sess?.has(key) ?? false);
       const warm = !hot && this.hover !== null && this.hover.h === g.h && this.hover.id === g.id;
-      out.push({ p: g.p, state: hot ? 'hot' : warm ? 'warm' : 'cold', kind: g.kind === 'segmid' ? 'mid' : g.kind });
+      out.push({ p: this.at(g), state: hot ? 'hot' : warm ? 'warm' : 'cold', kind: g.kind === 'segmid' ? 'mid' : g.kind, dyn: !!g.dyn && !hot && !warm });
     }
     return out;
   }
@@ -110,7 +144,7 @@ export class Gripper {
 
   begin(g: GripRef, drag: boolean, copy: boolean, option: string | null = null): void {
     const grips = this.hot.length && this.hot.some((q) => q.h === g.h && q.id === g.id) ? [...this.hot] : [g];
-    this.session = { grips, mode: 'stretch', option, copies: [], drag, base: null, multi: copy && !drag, ask: null, refFrom: null, ref: null };
+    this.session = { grips, mode: 'stretch', option, copies: [], drag, base: null, multi: copy && !drag, ask: null, refFrom: null, ref: null, value: null, shown: null };
     this.lastKey = '';
     document.dispatchEvent(new CustomEvent('formcad:gripping', { detail: true }));
     this.announce();
@@ -151,6 +185,7 @@ export class Gripper {
     const g = s.grips[0];
     if (s.base) return s.base;
     if (s.mode !== 'stretch' || s.grips.length > 1) return g.p;
+    if (g.dyn) return g.dyn.from ?? g.p;
     const geom = g.item.geom;
     const id = String(g.id);
     if (geom?.type === 'line') return id === 'start' ? geom.p2 : id === 'end' ? geom.p1 : g.p;
@@ -174,15 +209,29 @@ export class Gripper {
     if (s.option) body.option = s.option;
     if (s.base) body.base = s.base;
     if (s.ref !== null) body.ref = s.ref;
+    if (s.value !== null) body.value = s.value;
     if (copy) body.copy = true;
     if (pts.length > 1) body.more = pts.slice(1);
     return body;
+  }
+
+  /** True while a length or an angle of a dynamic block is dragged; a typed number is then its value. */
+  drivesValue(): boolean {
+    const s = this.session;
+    const kind = s && s.mode === 'stretch' ? s.grips[0].dyn?.kind : undefined;
+    return kind === 'distance' || kind === 'rotation';
   }
 
   /** The point that a typed value stands for; null when the text is no value for the running mode. */
   typed(text: string, at: Pt): Pt | null {
     const s = this.session;
     if (!s) return null;
+    s.value = null;
+    if (this.drivesValue()) {
+      if (!/^-?(\d+\.?\d*|\.\d+)$/.test(text.trim())) return null;
+      s.value = Number(text);
+      return at;
+    }
     const from = this.anchor() ?? s.grips[0].p;
     const start = s.base ?? s.grips[0].p;
     const m = /^(@?)([-+]?[\d.]+)(?:([,<])([-+]?[\d.]+))?$/.exec(text.trim());
@@ -265,7 +314,7 @@ export class Gripper {
       this.setJig(null);
       return;
     }
-    const key = `${to[0].toFixed(9)}|${to[1].toFixed(9)}|${s.mode}|${s.copies.length}|${s.option ?? ''}`;
+    const key = `${to[0].toFixed(9)}|${to[1].toFixed(9)}|${s.mode}|${s.copies.length}|${s.option ?? ''}|${s.value ?? ''}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     if (this.busy) {
@@ -283,7 +332,12 @@ export class Gripper {
     try {
       const copy = s.multi || s.copies.length > 0;
       const res = await api.grip(id, this.request([...s.copies, to], true, copy));
-      if (seq === this.seq && this.session && !this.session.ask) this.setJig(res.items ?? []);
+      if (seq === this.seq && this.session && !this.session.ask) {
+        this.setJig(res.items ?? []);
+        const v = (res as { value?: unknown }).value;
+        const shown = typeof v === 'number' ? v : null;
+        if (shown !== s.shown) { s.shown = shown; this.cx.schedule(); }
+      }
     } catch {
       if (seq === this.seq) this.setJig(null);
     } finally {

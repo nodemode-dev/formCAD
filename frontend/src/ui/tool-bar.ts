@@ -9,7 +9,7 @@ import { toolIcon, toolLabel } from './tool-icons';
 import { fitTools, groupItems, shownTools, TOOL_SETS, type ToolGroup } from './tool-sets';
 
 interface Group { spec: ToolGroup; root: HTMLElement; head: HTMLButtonElement; name: HTMLElement; tools: Array<{ cmd: Command; node: HTMLButtonElement; label: HTMLElement }>; widths: number[]; headWidth: number }
-interface ToolSet { id: string; root: HTMLElement; groups: Group[]; measured: string; fitted: string }
+interface ToolSet { id: string; root: HTMLElement; groups: Group[]; measured: string; fitted: string; missing: string[] }
 
 const GROUP_GAP = 17;
 const plain = (text: string): string => text.replace(/\.\.\.$/, '');
@@ -54,6 +54,8 @@ export class ToolBar {
 
   show(): void {
     const id = this.setId();
+    const had = this.sets.get(id);
+    if (had?.missing.some((cmd) => this.commands.get(cmd))) this.drop(had);
     if (this.shown?.id === id) return;
     const set = this.sets.get(id) ?? this.build(id);
     if (this.shown) setHidden(this.shown.root, true);
@@ -63,6 +65,13 @@ export class ToolBar {
     this.label();
     this.fit();
     this.state();
+  }
+
+  /** The first bar is built at the start, before every module has added its commands. */
+  private drop(set: ToolSet): void {
+    set.root.remove();
+    this.sets.delete(set.id);
+    if (this.shown === set) this.shown = null;
   }
 
   refit(): void { this.fit(); }
@@ -84,7 +93,7 @@ export class ToolBar {
 
   private build(id: string): ToolSet {
     const root = el('<div class="cv-ts" role="toolbar" hidden></div>');
-    const set: ToolSet = { id, root, groups: [], measured: '', fitted: '' };
+    const set: ToolSet = { id, root, groups: [], measured: '', fitted: '', missing: [] };
     for (const spec of TOOL_SETS[id] ?? []) {
       const box = el(`<div class="cv-ts-group" role="group"><div class="cv-ts-tools"></div><button class="cv-ts-head" type="button" tabindex="-1" aria-haspopup="menu" aria-expanded="false"><span class="cv-ts-name"></span>${icon('chevronDown', 10)}</button></div>`);
       const head = q<HTMLButtonElement>(box, '.cv-ts-head');
@@ -92,7 +101,7 @@ export class ToolBar {
       const row = q(box, '.cv-ts-tools');
       for (const cmdId of shownTools(spec, TOOL_MENUS)) {
         const cmd = this.commands.get(cmdId);
-        if (!cmd) continue;
+        if (!cmd) { set.missing.push(cmdId); continue; }
         const node = el<HTMLButtonElement>(`<button class="cv-ts-tool" type="button" tabindex="-1">${icon(toolIcon(this.commands, cmdId), 20)}<span class="cv-ts-label"></span></button>`);
         node.dataset.tool = cmdId;
         node.addEventListener('click', () => { this.commands.run(cmdId); this.queue(); });

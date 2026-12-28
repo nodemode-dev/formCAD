@@ -282,8 +282,8 @@ def placement(spec, area):
 
 
 def style_table(d, spec, path=""):
-    """`path`: the file of the drawing; a table of that name beside it comes first."""
+    """`path`: the file of the drawing. An edited copy in the drawing comes first, then a file of that name beside it."""
     name = spec.get("style_table")
     if str(name or "").strip().casefold() in plotstyle.NONE_NAMES:
         return None
-    return ctbfile.beside(path, name) or plotstyle.find(d, name)
+    return plotstyle.drawing_tables(d).get(str(name).strip().casefold()) or ctbfile.beside(path, name) or plotstyle.find(d, name)

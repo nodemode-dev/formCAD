@@ -446,7 +446,15 @@ def add_points(doc_id: str, body: Body) -> dict:
 
 @router.post("/docs/{doc_id}/site/structures")
 def add_structure(doc_id: str, body: Body) -> dict:
-    return _change(doc_id, "SITEMH", lambda St, d, h: S.add_structure(St, body.model_extra or {}))
+    def made(St, d, h):
+        row = S.add_structure(St, body.model_extra or {})
+        if row["invert"] >= row["rim"]:
+            raise T.SiteError("The invert, %.0f mm, lies at or above the rim, %.0f mm." % (row["invert"], row["rim"]))
+        if row["diameter"] <= 0:
+            raise T.SiteError("The diameter is more than zero.")
+        return row
+
+    return _change(doc_id, "SITEMH", made)
 
 
 @router.post("/docs/{doc_id}/site/pipes")

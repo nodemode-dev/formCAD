@@ -23,7 +23,7 @@ The owner forbids self-written tests until asked (law 10 in `CLAUDE.md`; a `TEST
 
 ## What CI runs
 
-`.github/workflows/ci.yml` has jobs for the frontend (`npm ci`, `tsc --noEmit`, `npm run build`), the backend (compile, selfcheck, boot and curl `/api/health`), scripts (shell syntax, executable bits, the em dash and emoji lint), the shell's `cargo check`, a `test` job that runs all five layers on Linux with the workers required, and a three-OS engine freeze with a licence scan. Match these locally before reporting a change as verified.
+`.github/workflows/ci.yml` has jobs for the frontend (`npm ci`, `tsc --noEmit`, `npm run build`), the backend (compile, selfcheck, boot and curl `/api/health`), scripts (shell syntax, executable bits, the em dash and emoji lint), the shell's `cargo check`, twelve `linux` parts side by side that together run all five layers with the workers required, the engine tests on macOS and Windows, a freeze of the engine on four systems with a licence scan, and `test`, which is green only when all of them are. A push to `main` or `compile_v*` does not repeat the tests when a run has passed with exactly the same files. Match these locally before reporting a change as verified.
 
 ## Reporting
 

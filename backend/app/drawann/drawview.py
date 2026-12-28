@@ -35,6 +35,13 @@ def unit_mm(d, view):
     return float(getattr(view, "unit_mm", 1.0) or 1.0)
 
 
+def shown_mm(d) -> float:
+    """The unit sizes on a sheet are written in: inches in a drawing in inches or feet, else millimetres."""
+    from app.param.units import mm_per_unit
+
+    return 25.4 if any(abs(mm_per_unit(d) - v) < 1e-9 for v in (25.4, 304.8, 914.4)) else 1.0
+
+
 def to_paper(d, view, p):
     k = float(view.scale) / unit_mm(d, view)
     return [float(view.position[0]) + k * p[0], float(view.position[1]) + k * p[1]]

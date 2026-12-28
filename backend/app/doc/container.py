@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import stat
 import struct
 import tempfile
@@ -159,6 +160,23 @@ def keep_backup(dest: str) -> None:
     atomic_write(dest + ".bak", old)
 
 
+def keep_original(dest: str) -> None:
+    """A copy beside a file before it is written over for the first time. A copy that is there already is never written over: the next free number is taken."""
+    if not os.path.isfile(dest):
+        return
+    with open(dest, "rb") as fh:
+        old = fh.read()
+    for n in range(1, 100):
+        at = dest + (".bak" if n == 1 else ".%d.bak" % n)
+        if not os.path.exists(at):
+            atomic_write(at, old)
+            return
+        if os.path.getsize(at) == len(old):
+            with open(at, "rb") as fh:
+                if fh.read() == old:
+                    return
+
+
 def read_manifest(zf: zipfile.ZipFile) -> dict:
     try:
         info = zf.getinfo(MANIFEST)
@@ -178,6 +196,14 @@ def read_manifest(zf: zipfile.ZipFile) -> dict:
     if schema > SCHEMA:
         raise ContainerError("This project uses schema " + str(schema) + " from a newer FormCAD; this version reads schema " + str(SCHEMA) + ".", "newer")
     return man
+
+
+def from_later(manifest: dict) -> str:
+    """A word for a project that a newer FormCAD saved: what is new in it would go unnoticed here."""
+    made = str((manifest.get("app") or {}).get("version") or "") if isinstance(manifest.get("app"), dict) else ""
+    if not re.fullmatch(r"\d{1,4}(\.\d{1,4}){1,3}", made) or [int(x) for x in made.split(".")] <= [int(x) for x in __version__.split(".")]:
+        return ""
+    return "This project was saved with FormCAD %s, and this is FormCAD %s. What the newer one added may not show here, and saving here may lose it." % (made, __version__)
 
 
 def validate_document(data) -> None:
@@ -261,11 +287,17 @@ def load(path: str, checked: bool = False):
         else:
             SEEN.add(src)
         with no_collect():
-            return _load(path)
+            drawing, manifest = _load(path)
     except (zipfile.BadZipFile, zlib.error, struct.error, OSError, EOFError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, IndexError) as err:
         raise ContainerError("The drawing is damaged and cannot be opened. File, Recover may bring back what is left of it.", "corrupt") from err
     except MemoryError as err:
         raise ContainerError("The drawing needs more memory than this computer can give.", "toolarge") from err
+    tree = drawing.header.get("PARTTREE")
+    if isinstance(tree, dict) and tree.get("order") and "." not in str(tree.get("built") or "."):
+        from app.part import fits
+
+        fits.put_right(drawing, str(manifest.get("kind") or "part"))
+    return drawing, manifest
 
 
 def _load(path: str):

@@ -89,6 +89,30 @@ def settled(doc):
     return view
 
 
+def broken(d) -> list:
+    """Objects with an endless or impossible number, as damaged files bring them. No file can hold them."""
+    out = []
+    for e in list(d.ents.values()):
+        try:
+            json.dumps(e.as_row(), allow_nan=False)
+        except ValueError:
+            out.append(e)
+    return out
+
+
+def without_broken(doc) -> bytes | None:
+    with doc.lock:
+        d = settled(doc)
+        bad = {e.handle for e in broken(d)}
+        if not bad:
+            return None
+        view = copy.copy(d)
+        view.recorder = None
+        view.ents = {h: e for h, e in d.ents.items() if h not in bad}
+        view.spaces = {name: [h for h in handles if h not in bad] for name, handles in d.spaces.items()}
+        return container.encode(view, doc.name, doc.created, doc.kind, True)
+
+
 class Moved(Exception):
     pass
 
@@ -276,6 +300,40 @@ class AutoSaver:
 
     def write(self, doc, wait: float = -1, gently: bool = False) -> bool:
         """`gently` lets go of a large drawing between steps and gives up when it changes, so that nobody waits for the autosave."""
+        try:
+            return self._write(doc, wait, gently)
+        except (ValueError, container.ContainerError) as err:
+            try:
+                state, told, data = doc.state_id, about(doc), without_broken(doc)
+                if data is not None:
+                    self._put(doc, state, told, data)
+                    return True
+            except Exception as again:
+                err = again
+            return self._failed(doc, err)
+
+    def _put(self, doc, state: int, told: dict, data: bytes) -> bool:
+        data = with_about(data, told)
+        with self.files:
+            if not doc.dirty or not any(d is doc for d in self.docs_fn()):
+                return False
+            target = doc.autosave_file or self.file_for(doc)
+            container.atomic_write(target, data, 0o600)
+            doc.autosave_file = target
+            doc.autosaved_state = state
+            doc.dirty_since = 0.0 if doc.state_id == state else time.time()
+        return True
+
+    def _failed(self, doc, err: Exception) -> bool:
+        logging.getLogger("formcad.autosave").error("a drawing could not be autosaved", exc_info=err)
+        doc.dirty_since = time.time()
+        if doc.id not in self.failed:
+            reason = err.strerror if isinstance(err, OSError) and err.strerror else str(err) or type(err).__name__
+            events.publish({"type": "docs", "reason": "autosave-failed", "id": doc.id, "name": doc.name, "message": reason})
+        self.failed[doc.id] = time.time()
+        return False
+
+    def _write(self, doc, wait: float, gently: bool) -> bool:
         began = time.monotonic()
         heavy = len(doc.drawing.ents) > MANY or sum(map(len, list(doc.drawing.blobs.values()))) > HEAVY
         try:
@@ -303,28 +361,17 @@ class AutoSaver:
             finally:
                 if held:
                     doc.lock.release()
-            data = with_about(data, told)
-            with self.files:
-                if not doc.dirty or not any(d is doc for d in self.docs_fn()):
-                    return False
-                target = doc.autosave_file or self.file_for(doc)
-                container.atomic_write(target, data, 0o600)
-                doc.autosave_file = target
-                doc.autosaved_state = state
-                doc.dirty_since = 0.0 if doc.state_id == state else time.time()
+            if not self._put(doc, state, told, data):
+                return False
+        except (ValueError, container.ContainerError):
+            raise
         except busy.Busy:
             return False
         except Moved:
             self.moved[doc.id] = self.moved.get(doc.id, 0) + 1
             return False
         except Exception as err:
-            logging.getLogger("formcad.autosave").exception("a drawing could not be autosaved")
-            doc.dirty_since = time.time()
-            if doc.id not in self.failed:
-                reason = err.strerror if isinstance(err, OSError) and err.strerror else str(err) or type(err).__name__
-                events.publish({"type": "docs", "reason": "autosave-failed", "id": doc.id, "name": doc.name, "message": reason})
-            self.failed[doc.id] = time.time()
-            return False
+            return self._failed(doc, err)
         self.cost[doc.id] = time.monotonic() - began
         self.moved.pop(doc.id, None)
         self.failed.pop(doc.id, None)

@@ -120,6 +120,18 @@ def material_words(e) -> str:
     return getattr(mat, "Name", "") or ""
 
 
+def _faceted(e, m: np.ndarray, k: float, start: list, end: list) -> tuple:
+    """Height and thickness of a straight wall whose body is a set of faces."""
+    r = _rep(e, "Body")
+    pts = [p for item in (r.Items if r is not None else []) for p in _vertices(item)]
+    if not pts:
+        return None, 0.0
+    w = np.asarray(pts, float) * k @ m[:3, :3].T + m[:3, 3]
+    d = (np.asarray(end) - np.asarray(start)) / math.dist(start, end)
+    across = (w[:, :2] - np.asarray(start)) @ np.array([-d[1], d[0]])
+    return float(np.ptp(w[:, 2])), round(float(np.ptp(across)), 1)
+
+
 def _wall(e, k: float, z0: dict) -> dict | None:
     m = _matrix(e, k)
     ex = _extrusion(e)
@@ -178,6 +190,9 @@ def _wall(e, k: float, z0: dict) -> dict | None:
                     run = chord / (2.0 * math.sin(turn / 2.0)) * turn
                     size = abs(sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts)))) / 2.0
                     thick = round(size / run)
+    if ex is None and start is not None and abs(bulge) < 1e-9 and math.dist(start, end) >= 1.0:
+        height, across = _faceted(e, m, k, start, end)
+        thick = thick or across
     if start is None or end is None or math.dist(start, end) < 1.0 or not thick or not height:
         return None
     return {"kind": "wall", "start": start, "end": end, "bulge": round(bulge, 6), "layers": bim_types._layers(uel.get_material(e), k), "thickness": round(thick, 3), "height": round(height, 3), "offset": round(float(m[2, 3]) - z0.get(_storey_of(e), 0.0), 3),
@@ -223,14 +238,29 @@ def _slab(e, k: float, z0: dict, kind: str) -> dict | None:
     return out
 
 
+SECTIONS = {"IfcRectangleProfileDef": ("rect", "XDim", "YDim", {}), "IfcRectangleHollowProfileDef": ("rect", "XDim", "YDim", {"t": "WallThickness"}),
+            "IfcIShapeProfileDef": ("i", "OverallWidth", "OverallDepth", {"tw": "WebThickness", "tf": "FlangeThickness"}), "IfcUShapeProfileDef": ("channel", "FlangeWidth", "Depth", {"tw": "WebThickness", "tf": "FlangeThickness"}),
+            "IfcTShapeProfileDef": ("tee", "FlangeWidth", "Depth", {"tw": "WebThickness", "tf": "FlangeThickness"}), "IfcLShapeProfileDef": ("angle", "Width", "Depth", {"t": "Thickness"})}
+
+
 def _section(prof, k: float):
-    if prof.is_a("IfcRectangleProfileDef"):
-        return {"kind": "rect", "w": round(prof.XDim * k, 3), "d": round(prof.YDim * k, 3)}
-    if prof.is_a("IfcCircleProfileDef"):
-        return {"kind": "circle", "w": round(prof.Radius * 2 * k, 3), "d": round(prof.Radius * 2 * k, 3)}
-    if prof.is_a("IfcIShapeProfileDef"):
-        return {"kind": "i", "w": round(prof.OverallWidth * k, 3), "d": round(prof.OverallDepth * k, 3), "tw": round(prof.WebThickness * k, 3), "tf": round(prof.FlangeThickness * k, 3)}
-    return None
+    name = {"name": prof.ProfileName} if prof.ProfileName else {}
+    if prof.is_a() in ("IfcCircleProfileDef", "IfcCircleHollowProfileDef"):
+        d = round(prof.Radius * 2 * k, 3)
+        return {"kind": "circle", "w": d, "d": d, **({"t": round(prof.WallThickness * k, 3)} if prof.is_a("IfcCircleHollowProfileDef") else {}), **name}
+    if prof.is_a() not in SECTIONS:
+        return None
+    kind, w, d, more = SECTIONS[prof.is_a()]
+    return {"kind": kind, "w": round((getattr(prof, w) or getattr(prof, d)) * k, 3), "d": round(getattr(prof, d) * k, 3), **{a: round(getattr(prof, b) * k, 3) for a, b in more.items()}, **name}
+
+
+def _seat(prof, k: float) -> np.ndarray:
+    """Where the section lies in the plane it is drawn in."""
+    m = np.eye(4)
+    if getattr(prof, "Position", None) is not None:
+        m = np.array(upl.get_axis2placement(prof.Position), dtype=float)
+        m[:3, 3] *= k
+    return m
 
 
 def _column(e, k: float, z0: dict) -> dict | None:
@@ -240,8 +270,8 @@ def _column(e, k: float, z0: dict) -> dict | None:
     sec = _section(ex.SweptArea, k)
     if sec is None:
         return None
-    m = _matrix(e, k) @ _pos(ex, k)
-    rot = math.degrees(math.atan2(m[1, 0], m[0, 0]))
+    m = _matrix(e, k) @ _pos(ex, k) @ _seat(ex.SweptArea, k)
+    rot =math.degrees(math.atan2(m[1, 0], m[0, 0]))
     return {"kind": "column", "at": _xy(m, (0, 0)), "profile": sec, "height": round(ex.Depth * k, 3), "rotation": round(rot, 3),
             "offset": round(float(m[2, 3]) - z0.get(_storey_of(e), 0.0), 3), "material": _material_name(e) or "Concrete", "name": e.Name or ""}
 
@@ -253,7 +283,7 @@ def _beam(e, k: float, z0: dict) -> dict | None:
     sec = _section(ex.SweptArea, k)
     if sec is None:
         return None
-    m = _matrix(e, k) @ _pos(ex, k)
+    m = _matrix(e, k) @ _pos(ex, k) @ _seat(ex.SweptArea, k)
     d = np.array(ex.ExtrudedDirection.DirectionRatios, dtype=float)
     d = d / (np.linalg.norm(d) or 1.0)
     a = m @ np.array([0, 0, 0, 1.0])
@@ -387,5 +417,9 @@ def native(f) -> dict:
         keep(e, _beam(e, k, z0))
     for e in list(f.by_type("IfcDoor")) + list(f.by_type("IfcWindow")):
         keep(e, _opening(e, k, walls))
+    told = {r["guid"] for r in (*out, *rest) if r.get("guid")}
+    for e in f.by_type("IfcElement"):
+        if e.Representation is not None and e.GlobalId not in told and not e.is_a("IfcFeatureElement") and not e.is_a("IfcVirtualElement"):
+            keep(e, None)
     used = {r.get("type_guid") for r in out}
     return {"storeys": storeys, "elements": out, "skipped": skipped, "types": [t for t in types if t["guid"] in used], "rest": rest, "grids": bim_types.read_grids(f, k, _matrix, _xy)}
