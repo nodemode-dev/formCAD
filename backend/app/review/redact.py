@@ -880,13 +880,17 @@ def _alone(phrases: list) -> list:
     return [*phrases, *sorted(words - set(phrases))]
 
 
+TOLD, TOLD_SHEETS = 1000, 20
+
+
 def _still(target: str, phrases: list) -> list:
-    """Where the removed words can still be read in the new file."""
+    """Where the removed words can still be read in the new file. Places outside the sheets come first, then the words that stand on the fewest sheets, each with
+    its first sheets and the number of all: a name must not get lost behind the ordinary words of a title block."""
     if not phrases:
         return []
     phrases = _alone(phrases)
     want = [(p, " ".join(p.lower().split())) for p in phrases]
-    out = []
+    out, on = [], {}
     with opened((target, "")) as pdf:
         for i in range(len(pdf)):
             pg = pdf[i]
@@ -894,9 +898,7 @@ def _still(target: str, phrases: list) -> list:
             pg.close()
             for p, q in want:
                 if re.search(r"\b%s\b" % re.escape(q), t) if len(q) < 4 else q in t:
-                    out.append({"where": "page", "page": i + 1, "text": p})
-            if len(out) >= 200:
-                return out
+                    on.setdefault(("page", p), []).append(i + 1)
     book = Book((target, ""))
     for n, pg in enumerate(book.pages, 1):
         for ref in got(pg.obj, "/Annots", ArrayObject) or []:
@@ -904,7 +906,8 @@ def _still(target: str, phrases: list) -> list:
             told = " ".join(" ".join(said(raw(a, k)) for k in ("/Contents", "/Subj", "/V", "/T", "/TU") if isinstance(value(raw(a, k)), str)).lower().split()) if isinstance(a, DictionaryObject) else ""
             for p, q in want:
                 if q in told:
-                    out.append({"where": "markup or field", "page": n, "text": p})
+                    at = on.setdefault(("markup or field", p), [])
+                    at += [n] if n not in at[-1:] else []
     want = [(p, _plain(p)) for p in phrases if _plain(p).strip()]
     places = dict.fromkeys((where, p) for o in range(1, int(book.reader.trailer.get("/Size", 0))) for where, t in _texts(value(IndirectObject(o, 0, book.reader)), "file") for p, q in want if q in _plain(t))
     out += [{"where": where, "page": 0, "text": p} for where, p in places]
@@ -913,7 +916,10 @@ def _still(target: str, phrases: list) -> list:
     names = got(book.root, "/Names", DictionaryObject)
     if names is not None and raw(names, "/EmbeddedFiles") is not None:
         out.append({"where": "attached files", "page": 0, "text": ""})
-    return out[:200]
+    rows = sorted(on.items(), key=lambda x: len(x[1]))
+    some = max(1, min(TOLD_SHEETS, TOLD // max(len(rows), 1)))
+    out += [{"where": where, "page": n, "text": p, "pages": len(at)} for (where, p), at in rows for n in at[:some]]
+    return out[:TOLD]
 
 
 def _unshare(book, old: set, done) -> list:
