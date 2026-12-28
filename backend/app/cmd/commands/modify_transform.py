@@ -1,6 +1,6 @@
 import math
 
-from app.cmd import grips, jig
+from app.cmd import grips, jig, ucs
 from app.cmd.commands.modify import LOCKED_MSG, targets
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
@@ -59,6 +59,11 @@ def _commit(ctx, handles, fn, copy):
     if not made and not skipped and handles and not copy:
         ctx.say(LOCKED_MSG)
     return made
+
+
+def _seen(ctx, a, b) -> float:
+    """The direction from a to b as a person reads it: from the X axis of the coordinate system, as typed angles are."""
+    return geom.angle_of(a, b) - ucs.current(ctx.doc).angle
 
 
 def rotate_fn(base, angle):
@@ -130,7 +135,7 @@ def rotate(ctx):
     copy = False
     ang = None
     while ang is None:
-        a = yield ctx.angle("Specify rotation angle", ["Copy", "Reference"], default=last, base=base, absolute=False, jig=lambda q: _preview(ctx, handles, rotate_fn(base, geom.angle_of(base, q))))
+        a = yield ctx.angle("Specify rotation angle", ["Copy", "Reference"], default=last, base=base, absolute=False, jig=lambda q: _preview(ctx, handles, rotate_fn(base, _seen(ctx, base, q))))
         if a.kind == "keyword" and a.value == "Copy":
             copy = True
             ctx.say("Rotating/scaling a copy of the selected objects.")
@@ -144,7 +149,7 @@ def rotate(ctx):
             if ctx.same(base, a.value):
                 ctx.say("The point must differ from the base point.")
                 continue
-            ang = geom.angle_of(base, a.value)
+            ang = _seen(ctx, base, a.value)
         else:
             return
     ctx.mem["rotate_angle"] = ang
@@ -164,18 +169,18 @@ def _rotate_reference(ctx, base, handles):
             if ctx.same(r.value, q.value):
                 ctx.say("The two points must differ.")
                 continue
-            ref = geom.angle_of(r.value, q.value)
+            ref = _seen(ctx, r.value, q.value)
             break
         return None
     while True:
-        n = yield ctx.angle("Specify the new angle", ["Points"], base=base, absolute=False, jig=lambda q: _preview(ctx, handles, rotate_fn(base, geom.angle_of(base, q) - ref)))
+        n = yield ctx.angle("Specify the new angle", ["Points"], base=base, absolute=False, jig=lambda q: _preview(ctx, handles, rotate_fn(base, _seen(ctx, base, q) - ref)))
         if n.kind == "number":
             return n.value - ref
         if n.kind == "point":
             if ctx.same(base, n.value):
                 ctx.say("The point must differ from the base point.")
                 continue
-            return geom.angle_of(base, n.value) - ref
+            return _seen(ctx, base, n.value) - ref
         if n.kind == "keyword" and n.value == "Points":
             p1 = yield ctx.point("Specify first point")
             if p1.kind != "point":
@@ -186,7 +191,7 @@ def _rotate_reference(ctx, base, handles):
             if ctx.same(p1.value, p2.value):
                 ctx.say("The two points must differ.")
                 continue
-            return geom.angle_of(p1.value, p2.value) - ref
+            return _seen(ctx, p1.value, p2.value) - ref
         return None
 
 

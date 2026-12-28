@@ -47,6 +47,27 @@ def test_a_new_viewport_shows_a_long_text_whole(doc):
     assert view[1] * 200 >= wide[2] - wide[0]
 
 
+@pytest.mark.parametrize("what", ["block", "dimension"])
+def test_a_new_viewport_shows_long_texts_in_blocks_and_dimensions_whole(doc, what):
+    from app.display import shapes
+    from app.display.resolve import Context
+    from app.display.state import session_values
+    from app.doc import viewports
+
+    if what == "block":
+        doc.type("TEXT", "0,0", "10", "0", "W" * 60, "")
+        doc.type("-BLOCK", "Note", "0,0", "ALL", "")
+        doc.type("-INSERT", "Note", "0,0", "1", "1", "0")
+    else:
+        doc.type("DIMLINEAR", "0,0", "10,0", "T", "W" * 60, "5,20")
+    d = ops.document(doc.id)
+    e = next(iter(d.drawing.entities("model")))
+    assert e.kind == {"block": "insert"}.get(what, what)
+    wide = shapes.build(e, Context(d, session_values()))[3]
+    center, scale = viewports.model_view_for(d, 200, 150)
+    assert scale * 200 >= wide[2] - wide[0] > 20 and center[0] == pytest.approx((wide[0] + wide[2]) / 2, abs=30)
+
+
 @pytest.mark.parametrize("version", ["R2000", "R2018"])
 def test_drawing_properties_and_text_columns_stay_in_a_dxf(engine, tmp_path, version):
     src = ezdxf.new("R2018")

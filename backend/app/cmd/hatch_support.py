@@ -3,6 +3,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from app.cmd import ucs
 from app.cmd.context import CommandError
 from app.doc import hatchfill as H
 from app.doc import loops as L
@@ -291,13 +292,14 @@ def make_hatch(ctx, st: HatchSettings, group, retain_override=None) -> int:
     hatch.solid = bool(solid)
     hatch.loops = [{"vertices": [dict(v) for v in lp["vertices"]], "sources": list(lp.get("sources", [])), "outer": lp["outer"], "depth": lp.get("depth", 0)} for lp in loops]
     hatch.pattern_scale = st.scale
-    hatch.pattern_angle = st.angle
+    axis = ucs.current(ctx.doc).angle
+    hatch.pattern_angle = st.angle + axis
     hatch.style = st.island
     hatch.origin = list(st.origin)
     hatch.origin_mode = H.ORIGIN_MODES[st.origin_mode]
     hatch.gap = st.gap
     hatch.annotative = st.annotative
-    hatch.gradient = dict(st.gradient) if st.gradient else None
+    hatch.gradient = {**st.gradient, "angle": float(st.gradient["angle"]) + axis} if st.gradient else None
     hatch.associative = bool(st.associative and any(lp["sources"] for lp in hatch.loops))
     if st.annotative:
         hatch.annotation_scales = [str(ctx.d.header.get("CANNOSCALE", "1:1"))]

@@ -98,6 +98,8 @@ def transform(e, xf, P):
     if marks.get("ccw") is not None and xf.flip:
         marks["ccw"] = not marks["ccw"]
     e.marks = marks
-    if e.dim_type == "linear" or e.dim_type == "ordinate" and not xf.flip:
+    if e.dim_type in ("linear", "ordinate"):
         e.rotation = xf.ang(float(e.rotation))
+    if e.dim_type == "ordinate" and xf.flip and e.marks.get("ordinate", "x") == "y":
+        e.rotation += math.pi  # The Y axis is a quarter turn from X; a mirror puts it on the other side.
     e.measurement *= xf.k

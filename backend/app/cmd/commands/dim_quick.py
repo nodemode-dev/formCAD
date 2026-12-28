@@ -82,10 +82,11 @@ def build(ctx, mode, pts, rounds, pos, datum=None, orient=None):
     rot = orient if orient is not None else DS.default_orientation(a, b, pos)
     vertical = abs(rot - math.pi / 2.0) < 1e-9
     key = (lambda p: p[1]) if vertical else (lambda p: p[0])
-    srt = sorted(pts, key=key)
+    # A turned system leaves noise in the last digits, which must not decide which of two points on one line is measured.
+    srt = sorted(pts, key=lambda p: round(key(p), 7))
     uniq = []
     for p in srt:
-        if not uniq or abs(key(p) - key(uniq[-1])) > 1e-9:
+        if not uniq or abs(key(p) - key(uniq[-1])) > 1e-7:
             uniq.append(p)
     step = _step(ctx)
     axis = 0 if vertical else 1
