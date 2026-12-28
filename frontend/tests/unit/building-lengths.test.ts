@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLengthKey, lengthOf, typedLabel } from '../../src/p16/lengths';
+import { isLengthKey, lengthOf, placeWords, sidesOf, typedLabel } from '../../src/p16/lengths';
 import { numberCtl } from '../../src/p16/kit';
 
 const FOOT = 304.8, INCH = 25.4;
@@ -22,7 +22,17 @@ describe('lengths typed for a building', () => {
 
   it('says in millimetres what feet and inches come to', () => {
     expect(typedLabel("20'6\"")).toContain('= 6248.4 mm');
-    expect(typedLabel('5000')).toBe('5000 mm typed · Enter to place');
+    expect(typedLabel('5000')).toBe('5000 mm · Enter to place');
+  });
+
+  it('tells a comma between two sides from one before decimals', () => {
+    for (const [text, sides] of [['7300,5100', [7300, 5100]], ['7 m,4 m', [7000, 4000]], ['7,2 m,4,1 m', [7200, 4100]], ["20',13'", [6096, 3962.4]], ['7300,5100 mm', [7300, 5100]]] as const) expect(sidesOf(text)).toEqual(sides);
+    expect(sidesOf('7,2 m')).toBeNull();
+    expect(typedLabel('7,2 m', true)).toContain('= 7200 mm');
+  });
+
+  it('shows a typed place as X and Y, so that nobody takes it for a length with a comma', () => {
+    expect(['4250,5', '@-300,0', '4250,'].map(placeWords)).toEqual(['X 4250 · Y 5', '@ X -300 · Y 0', '4250,']);
   });
 
   it('reads feet and inches in a field for millimetres or metres and shows the number it took', () => {

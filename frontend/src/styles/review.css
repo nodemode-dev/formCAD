@@ -114,6 +114,7 @@
 .rvw-near { position: absolute; display: block; pointer-events: none; }
 .rvw-stale { position: absolute; left: 50%; top: var(--space-2); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-3); max-width: calc(100% - 2 * var(--space-4)); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); font-size: var(--fs-12); box-shadow: var(--shadow-md); z-index: var(--z-local-2); }
 .rvw-stale.is-off { display: none; }
+.rvw-stale > button { flex: none; white-space: nowrap; }
 .rv-pagelink { fill: var(--bim-select); fill-opacity: 0; cursor: pointer; }
 .rv-pagelink:hover { fill-opacity: 0.14; }
 .bim-page-svg:not(.is-idle) .rv-pagelink { pointer-events: none; }

@@ -22,7 +22,7 @@ import { Viewport3D, type ViewPage } from './viewport';
 const PREF_KEY = 'formCAD.view3d';
 const enc = encodeURIComponent;
 const EDGE_COMMANDS = new Set(['FILLETEDGE', 'BLENDEDGE', 'CHAMFEREDGE']);
-const FLAT_COMMANDS = new Set(['LINE', 'PLINE', 'RECTANG', 'POLYGON', 'CIRCLE', 'ARC', 'ELLIPSE', 'DONUT', 'SPLINE', 'XLINE', 'RAY', 'MLINE', 'POINT', 'SOLID', 'REVCLOUD', 'HATCH', 'TEXT', 'MTEXT']);
+const FLAT_COMMANDS = new Set(['LINE', 'PLINE', 'RECTANG', 'POLYGON', 'CIRCLE', 'ARC', 'ELLIPSE', 'DONUT', 'SPLINE', 'XLINE', 'RAY', 'MLINE', 'POINT', 'SOLID', 'REVCLOUD', 'HATCH', 'TEXT', 'MTEXT', 'SLOT', 'CENTERLINE', 'CENTERMARK', 'REGION', 'WIPEOUT']);
 
 interface Prefs { mode: DisplayMode; projection: Projection; level: PickLevel; grid: boolean; cube: boolean; angle: AngleConvention; nosnap: SnapKind[] }
 const DEFAULTS: Prefs = { mode: 'shadedEdges', projection: 'perspective', level: 'any', grid: true, cube: true, angle: 'third', nosnap: [] };
@@ -251,7 +251,7 @@ export class View3dController {
   /** What the flat drawing tools make is not shown in the 3D view, so a part says where it goes and how to come to a sketch. */
   private tellFlat(command: string): void {
     const id = docStore.activeId;
-    if (!id || !this.on || docStore.current()?.kind !== 'part' || !FLAT_COMMANDS.has(command)) return;
+    if (!id || !this.on || docStore.current()?.kind !== 'part' || !FLAT_COMMANDS.has(command.split('.')[0])) return;
     this.untell();
     this.untell = toast(t('This tool draws in the flat drawing, which the 3D view does not show. To make a shape for the part, start a sketch.'), 'info', { actions: [
       { label: t('Start Sketch'), run: () => { void api.cancelCommand(id).then((state) => { document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc: id, state } })); commands.run('pt-sketch'); }).catch(() => undefined); } },
@@ -362,6 +362,12 @@ export class View3dController {
     document.dispatchEvent(new CustomEvent('formcad:cursor', { detail: null }));
     hint('');
     document.dispatchEvent(new CustomEvent('formcad:view3d', { detail: { on: false } }));
+  }
+
+  /** Whether another tab than the given one is open now and has the 3D view for itself, so that who leaves the given one must not turn it off. */
+  keeps(before: string): boolean {
+    const id = docStore.activeId;
+    return !!id && id !== before && this.shown.get(id) === true;
   }
 
   toggle(): void {

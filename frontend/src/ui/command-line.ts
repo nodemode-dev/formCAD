@@ -48,6 +48,9 @@ function loadRecall(): string[] {
 
 const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
+/** A typed LISP expression holds spaces, so only Enter sends it. */
+export const isExpression = (value: string): boolean => value.trimStart().startsWith('(');
+
 export class CommandLine {
   private readonly root: HTMLElement;
   private readonly input: HTMLInputElement;
@@ -490,7 +493,7 @@ export class CommandLine {
   }
 
   private spaceSubmits(value: string): boolean {
-    if (value.includes('{')) return false;
+    if (value.includes('{') || isExpression(value)) return false;
     if (this.state.active) return this.state.kind !== 'text';
     return !/\s/.test(value.trim());
   }

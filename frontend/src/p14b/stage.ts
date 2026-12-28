@@ -6,6 +6,7 @@ import { PcbEditor, type PcbTool } from './pcb-view';
 import { SchEditor, type SchTool } from './sch-view';
 import { ec, type Tab } from './store';
 import type { BoardLayer } from './board-layer';
+import { view3d } from '../view3d/mount';
 import type { Viewport3D } from '../view3d/viewport';
 
 const SCH_TOOLS: Array<[SchTool, string, string]> = [
@@ -29,7 +30,7 @@ class EcadStage {
   private toolBtns = new Map<string, HTMLButtonElement>();
   private sheetSel!: HTMLSelectElement;
   private layerSel!: HTMLSelectElement;
-  private turned3d = false;
+  private turned3d = '';
   private fitted = new Set<string>();
   private subs = new Set<() => void>();
 
@@ -143,7 +144,7 @@ class EcadStage {
   private async enter3d(): Promise<void> {
     const toggle = commands.get('v3-toggle');
     const on = this.stage?.classList.contains('is-3d') ?? false;
-    if (!on) { this.turned3d = true; commands.run('v3-toggle'); await new Promise((r) => setTimeout(r, 400)); }
+    if (!on) { this.turned3d = docStore.activeId ?? ''; commands.run('v3-toggle'); await new Promise((r) => setTimeout(r, 400)); }
     this.layer?.setShown(true);
     await this.layer?.load(true);
     this.vp?.fitLayers();
@@ -153,8 +154,8 @@ class EcadStage {
 
   private async leave3d(): Promise<void> {
     this.layer?.setShown(false);
-    if (this.turned3d && (this.stage?.classList.contains('is-3d') ?? false)) commands.run('v3-toggle');
-    this.turned3d = false;
+    if (this.turned3d && (this.stage?.classList.contains('is-3d') ?? false) && !view3d()?.keeps(this.turned3d)) commands.run('v3-toggle');
+    this.turned3d = '';
   }
 
   private async maybeReload(): Promise<void> {
