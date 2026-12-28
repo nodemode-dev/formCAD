@@ -2,6 +2,34 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Closed shells, eaves and turned axes · v1.3.0 (app/part/features_core.py, app/part/tree.py, app/building/edges.py, app/cmd/hatch_support.py)
+
+**Closed shell.** Asked for a wall without an open face, the kernel gives the offset body, which is the room inside. `hollow` cuts it out of the body in the app, so no new kernel release is needed. Outward has no such way and asks for an open side.
+
+**`take_only`** brings the one body beside the tree into it when the first feature needs a body and names none.
+
+**Eaves.** `_carried` lists the walls under the eaves with their tops and what the slope falls to the edge of the roof. `follow` compares it before and after every change: a roof that lay on its walls lies on them again, one with a height of its own keeps its distance when the slope changes. A flat roof does not follow taller walls, since those are mostly parapets.
+
+**Hatch angles** in HPANG and in the dialog count from the X axis of the coordinate system; the hatch keeps the world angle. Points that agents send stay world coordinates.
+
+## Workers, shared reviews and keys · v1.2.0 (app/services/kernel_care.py, app/review/rfi_share.py, app/core/guard.py, app/automation/stdio.py)
+
+**Shared markups** keep a print of the words of the last time beside the one of the whole markup. That tells who changed the words when both changed the markup.
+
+**Page cookie.** A browser keeps cookies per computer and not per port, so the name carries a print of the data folder.
+
+**The session key** is sent only where `/api/health` answers as FormCAD. A computer under load may take its time, so the first question waits 30 seconds.
+
+**Originals.** `keep_original` never writes over a copy; the next one is `.2.bak`.
+
+## Scripts taken back, removal reports and floors · v1.0.0 (app/automation/mcp.py, app/review/redact.py, app/cam3d/opkit.py)
+
+**A cancelled script** is taken back on every way in: tool, execute, script file. The answer comes after the drawing is back.
+
+**The report of a removal** counts hits per word and place and never stops at a number of hits, so common words cannot hide a name.
+
+**Waste** is no price: an item with only a waste still asks the price list.
+
 ## Overlaps, STEP names and floor stock · v0.99.0 (app/building/overlaps.py, app/interchange/stepnames.py, app/cam3d/opkit.py)
 
 **Overlaps** are found on outlines and heights, without the kernel. Joined walls, a column in the end of a wall and layers that touch are not told.
