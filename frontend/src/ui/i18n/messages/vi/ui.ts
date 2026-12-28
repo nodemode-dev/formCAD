@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "Tên cho biết công dụng. Hướng dẫn sử dụng nói rõ hơn.",
   migbx4w: "Vẽ khi giữ nút chuột.",
   m0q2auj: "Đến tờ...",
+  mckw1f4: "Hàng đếm từ dưới lên, cột đếm từ đầu tường.",
 };
 export default T;

@@ -1135,6 +1135,31 @@ class CommandRunner:
         except InputError:
             return None
 
+    def _named_object(self, p, tok: str):
+        """The object that L, Last, P, Previous or #handle names where one object is asked, with a point on it, or None. An option with the same letter goes first."""
+        word = tok.strip().lower().lstrip("_")
+        if "text" in p.accepts or p.options and match_keyword(p.options, tok):
+            return None
+        ent = None
+        if word in ("l", "last"):
+            ent = max(self._candidates(), key=lambda e: e.handle, default=None)
+        elif word in ("p", "previous"):
+            seen = self._visible_handles()
+            old = [h for h in self.doc.prev_selection if h in seen]
+            ent = self.doc.drawing.get(old[-1]) if old else None
+        elif re.fullmatch(r"#h?[0-9a-f]{1,16}", word):
+            h = int(word.lstrip("#").lstrip("h"), 16)
+            ent = self.doc.drawing.get(h) if h in self._visible_handles() else None
+        if ent is None:
+            return None
+        path = curveops.path_of_safe(ent)
+        if path is not None:
+            return ent, [float(v) for v in path.segs[0].pt(0.5)][:2]
+        spots = ent.snap_points() or []
+        box = ent.bounds()
+        at = spots[0] if spots else [(box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0] if box else [0.0, 0.0]
+        return ent, [float(at[0]), float(at[1])]
+
     def _touched(self, pt):
         reach = self._aperture(None) * 0.5
         box = (pt[0] - reach, pt[1] - reach, pt[0] + reach, pt[1] + reach)
@@ -1194,6 +1219,14 @@ class CommandRunner:
                 self._feed(tok)
             return
         if p is not None and p.kind() == "entity" and p.parse is None:
+            named = self._named_object(p, tok)
+            if named is not None:
+                ent, spot = named
+                try:
+                    self._canvas_pick({"point": spot, "handle": ent.handle})
+                except InputError as err:
+                    self._fail(str(err))
+                return
             spot = self._spot(p, tok)
             if spot is not None:
                 ent = self._touched(spot)

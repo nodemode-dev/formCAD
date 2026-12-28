@@ -7,6 +7,7 @@ import re
 import zipfile
 from xml.sax.saxutils import escape
 
+from app.review import money as MN
 from app.review import store as S
 from app.review import takeoff as T
 from app.review import takeoffbid as B
@@ -82,7 +83,7 @@ def blocks(R: dict, kind: str) -> list:
     if not b["direct"]:
         raise S.ReviewError("The bid is empty: measure something and give it a price first.")
     cur = b["currency"]
-    money = "{:,.2f}".format
+    money = MN.written(cur)
     day = _date(f["date"]) if f["date"] else datetime.datetime.fromisoformat(S.now()).date()
     out: list = []
     if kind == "proposal":

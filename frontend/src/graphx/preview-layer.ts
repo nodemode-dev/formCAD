@@ -214,7 +214,8 @@ export class GraphPreviewLayer implements ViewLayer {
   private put(geometry: THREE.BufferGeometry, name: string, src: Float32Array | Uint32Array, size: number): void {
     let attr = name === 'index' ? geometry.getIndex() : geometry.getAttribute(name);
     if (!attr || attr.array.length < src.length) {
-      const cap = grow(src.length);
+      // A last point with only some of its numbers would make the size of the whole shape not a number.
+      const cap = Math.ceil(grow(src.length) / size) * size;
       const array = src instanceof Uint32Array ? new Uint32Array(cap) : new Float32Array(cap);
       attr = new THREE.BufferAttribute(array, size);
       if (name === 'index') geometry.setIndex(attr as THREE.BufferAttribute); else geometry.setAttribute(name, attr);

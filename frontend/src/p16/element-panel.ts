@@ -67,6 +67,17 @@ export function elementPanel(): DockPanel {
       we.body.append(long.el, grows.el, tip(t('The wall that meets the moving end goes along.')), buttons(button('Split', () => tools.set('splitwall'), 'primary'), button('Trim to corner', () => tools.set('trimwalls')), button('Extend to wall', () => tools.set('extendwall')),
         button('Turn sides round', () => { if (id()) void change('POST', 'walls/turn', { elements: walls() }).then(() => bim.loadProps()); })));
 
+      const cp = section('Panels');
+      const panelNow = (): Json => {
+        const hit = String(props('panels') ?? '').split('; ').map((s) => s.split(' ')).find((w) => w[0] === `${prow.get() ?? 1}-${pcol.get() ?? 1}`);
+        return hit ? { kind: hit[1], thickness: hit[2] ? Number(hit[2]) : null } : { kind: 'glass', thickness: 24 };
+      };
+      const showPanel = (): void => { const v = panelNow(); pkind.set(String(v.kind)); if (document.activeElement !== pthick.input) pthick.set(Number(v.thickness ?? 60)); setClass(pthick.el, 'is-gone', v.kind === 'open'); };
+      const prow = numberCtl('Row', 1, () => showPanel()), pcol = numberCtl('Column', 1, () => showPanel());
+      const pkind = selectCtl('Filling', [['glass', 'Glass'], ['solid', 'Solid'], ['open', 'Open']], () => { pthick.set(pkind.get() === 'solid' ? 60 : 24); setClass(pthick.el, 'is-gone', pkind.get() === 'open'); });
+      const pthick = numberCtl('Thickness (mm)', 24);
+      cp.body.append(tip(t('Rows count from the bottom, columns from the start of the wall.')), prow.el, pcol.el, pkind.el, pthick.el, buttons(button('Apply', () => { if (id()) patch({ panels: { [`${prow.get() ?? 1}-${pcol.get() ?? 1}`]: { kind: pkind.get(), ...(pkind.get() === 'open' ? {} : { thickness: pthick.get() ?? 24 }) } } }); }, 'primary')));
+
       const fw = section('Floor, ceiling or roof from walls');
       const what2 = selectCtl('Make', [['slab', 'Floor'], ['ceiling', 'Ceiling'], ['roof', 'Roof']], () => { side.set(what2.get() === 'ceiling' ? 'inner' : 'outer'); over.set(what2.get() === 'roof' ? 500 : 0); });
       const SIDES: ReadonlyArray<readonly [string, string]> = [['outer', 'Outer face'], ['middle', 'Middle of the wall'], ['inner', 'Inner face']];
@@ -164,7 +175,7 @@ export function elementPanel(): DockPanel {
       dr.body.append(buttons(button('Flip hinge side', () => patch({ swing: props('swing') === 'right' ? 'left' : 'right' })), button('Flip opening side', () => patch({ side: props('side') === 'right' ? 'left' : 'right' }))));
       const props = (k: string): unknown => ((bim.props?.psets as Json | undefined)?.FormCAD_Parameters as Json | undefined)?.[k];
 
-      body.append(top.root, dr.root, st.root, rf.root, we.root, ed.root, mv.root, wl.root, fw.root);
+      body.append(top.root, dr.root, st.root, rf.root, cp.root, we.root, ed.root, mv.root, wl.root, fw.root);
       let seen = '';
       const bring = (): void => {
         const g = body.closest<HTMLElement>('.cv-group'), col = body.closest<HTMLElement>('.cv-dock-column');
@@ -212,7 +223,8 @@ export function elementPanel(): DockPanel {
         eside.set(String(ties?.side ?? ''));
         if (document.activeElement !== eover.input) eover.set(Number(ties?.overhang ?? 0));
         for (const c of [eside, eover]) setClass(c.el, 'is-gone', !ties);
-        for (const [s, on] of [[wl, 'wall'], [rf, 'roof'], [st, 'stair'], [dr, 'door']] as const) setClass(s.root, 'is-gone', k !== on);
+        if (k === 'curtain') showPanel();
+        for (const [s, on] of [[cp, 'curtain'], [wl, 'wall'], [rf, 'roof'], [st, 'stair'], [dr, 'door']] as const) setClass(s.root, 'is-gone', k !== on);
         void load();
         void loadFacts();
         if (k && seen !== id()) bring();

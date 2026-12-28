@@ -20,6 +20,7 @@ PICTURE_DPI = 250.0
 ONE = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 SPOKEN = ("/ActualText", "/Alt", "/E")
 PAINT = {b"S": (0, 1, 0), b"s": (0, 1, 1), b"f": (1, 0, 0), b"F": (1, 0, 0), b"f*": (2, 0, 0), b"B": (1, 1, 0), b"B*": (2, 1, 0), b"b": (1, 1, 1), b"b*": (2, 1, 1), b"n": (0, 0, 0)}
+SETS = (b"Tc", b"Tw", b"TL", b"Ts", b"Tr", b"g", b"G", b"rg", b"RG", b"k", b"K", b"cs", b"CS", b"sc", b"SC", b"scn", b"SCN", b"Tf", b"Tz", b"w", b"J", b"j", b"M", b"d", b"ri", b"i", b"gs", b"BMC", b"BDC", b"EMC", b"MP", b"DP")
 COLOURS = (b"g", b"G", b"rg", b"RG", b"k", b"K", b"cs", b"CS", b"sc", b"SC", b"scn", b"SCN")
 SHOWN = re.compile(rb"\b(?:Tj|TJ|Do|BI)\b|\)\s*['\"]")
 GRID = 1000.0
@@ -182,11 +183,66 @@ class Sweep:
         before = dict(self.count)
         out_ = io.BytesIO()
 
-        def put(a, op) -> None:
+        def write(a, op) -> None:
             for v in a:
                 v.write_to_stream(out_)
                 out_.write(b" ")
             out_.write(op + b"\n")
+
+        # After letters are taken out of a text, moves and gaps wait until something is shown again and are written as one.
+        # Otherwise the way from letter to letter would spell the widths of the word.
+        quiet = {"on": False, "at": None, "gap": 0.0}
+
+        def settle(gap: bool = True) -> None:
+            if quiet["at"]:
+                kind, v = quiet["at"]
+                quiet["at"] = None
+                write([num(x) for x in v], kind)
+            if gap and quiet["gap"]:
+                unit, far = st.size * st.tz, quiet["gap"]
+                quiet["gap"] = 0.0
+                if abs(unit) > 1e-9:
+                    write([ArrayObject([num(round(-far * 1000.0 / unit))])], b"TJ")
+
+        def move(kind, v) -> None:
+            quiet["gap"] = 0.0
+            was = quiet["at"]
+            if kind == b"Tm" or was is None:
+                quiet["at"] = (kind, v)
+            elif was[0] == b"Td":
+                quiet["at"] = (b"Td", [was[1][0] + v[0], was[1][1] + v[1]])
+            else:
+                quiet["at"] = (b"Tm", list(mul((1, 0, 0, 1, *v), was[1])))
+
+        def put(a, op) -> None:
+            if op in (b"BT", b"ET"):
+                quiet.update(on=False, at=None, gap=0.0)
+            elif quiet["on"] and op in (b"Td", b"TD", b"T*", b"Tm"):
+                v = [0.0, -st.tl] if op == b"T*" else [f(x) for x in a]
+                if op == b"TD":
+                    write([num(-v[1])], b"TL")
+                move(b"Tm" if op == b"Tm" else b"Td", v)
+                return
+            elif quiet["on"] and op not in SETS:
+                settle()
+            write(a, op)
+
+        def removed(row) -> None:
+            """Shows what is left of a text from which letters were taken. The gap at its end waits."""
+            quiet["on"] = True
+            unit = st.size * st.tz
+            row, last = list(row), None
+            if row and isinstance(row[-1], (int, float)):
+                last = float(row.pop())
+            if not row:
+                quiet["gap"] += -(last or 0.0) * unit / 1000.0
+                return
+            settle(False)
+            if quiet["gap"] and abs(unit) > 1e-9:
+                first = -quiet["gap"] * 1000.0 / unit + (float(row.pop(0)) if isinstance(row[0], (int, float)) else 0.0)
+                row.insert(0, num(round(first)))
+            quiet["gap"] = -(last or 0.0) * unit / 1000.0
+            write([ArrayObject(row)], b"TJ")
 
         def f(v) -> float:
             return float(v) if isinstance(v, (int, float)) else number(v)
@@ -315,7 +371,7 @@ class Sweep:
                     continue
                 for la, lop in lead:
                     put(la, lop)
-                put([new], b"TJ")
+                removed(new)
             elif op == b"Do" and a:
                 self._object(a, res, st, put, more, used)
             elif op in (b"BDC", b"DP") and len(a) == 2 and isinstance(a[1], DictionaryObject):

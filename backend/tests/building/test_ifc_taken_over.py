@@ -73,6 +73,20 @@ def test_an_ifc2x3_model_becomes_editable_with_the_published_worker(docs, bim, t
     assert path.read_bytes() == before
 
 
+def test_walls_that_change_their_volume_when_they_are_joined_are_named(docs, bim, tmp_path):
+    doc = docs()
+    items = [{"cls": "IfcWall", "name": "Long", "at": (0, 0, 0), "size": (4000, 300, 3000)}, {"cls": "IfcWall", "name": "Short", "at": (4000, 0, 0), "size": (300, 3000, 3000)}]
+    h, out = take(doc, open_model(doc, F.write(tmp_path / "corner.ifc", items)))
+    from app.building import solids
+
+    E = {e["name"]: e for e in h["elements"].values()}
+    sh = solids.Shapes(h)
+    now = {n: sh.volume(e) / 1e9 for n, e in E.items()}
+    was = {"Long": 3.6, "Short": 2.7}
+    assert {r["name"] for r in out["other_volume"]} == {n for n in was if abs(now[n] - was[n]) > 0.005 * max(now[n], was[n])}
+    assert all(r["now_m3"] == pytest.approx(now[r["name"]], abs=1e-3) for r in out["other_volume"]) and (not out["other_volume"] or "another volume" in out["note"])
+
+
 def test_levels_of_an_ifc2x3_model_are_read_with_the_published_worker(docs, bim, tmp_path, monkeypatch):
     older(monkeypatch)
     from app.bim import links, store
@@ -92,7 +106,7 @@ def test_classes_zones_status_and_curtain_walls_come_back(docs, bim, tmp_path, s
     add = lambda **what: source.post("/building/elements", what)["result"]["id"]
     box = [[0, 0], [6000, 0], [6000, 4000], [0, 4000]]
     walls = [add(kind="wall", start=a, end=b, thickness=200, height=3000, name="W%d" % i, external=True) for i, (a, b) in enumerate(zip(box, box[1:] + box[:1]))]
-    glass = add(kind="curtain", start=[9000, 0], end=[13000, 3000], height=2800, rows=2, cols=3, mullion=50, name="Front", offset=100)
+    glass = add(kind="curtain", start=[9000, 0], end=[13000, 3000], height=2800, rows=2, cols=3, mullion=50, name="Front", offset=100, panels={"1-2": {"kind": "solid", "thickness": 80, "material": "Dark steel"}, "2-3": "open"})
     room = add(kind="space", name="Office", number="1", outline=[[100, 100], [5900, 100], [5900, 3900], [100, 3900]], height=2700)
     source.patch("/building/elements/%s" % walls[0], {"classification": {"system": "Uniclass 2015", "code": "EF_25_10", "title": "Größe / 壁"}, "status": "existing"})
     source.post("/building/elements/%s/pset" % walls[0], {"pset": "Client data", "values": {"Asset": "A-17", "Life": 60, "Checked": True}})
@@ -110,6 +124,7 @@ def test_classes_zones_status_and_curtain_walls_come_back(docs, bim, tmp_path, s
     front = E["Front"]
     assert (front["kind"], front["rows"], front["cols"], front["mullion"], front["height"], front["offset"]) == ("curtain", 2, 3, 50, 2800, 100)
     assert front["start"] == [9000, 0] and front["end"] == [13000, 3000]
+    assert front["panels"] == {"1-2": {"kind": "solid", "thickness": 80, "material": "Dark steel"}, "2-3": {"kind": "open"}}
     zone = next(iter(h["zones"].values()))
     assert (zone["name"], zone["kind"], zone["spaces"]) == ("Fire A", "fire", [E["Office"]["id"]])
 

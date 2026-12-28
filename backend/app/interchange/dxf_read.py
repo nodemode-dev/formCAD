@@ -1045,6 +1045,8 @@ class Reader:
         if base == 6:
             dim.marks = {"ordinate": "x" if dt & 64 else "y"}
             dim.rotation = -math.radians(float(x.get("horizontal_direction", 0.0) or 0.0))
+        elif x.get("horizontal_direction", 0.0):
+            dim.marks = {**(dim.marks or {}), "level": -math.radians(float(x.get("horizontal_direction")))}
         try:
             if e.has_xdata("ACAD"):
                 dim.overrides = TB.parse_dstyle(e.get_xdata("ACAD"), self.named)
@@ -1063,6 +1065,8 @@ class Reader:
     def r_multileader(self, e):
         from app.doc.entities import KINDS
 
+        from app.doc.kinds.mleader import upright
+
         MLeader = KINDS["mleader"]
 
         ctx = e.context
@@ -1074,7 +1078,7 @@ class Reader:
                 ml.style = str(st.dxf.name)
         except Exception:
             pass
-        leaders = []
+        leaders, side = [], None
         for i, ld in enumerate(ctx.leaders):
             for j, ln in enumerate(ld.lines):
                 pts = [[float(v[0]), float(v[1])] for v in ln.vertices]
@@ -1084,7 +1088,7 @@ class Reader:
                 if len(pts) >= 2:
                     leaders.append({"id": len(leaders) + 1, "pts": pts})
                     if len(leaders) == 1:
-                        ml.dogleg_dir = -1.0 if ld.dogleg_vector[0] < 0 else 1.0
+                        side = [float(v) for v in ld.dogleg_vector][:2]
                         ml.dogleg_length = float(ld.dogleg_length)
         ml.leaders = leaders
         ml.leader_type = {0: "none", 2: "spline"}.get(int(e.dxf.get("leader_type", 1)), "straight") if leaders else "straight"
@@ -1109,6 +1113,12 @@ class Reader:
             ml.block_rotation = float(ctx.block.rotation)
         else:
             ml.content_type = "none"
+        if mt is not None and math.hypot(mt.text_direction[0], mt.text_direction[1]) > 1e-9:
+            ml.rotation = math.atan2(mt.text_direction[1], mt.text_direction[0])
+        elif side and math.hypot(*side) > 1e-9:
+            ml.rotation = upright(side)[0]
+        if side:
+            ml.dogleg_dir = -1.0 if side[0] * math.cos(ml.rotation) + side[1] * math.sin(ml.rotation) < -1e-9 else 1.0
         if leaders:
             ml.landing = [leaders[0]["pts"][-1][0], leaders[0]["pts"][-1][1], 0.0]
         return ml

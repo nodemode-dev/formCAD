@@ -26,6 +26,31 @@ def source(tmp_path, body: bytes, more=(), res=b"", rotate=0, page=b"", catalog=
     return path
 
 
+@pytest.mark.parametrize("way", ["Td", "Tm", "Tj", "Tf"])
+def test_a_name_set_letter_by_letter_leaves_no_widths(doc, tmp_path, way):
+    wide = {"P": 667, "a": 556, "u": 556, "l": 222, "M": 833, "H": 722}
+    x, rows, at = 100.0, [], []
+    for c in "MPaulHM":
+        at.append((c, x))
+        if way == "Tm":
+            rows.append(b"1 0 0 1 %.3f 200 Tm (%s) Tj" % (x, c.encode()))
+        elif way == "Tj":
+            rows.append(b"(%s) Tj" % c.encode())
+        else:
+            rows.append((b"/F1 20 Tf " if way == "Tf" else b"") + b"%s (%s) Tj" % (b"100 200 Td" if len(at) == 1 else b"%.3f 0 Td" % (at[-1][1] - at[-2][1]), c.encode()))
+        x += wide[c] * 20 / 1000.0
+    start = b"BT /F1 20 Tf 100 200 Td " if way == "Tj" else b"BT /F1 20 Tf "
+    path = source(tmp_path, start + b"\n".join(rows) + b" ET")
+    sid = doc.post("/review/sets", {"path": str(path)})["result"]["id"]
+    cut(doc, sid, tmp_path / "out.pdf", [box(at[1][1] + 1, 190, at[5][1] - 1, 225)])
+    text = everything(tmp_path / "out.pdf")
+    for w in (667, 556, 222):
+        assert not re.search(rb"-%d[ \]]|(?<![\d.])%.2f 0 Td" % (w, w * 0.02), text), (way, w)
+    page = pypdfium2.PdfDocument(str(tmp_path / "out.pdf"))[0].get_textpage()
+    left = {page.get_text_range(i, 1): page.get_charbox(i, loose=True)[0] for i in range(page.count_chars()) if page.get_text_range(i, 1).strip()}
+    assert set(left) == {"M", "H"} and left["H"] == pytest.approx(at[5][1], abs=0.3) and left["M"] == pytest.approx(at[6][1], abs=0.3)
+
+
 def box(x0, y0, x1, y1, high=400):
     """A box in points from the lower left corner as sheet millimetres."""
     return [x0 / MM, (high - y1) / MM, x1 / MM, (high - y0) / MM]

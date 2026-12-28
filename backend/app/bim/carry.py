@@ -6,7 +6,7 @@ import uuid
 import numpy as np
 
 from app.bim import faithful, federation, links
-from app.building import authoring, spf, zones
+from app.building import authoring, curtainparts, solids, spf, zones
 from app.building import model as M
 from app.services import bim
 
@@ -124,7 +124,7 @@ def _curtain(p: dict, m: np.ndarray) -> dict | None:
         x0, y0, x1, y1 = (float(c) for c in str(v["Axis"]).split())
         ends = [m @ np.array([x, y, 0.0, 1.0]) for x, y in ((x0, y0), (x1, y1))]
         return {"kind": "curtain", "start": [round(float(c), 3) for c in ends[0][:2]], "end": [round(float(c), 3) for c in ends[1][:2]], "height": float(v["Height"]), "rows": int(v["Rows"]), "cols": int(v["Columns"]),
-                "mullion": float(v["Mullion"]), "offset": float(v.get("Offset") or 0.0), "name": p.get("name") or "", "guid": p["guid"], "storey_guid": (p.get("container") or {}).get("guid") or ""}
+                "mullion": float(v["Mullion"]), **({"panels": curtainparts.heard(v["Panels"])} if v.get("Panels") else {}), "offset": float(v.get("Offset") or 0.0), "name": p.get("name") or "", "guid": p["guid"], "storey_guid": (p.get("container") or {}).get("guid") or ""}
     except (KeyError, TypeError, ValueError):
         return None
 
@@ -144,6 +144,7 @@ def native(h: dict, doc_id: str, rec: dict, others: bool = True) -> dict:
     arrays = links.moved_arrays(h, doc_id, rec, federation.load_npz(federation.geometry(doc_id, rec)["mesh"]))[0]
     bodies = faithful.bodies(arrays)
     changed = faithful.settle(got, bodies)
+    got["volumes"] = {r["guid"]: faithful.volume(bodies[r["guid"]]) for r in got["elements"] if r["kind"] == "wall" and r.get("guid") in bodies}
     rest = {r["guid"]: r for r in (*(got.get("rest") or []), *changed) if r["guid"] not in parts}
     known = {*rest, *parts, *(r["guid"] for r in got["elements"] if r.get("guid"))}
     lost = {str(g): str(c) for g, c in zip(arrays["guids"].tolist(), arrays["classes"].tolist()) if g not in known and c not in NOT_BUILT}
@@ -224,4 +225,13 @@ def adopt(h: dict, data: dict) -> dict:
     note = ""
     if kept:
         note = "%d elements stay as fixed bodies, because FormCAD's own would have another shape: %s." % (len(kept), "; ".join("%s (%s)" % (r["name"], r["reason"]) for r in kept[:5]) + (" and %d more" % (len(kept) - 5) if len(kept) > 5 else ""))
-    return {**out, "bodies": kept, "note": note, "zones": made, "classified": sum(1 for g in mine if (carried.get(g) or {}).get("classification"))}
+    sh, other = solids.Shapes(h), []
+    for g, was in (data.get("volumes") or {}).items():
+        now = sh.volume(h["elements"][mine[g]]) if g in mine else was
+        if abs(now - was) > 0.005 * max(now, was, 1.0):
+            other.append({"id": mine[g], "name": h["elements"][mine[g]].get("name") or mine[g], "was_m3": round(was / 1e9, 3), "now_m3": round(now / 1e9, 3)})
+    other.sort(key=lambda r: -abs(r["now_m3"] - r["was_m3"]))
+    if other:
+        said = "%d walls have another volume than in the file, because FormCAD joins them to the walls they meet: %s." % (len(other), "; ".join("%s (%.3f to %.3f m3)" % (r["name"], r["was_m3"], r["now_m3"]) for r in other[:5]) + (" and %d more" % (len(other) - 5) if len(other) > 5 else ""))
+        note = " ".join(x for x in (note, said) if x)
+    return {**out, "bodies": kept, "note": note, "other_volume": other, "zones": made, "classified": sum(1 for g in mine if (carried.get(g) or {}).get("classification"))}

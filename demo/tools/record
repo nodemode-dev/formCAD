@@ -155,9 +155,14 @@ async function main() {
     started.push(engine);
     const base = `http://127.0.0.1:${enginePort}`;
     const token = await until('the engine token', () => fs.readFileSync(path.join(dataDir, 'session.token'), 'utf8').trim(), 60000);
-    const auth = { 'X-FormCAD-Token': token };
+    const auth = { 'X-FormCAD-Token': token, Origin: `http://127.0.0.1:${viteHolder}` };
     const health = JSON.parse((await until('the engine', async () => { const r = await request('GET', `${base}/api/health`, auth); return r.status === 200 && r; }, 60000)).text);
     log(`engine ${health.version} on ${enginePort}`);
+    // The engine serves one window. This program asks for its key first and hands it to the page, as the desktop shell does.
+    const key1 = await request('POST', `${base}/api/window/key`, { ...auth, 'Content-Type': 'application/json' }, '{}');
+    const windowKey = JSON.parse(key1.text).key;
+    if (!windowKey) throw new Error(`the engine gave no window key: ${key1.text}`);
+    auth['X-FormCAD-Window-Key'] = windowKey;
     const opened = await request('POST', `${base}/api/docs/open`, { ...auth, 'Content-Type': 'application/json' }, JSON.stringify({ path: opt.doc }));
     if (opened.status !== 200) throw new Error(`the engine could not open ${opt.doc}: ${opened.text}`);
     const doc = JSON.parse(opened.text);
@@ -168,7 +173,7 @@ async function main() {
     log(`interface on ${vite.port}`);
 
     const debugPort = await freePort();
-    const chrome = spawn(opt.chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${path.join(temp, 'chrome')}`, `--window-size=${opt.width},${opt.height}`, 'about:blank'], { detached: true, stdio: 'ignore' });
+    const chrome = spawn(opt.chrome, ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${path.join(temp, 'chrome')}`, `--window-size=${opt.width},${opt.height}`, 'about:blank'], { detached: true, stdio: 'ignore' });
     started.push(chrome);
     const target = await until('the browser', async () => {
       const r = await request('GET', `http://127.0.0.1:${debugPort}/json/list`);
@@ -231,6 +236,7 @@ async function main() {
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: opt.width, height: opt.height, deviceScaleFactor: 1, mobile: false });
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__FORMCAD_WINDOW_KEY = ${JSON.stringify(windowKey)};` });
     await cdp.send('Page.navigate', { url: page });
 
     const idle = async (label) => {

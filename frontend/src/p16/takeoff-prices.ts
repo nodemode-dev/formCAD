@@ -9,7 +9,7 @@ import { askMoney } from './takeoff-currency';
 import { section } from './takeoff-fold';
 import { editGrid, said } from './takeoff-grid';
 import { loadRecipes } from './takeoff-money';
-import { options, type Part } from './takeoff-sets';
+import { amountIn, options, type Part } from './takeoff-sets';
 
 const LISTS: FileKind[] = [{ name: 'Price list', extensions: ['xlsx', 'csv'] }];
 const URL = '/api/review/takeoff';
@@ -111,7 +111,7 @@ export class PriceList extends Dialog {
         body = { ...body, ...told };
         look = await req<Json>('POST', `${URL}/prices/import`, { ...body, dry: true });
       }
-      const turned = (look.rows as Json[]).filter((r) => r.origin).slice(0, 3).map((r) => `${r.name}: ${r.origin} > ${Number(r.unit_cost || r.labour || r.plant || r.sub).toFixed(2)} ${r.currency}`);
+      const turned = (look.rows as Json[]).filter((r) => r.origin).slice(0, 3).map((r) => `${r.name}: ${r.origin} > ${amountIn(r.unit_cost || r.labour || r.plant || r.sub, String(r.currency))} ${r.currency}`);
       const said = (w: Json): string => `${t('Line')} ${w.line}: ${w.name}${w.name ? ', ' : ''}${t(String(w.why))}`;
       const left = look.wrong as Json[], open = (look.unsure ?? []) as Json[];
       const wrong = [...left.slice(0, 6).map((w) => `${t('Left out')}, ${said(w)}`), Number(look.bad) > 6 ? `${Number(look.bad) - 6} ${t('more left out')}` : '', ...open.slice(0, 6).map((w) => `${t('Please check')}, ${said(w)}`), open.length > 6 ? `${open.length - 6} ${t('more to check')}` : ''].filter(Boolean);

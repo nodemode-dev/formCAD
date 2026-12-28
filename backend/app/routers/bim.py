@@ -9,7 +9,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
-from app.bim import federation, links, opening, store
+from app.bim import federation, ifctext, links, opening, store
 from app.building import model as bmodel
 from app.building import service as bservice
 from app.bim.federation import FederationError
@@ -249,7 +249,8 @@ def add_model(doc_id: str, body: PathBody) -> dict:
         rec = store.add_model(h, path, (body.name or os.path.splitext(os.path.basename(path))[0])[:120])
         cur = opening.view(doc.id, rec, body.steps)
         federation.ensure_origin(h, federation.load_npz(cur["mesh"]))
-        if cur["summary"].get("damage"):
+        cur["summary"]["damage"] = cur["summary"].get("damage") or ifctext.cut_off(path)
+        if cur["summary"]["damage"]:
             rec["damage"] = str(cur["summary"]["damage"])[:400]
         return {"model": rec, "summary": cur["summary"], "geometry": cur["info"], "reading": cur["reading"], "far_m": _far(h, doc, rec, cur["info"])}
 
@@ -599,7 +600,12 @@ def save_model(doc_id: str, mid: str, body: PathBody) -> dict:
         if not opening.can_step() and (doc.id, full) not in KEPT:
             container.keep_original(full)
             KEPT.add((doc.id, full))
+        if os.path.realpath(rec["path"]) == full and (why := ifctext.cut_off(full)):
+            raise BimStoreError("%s Saving over it would lose them for good. Save the model under a new name and compare the two." % why)
+        nested = ifctext.nested(rec["path"])
         out = bim.call("save", {"model": cur["handle"], "path": target})
+        if ifctext.mend(target, nested):
+            out["bytes"] = os.path.getsize(target)
         saved = len(rec["journal"])
         rec["journal"] = []
         rec["path"] = target

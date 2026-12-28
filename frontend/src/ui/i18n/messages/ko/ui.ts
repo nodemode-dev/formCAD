@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "이름이 하는 일을 말해 줍니다. 자세한 내용은 설명서에 있습니다.",
   migbx4w: "버튼을 누른 채 그리세요.",
   m0q2auj: "시트로 이동...",
+  mckw1f4: "행은 아래에서, 열은 벽의 시작점에서 셉니다.",
 };
 export default T;

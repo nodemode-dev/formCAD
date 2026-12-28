@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "名稱說明了它的作用。手冊中有更多說明。",
   migbx4w: "按住按鍵繪製。",
   m0q2auj: "前往圖紙...",
+  mckw1f4: "列從底部數起，欄從牆的起點數起。",
 };
 export default T;

@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "Nimi kertoo, mitä se tekee. Lisää on käyttöohjeessa.",
   migbx4w: "Piirrä pitäen painiketta alhaalla.",
   m0q2auj: "Siirry arkille...",
+  mckw1f4: "Rivit lasketaan alhaalta, sarakkeet seinän alusta.",
 };
 export default T;

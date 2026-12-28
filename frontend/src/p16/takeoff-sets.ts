@@ -16,7 +16,10 @@ const enc = encodeURIComponent;
 
 export interface Part { root: HTMLElement; paint(): void; first?(open: boolean): void }
 
-export const money = (v: unknown): string => (v === null || v === undefined ? '' : Number(v).toFixed(2));
+/** Currencies without a smaller coin show whole amounts, as in money.py. */
+const WHOLE = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF']);
+export const amountIn = (v: unknown, currency: string): string => (v === null || v === undefined ? '' : Number(v).toFixed(WHOLE.has(currency) ? 0 : 2));
+export const money = (v: unknown): string => amountIn(v, String((bim.review?.takeoff as Json | undefined)?.currency ?? ''));
 
 export function table(heads: string[], cls = ''): { el: HTMLElement; body: HTMLElement } {
   const wrap = el(`<div class="bim-table-wrap${cls ? ` ${cls}` : ''}"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>`);

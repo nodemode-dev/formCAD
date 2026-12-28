@@ -60,7 +60,7 @@ def leader_run(pts, arrow, size, spline):
     return parts, fills, line
 
 
-def _block_state(e, ctx, name, pos, scale, rotation, attach, pp, side):
+def _block_state(e, ctx, name, pos, scale, rotation, attach, pp, side, axis=0.0):
     rec = ctx.d.table_get("blocks", name)
     if rec is None:
         return None
@@ -76,8 +76,11 @@ def _block_state(e, ctx, name, pos, scale, rotation, attach, pp, side):
     elif attach == "insertion":
         origin = [pos[0], pos[1]]
     else:
-        near = x0 if side > 0 else (x1 if side < 0 else (x0 + x1) / 2.0)
-        origin = [pos[0] - near, pos[1] - (y0 + y1) / 2.0]
+        c, s = math.cos(axis), math.sin(axis)
+        us, vs = [p[0] * c + p[1] * s for p in pts], [p[1] * c - p[0] * s for p in pts]
+        near = min(us) if side > 0 else (max(us) if side < 0 else (min(us) + max(us)) / 2.0)
+        mid = (min(vs) + max(vs)) / 2.0
+        origin = [pos[0] - (near * c - mid * s), pos[1] - (near * s + mid * c)]
     real = Insert(block=name, position=[origin[0], origin[1], 0.0], scale=[scale, scale, scale], rotation=rotation)
     st = ins.run(real, ctx, name, ins.copies(real, rec, ctx), pp)
     return st, (x0 + origin[0], y0 + origin[1], x1 + origin[0], y1 + origin[1])
@@ -107,13 +110,14 @@ def mleader(e, ctx):
         pts_all.extend(xy(p) for p in ld["pts"])
         grips.append((xy(ld["pts"][0]), "end"))
     land = xy(e.landing)
-    end = [land[0] + e.dogleg_dir * dog, land[1]] if e.has_landing else land
+    way = e.way()
+    end = [land[0] + way[0] * dog, land[1] + way[1] * dog] if e.has_landing else land
     if e.leaders:
         if e.has_landing and dog > 0:
             parts.append(_poly([land, end]))
         pts_all.extend([land, end])
         grips.append((land, "node"))
-        anchor = [end[0] + e.dogleg_dir * gap, end[1]]
+        anchor = [end[0] + way[0] * gap, end[1] + way[1] * gap]
         side = 1.0 if e.dogleg_dir >= 0 else -1.0
         attach_mt = 4 if e.dogleg_dir >= 0 else 6
     else:
@@ -123,7 +127,7 @@ def mleader(e, ctx):
     if e.content_type == "mtext" and e.text:
         style_name = e.text_style or style.get("text_style", "Standard")
         rec, fs = fontset(ctx, style_name)
-        laid = mtext.layout(fs, e.text, th, 0.0, attach_mt, 0.0, anchor, 1.0, 1, {}, float(rec.get("width_factor", 1.0) or 1.0), float(rec.get("oblique", 0.0) or 0.0), bool(ctx.textfill), fs.desc)
+        laid = mtext.layout(fs, e.text, th, 0.0, attach_mt, float(e.rotation), anchor, 1.0, 1, {}, float(rec.get("width_factor", 1.0) or 1.0), float(rec.get("oblique", 0.0) or 0.0), bool(ctx.textfill), fs.desc)
         prims.extend(laid.prims)
         if laid.bounds:
             pts_all.extend([[laid.bounds[0], laid.bounds[1]], [laid.bounds[2], laid.bounds[3]]])
@@ -132,7 +136,7 @@ def mleader(e, ctx):
     elif e.content_type == "block" and e.block:
         bs = float(e.block_scale) * f
         main_attach = "corner" if e.more_blocks else e.block_attach
-        got = _block_state(e, ctx, e.block, xy(e.content_pos) if e.more_blocks else anchor, bs, float(e.block_rotation), main_attach, pp, side)
+        got = _block_state(e, ctx, e.block, xy(e.content_pos) if e.more_blocks else anchor, bs, float(e.block_rotation), main_attach, pp, side, float(e.rotation))
         blocks = [got] if got else []
         for mb in e.more_blocks:
             extra = _block_state(e, ctx, mb["block"], mb["pos"], float(mb.get("scale", 1.0)) * f, float(mb.get("rotation", 0.0)), "corner", pp, 0.0)

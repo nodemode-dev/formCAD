@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "Název říká, co dělá. Více najdete v příručce.",
   migbx4w: "Kreslete se stisknutým tlačítkem.",
   m0q2auj: "Přejít na list...",
+  mckw1f4: "Řady se počítají zdola, sloupce od začátku stěny.",
 };
 export default T;

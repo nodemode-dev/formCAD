@@ -294,7 +294,7 @@ def _background(corners, kept, height):
     elif flags & 1:
         true = kept.get("bg_fill_true_color")
         color = [int(true) >> 16 & 255, int(true) >> 8 & 255, int(true) & 255] if true is not None else list(palette.index_rgb(int(kept.get("bg_fill_color") or 7)))
-        out.append({"t": "fill", "rings": [ring], "c": color})
+        out.append({"t": "fill", "rings": [ring], "c": color, "back": True})
     if flags & 16:
         out.append({"t": "pl", "pts": ring, "closed": True, "solid": True})
     return out, ring

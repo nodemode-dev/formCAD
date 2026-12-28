@@ -15,7 +15,7 @@ LAYOUT = {
 FIELD = {"d0": "def_point", "d13": "p13", "d14": "p14", "d15": "p15", "d16": "p16"}
 MARK_FIELD = {"jc": "jog_center", "jp": "jog_point"}
 MARK_POINTS = ("jog_center", "jog_point", "jog", "sector_pt")
-MARK_ANGLES = ("text_angle", "oblique")
+MARK_ANGLES = ("text_angle", "oblique", "level")
 
 
 def _p(v):

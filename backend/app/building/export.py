@@ -291,12 +291,14 @@ def _row(h: dict, sh: solids.Shapes, e: dict, edge: Edge) -> list:
         rec["external"] = edge.outside(e)
         L = math.dist(e["start"], e["end"])
         u = [(q - p) / L for p, q in zip(e["start"][:2], e["end"][:2])]
-        rec["psets"]["FormCAD_Curtain"] = {"Rows": e["rows"], "Columns": e["cols"], "Mullion": e["mullion"], "Height": e["height"], "Offset": float(e.get("offset") or 0.0), "Axis": "%.3f %.3f %.3f %.3f" % (*e["start"][:2], *e["end"][:2])}
+        rec["psets"]["FormCAD_Curtain"] = {"Rows": e["rows"], "Columns": e["cols"], "Mullion": e["mullion"], "Height": e["height"], "Offset": float(e.get("offset") or 0.0), "Axis": "%.3f %.3f %.3f %.3f" % (*e["start"][:2], *e["end"][:2]), **({"Panels": curtainparts.spoken(e)} if e.get("panels") else {})}
         for p in curtainparts.parts(h, e):
             w, tall, deep = p["size"]
             glass = p["kind"] == "panel"
+            fill = p.get("fill") or {}
+            solid = fill.get("kind") == "solid"
             more.append({"id": p["id"], "kind": p["kind"], "class": "IfcPlate" if glass else "IfcMember", "name": "%s %s" % (rec["name"], p["id"].split(":")[1]), "storey": "", "status": e.get("status"), "external": rec["external"],
-                         "psets": {}, "classification": None, "material": "Glass" if glass else e.get("material") or "Aluminium", "layers": [], "colour": [0.55, 0.72, 0.86, 0.4] if glass else [0.55, 0.57, 0.6, 1.0],
+                         "psets": {}, "classification": None, "material": fill.get("material") or ("Aluminium" if solid else "Glass") if glass else e.get("material") or "Aluminium", "layers": [], "colour": [0.42, 0.45, 0.5, 1.0] if solid else [0.55, 0.72, 0.86, 0.4] if glass else [0.55, 0.57, 0.6, 1.0],
                          "shape": ifcshapes.body(("", p["verts"], p["tris"]), ifcshapes.matrix((u[0], u[1], 0.0), (-u[1], u[0], 0.0), (0.0, 0.0, 1.0), p["verts"][0])),
                          "quantities": {"Qto_PlateBaseQuantities": {"Width": deep, "Perimeter": 2.0 * (w + tall), "GrossArea": w * tall / 1e6, "NetArea": w * tall / 1e6, "GrossVolume": w * tall * deep / 1e9, "NetVolume": w * tall * deep / 1e9}} if glass
                          else {"Qto_MemberBaseQuantities": {"Length": max(w, tall), "GrossVolume": w * tall * deep / 1e9, "NetVolume": w * tall * deep / 1e9}}})

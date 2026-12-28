@@ -113,6 +113,53 @@ def test_hatch_lines_leader_texts_and_tables_follow_the_axes(doc):
     assert doc.only("table")["rotation"] == pytest.approx(THIRTY)
 
 
+@pytest.mark.parametrize("ext", ["", "dxf"])
+def test_level_texts_of_dimensions_and_centre_marks_follow_the_axes(doc, engine, tmp_path, ext):
+    from app.automation import ops
+    from app.dim import regen
+
+    turned(doc)
+    doc.set_var("DIMTIH", 1)
+    doc.set_var("DIMTOH", 1)
+    h = doc.command("circle", center=at(0, 0), radius=10)["result"]["handle"]
+    doc.type("CENTERMARK", "L", "")
+    assert sorted(round(way(e["start"], e["end"])) for e in doc.entities("line")) == [30, 30]
+    doc.type("DIMRADIUS", "#%x" % h, "40,30")
+    if ext:
+        doc.post("/save", {"path": str(tmp_path / "a.dxf")})
+        doc = engine.open_doc(tmp_path / "a.dxf")
+    d = ops.document(doc.id)
+    e, = [e for e in d.drawing.entities("model") if e.kind == "dimension"]
+    assert regen.generate(d, e)[0].text_rot == pytest.approx(THIRTY)
+
+
+def level(e):
+    a, b = e["landing"], e["content_pos"]
+    return math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+
+
+@pytest.mark.parametrize("tip, side", [((0, 0), 30), ((60, 0), -150)])
+@pytest.mark.parametrize("ext", ["", "dxf"])
+def test_a_multileader_follows_the_axes_and_keeps_it_in_a_file(doc, engine, tmp_path, tip, side, ext):
+    turned(doc)
+    doc.command("mleader", points=[at(*tip)[:2], at(30, 20)[:2]], text="Note")
+    e = doc.only("mleader")
+    if ext:
+        doc.post("/save", {"path": str(tmp_path / "a.dxf")})
+        e = engine.open_doc(tmp_path / "a.dxf").only("mleader")
+    assert e["rotation"] == pytest.approx(THIRTY) and level(e) == pytest.approx(side)
+
+
+def test_a_multileader_turns_and_is_mirrored_with_its_text_readable(doc):
+    doc.command("mleader", points=[[0, 0], [30, 20]], text="Note")
+    doc.type("ROTATE", "ALL", "", "0,0", "40")
+    e = doc.only("mleader")
+    assert math.degrees(e["rotation"]) == pytest.approx(40) and level(e) == pytest.approx(40)
+    doc.type("MIRROR", "ALL", "", "0,0", "0,10", "Y")
+    e = doc.only("mleader")
+    assert math.degrees(e["rotation"]) == pytest.approx(-40) and level(e) == pytest.approx(140)
+
+
 def test_quick_dimensions_start_at_the_same_point_as_in_the_world(doc):
     got = []
     for own in (False, True):

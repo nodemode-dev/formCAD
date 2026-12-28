@@ -11,6 +11,16 @@ ADDRESS = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
 MOST = 1 << 20
 
 
+# Currencies without a smaller coin (ISO 4217 with no decimals).
+WHOLE = ("BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF")
+
+
+def written(cur: str, plain: bool = False):
+    """How an amount of a currency is written: with two decimals, or none where the currency has none."""
+    n = 0 if cur in WHOLE else 2
+    return ("%%.%df" % n).__mod__ if plain else ("{:,.%df}" % n).format
+
+
 def options(mark: str) -> tuple:
     return COULD.get(mark.lower().rstrip("."), ())
 

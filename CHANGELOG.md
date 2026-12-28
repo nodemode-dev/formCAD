@@ -2,6 +2,31 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 1.4.0 · 2026-12-28
+
+The points that 1.3.0 left open.
+
+New
+
+- One panel of a curtain wall can be solid, open or thicker than the others, under Panels in Picked element. Solid panels have a colour of their own, and IFC files carry them there and back.
+- The steel check names braces that run through a beam, a column or the plates of a joint they do not belong to.
+- L, Last, P, Previous and #handle name the object wherever a command asks for one, such as DIMRADIUS, OFFSET and PEDIT. An option with the same letter goes first.
+
+Improved
+
+- Multileaders lie along a turned coordinate system, turn with ROTATE, and keep that in DXF files. Centre marks and level texts of dimensions follow the axes too.
+- Making an IFC model editable names the walls whose volume changes because FormCAD joins them to their neighbours.
+- An IFC file that stops before its end says so, stays marked, and is not written over.
+- Yen, won and other currencies without a small coin are written without decimals in the window, the letter, the summary and CSV files.
+- The card of an agent stands beside the drawing when the window is wide enough.
+- The three demos in the browser show this version.
+
+Fixed
+
+- IFC files whose length unit is written inside another record keep it when they are saved.
+- A name that a drawing sets letter by letter leaves no widths of its letters behind after Remove for good.
+- The coloured ground of a text covers the hatch behind it in the window, as it does on paper.
+
 ## 1.3.0 · 2026-12-28
 
 Roofs that stay on their walls, drawings in a turned coordinate system, and a closed shell that keeps its wall. Look at this first: a Shell without a face to remove gave the room inside instead of the wall round it. Open such parts and look at their weight again.

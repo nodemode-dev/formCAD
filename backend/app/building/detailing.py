@@ -1002,7 +1002,8 @@ def autopilot(h: dict, rules: dict | None = None) -> dict:
             place({"type": "cap", "members": [c["id"]], "bolts": {"rows": 2, "cols": 2, "d": 16}}, ("cap", (c["id"],), ""))
     for cid in plated:
         _fit_rows(h, els[cid])
-    bad = problems(h)
+    left = [set(x.get("members") or ()) for x in skipped]
+    bad = [p for p in problems(h) if set(p["members"]) not in left]
     return {"made": made, "total": sum(made.values()), "copes": copes, "skipped": skipped, "failing": len(bad), "problems": bad}
 
 
@@ -1024,8 +1025,8 @@ def _fit_rows(h: dict, cn: dict) -> None:
 
 
 def problems(h: dict) -> list:
-    """What the check of the joints finds, one row for each, the worst first; empty when every joint is right."""
-    return [{k: r[k] for k in ("connection", "part", "check", "check_id", "value_mm", "need_mm")} | {"members": h["elements"][r["connection"]]["members"]} for r in checks(h) if not r["ok"]]
+    """What the check of the joints finds, one row for each, the worst first; empty when every joint is right. A brace that runs through something stands in the place of the joint."""
+    return [{k: r[k] for k in ("connection", "part", "check", "check_id", "value_mm", "need_mm")} | {"members": h["elements"][r["connection"]].get("members") or [r["connection"], r["part"]]} for r in checks(h) if not r["ok"]]
 
 
 def _bolts_for(bm: dict, kind: str, room: float | None = None) -> dict:
@@ -1154,9 +1155,47 @@ def _in_each_other(h: dict) -> list:
     return out
 
 
+def _braces_through(h: dict) -> list:
+    """Braces that run through another member or through the plates of a joint they do not belong to. Two braces that cross are left to the clash check."""
+    from app.building import geometry
+
+    steel = [e for e in h["elements"].values() if e["kind"] in ("beam", "column") and (e.get("profile") or {}).get("kind") and (e["profile"]["kind"] not in ("rect", "circle") or e["profile"].get("t"))]
+    braces = [e for e in steel if e["kind"] == "beam" and _is_brace(h, e)]
+    if not braces:
+        return []
+    joined = {frozenset(cn.get("members") or ()) for cn in h["elements"].values() if cn["kind"] == "connection"}
+    held, drilled, out = steelhold.kept(h, "solids", dict), holes(h), []
+
+    def body(e):
+        if e["id"] not in held:
+            held[e["id"]] = geometry.other_solid(h, e, drilled)
+        return held[e["id"]]
+
+    def apart(a, b) -> bool:
+        p, q = a.bounding_box(), b.bounding_box()
+        return any(p[k] >= q[k + 3] or q[k] >= p[k + 3] for k in range(3))
+
+    def tell(br, part, check, a, b):
+        over = 0.0 if apart(a, b) else float((a ^ b).volume())
+        if over >= 50.0:
+            out.append({**_row(br, part, check, -round(over ** (1.0 / 3.0), 1), 0.0), "ok": False, "overlap_mm3": round(over)})
+
+    slanted = {b["id"] for b in braces}
+    plates = [(cid, set(h["elements"][cid].get("members") or ()), solid(h, h["elements"][cid], bolts=False)) for cid, P in sorted(all_parts(h).items()) if P["plates"] or P["angles"]]
+    for br in braces:
+        mine = body(br)
+        for e in steel:
+            if e["id"] not in slanted and frozenset((br["id"], e["id"])) not in joined:
+                tell(br["id"], e["id"], "brace clear of another member", mine, body(e))
+        for cid, members, there in plates:
+            if br["id"] not in members and there is not None:
+                tell(br["id"], cid, "brace clear of the plates of a joint", mine, there)
+    return out
+
+
 @steelhold.steady
 def checks(h: dict) -> list:
-    out = _in_each_other(h)
+    out = _in_each_other(h) + _braces_through(h)
     for cid, P in sorted(all_parts(h).items()):
         cn = h["elements"][cid]
         d = d0(cn["bolts"]["d"])

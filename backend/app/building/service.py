@@ -143,6 +143,10 @@ def props(h: dict, eid: str) -> dict:
         if t.get("layers"):
             q["Type"]["layers"] = " | ".join("%s %g" % (l["material"], l["thickness"]) for l in t["layers"])
     params = {k: v for k, v in e.items() if k not in ("psets", "mesh", "id", "name", "kind") and isinstance(v, (int, float, str, bool))}
+    if e.get("panels"):
+        from app.building import curtainparts
+
+        params["panels"] = curtainparts.spoken(e)
     if high is not None and "height" in params:
         params["height"] = high
     if e.get("expr"):
