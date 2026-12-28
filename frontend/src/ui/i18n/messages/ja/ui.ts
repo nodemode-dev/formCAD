@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "名前のとおりの働きをします。詳しくはマニュアルをご覧ください。",
   migbx4w: "ボタンを押したまま描いてください。",
   m0q2auj: "シートに移動...",
+  mckw1f4: "行は下から、列は壁の始点から数えます。",
 };
 export default T;

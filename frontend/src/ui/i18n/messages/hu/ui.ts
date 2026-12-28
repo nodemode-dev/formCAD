@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "A neve megmondja, mit csinál. A kézikönyv többet mond.",
   migbx4w: "Rajzolj lenyomva tartott gombbal.",
   m0q2auj: "Ugrás laphoz...",
+  mckw1f4: "A sorok alulról, az oszlopok a fal elejétől számítanak.",
 };
 export default T;

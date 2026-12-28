@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "Its name says what it does. The manual tells you more.",
   migbx4w: "Draw with the button held down.",
   m0q2auj: "Go to Sheet...",
+  mckw1f4: "Rows count from the bottom, columns from the start of the wall.",
 };
 export default T;

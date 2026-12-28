@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "Ime kaže šta radi. Priručnik kaže više.",
   migbx4w: "Crtajte držeći dugme pritisnuto.",
   m0q2auj: "Idi na list...",
+  mckw1f4: "Redovi se broje odozdo, kolone od početka zida.",
 };
 export default T;

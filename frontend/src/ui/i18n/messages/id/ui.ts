@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "Namanya menjelaskan fungsinya. Buku panduan menjelaskan lebih lanjut.",
   migbx4w: "Gambar sambil menahan tombol.",
   m0q2auj: "Buka Lembar...",
+  mckw1f4: "Baris dihitung dari bawah, kolom dari awal dinding.",
 };
 export default T;

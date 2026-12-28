@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "Navnet sier hva det gjør. Håndboken forteller mer.",
   migbx4w: "Tegn mens du holder knappen nede.",
   m0q2auj: "Gå til ark...",
+  mckw1f4: "Rader telles nedenfra, kolonner fra veggens start.",
 };
 export default T;

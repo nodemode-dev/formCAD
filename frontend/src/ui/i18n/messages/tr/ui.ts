@@ -5961,5 +5961,6 @@ const T: Record<string, string> = {
   m4kwynv: "Adı ne yaptığını söyler. Kılavuzda daha fazlası var.",
   migbx4w: "Düğmeyi basılı tutarak çizin.",
   m0q2auj: "Sayfaya git...",
+  mckw1f4: "Satırlar alttan, sütunlar duvarın başından sayılır.",
 };
 export default T;
