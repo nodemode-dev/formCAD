@@ -754,6 +754,26 @@ def words_in(src, boxes: dict) -> dict:
     return out
 
 
+# A sheet number such as A1, B-204 or E3.1. Beside a name in the same line it is no secret of its own: it would take every bookmark of that sheet along.
+SHEET = re.compile(r"[A-Za-z]{1,2}[-. ]?\d{1,4}(?:[-.]\d{1,3})?")
+BROKEN = r"(?:[-\u2010\u00ad]?\s*[\r\n\ufffe\x02]\s*)?"
+
+
+def as_set(words: str) -> str:
+    """A pattern for words as a sheet may set them: letters spaced out, S O L V E I G, or a word broken over two lines."""
+    out = []
+    for w in words.lower().split():
+        letters = [re.escape(c) for c in w]
+        out.append(r"(?:%s|%s)" % (BROKEN.join(letters), r"[ \u00a0\t]{1,8}".join(letters)) if len(w) > 2 else "".join(letters))
+    return r"\s+".join(out)
+
+
+def _closed(words: str) -> str:
+    """S O L V E I G as SOLVEIG; other words as they are."""
+    parts = words.split()
+    return "".join(parts) if len(parts) > 2 and all(len(p) == 1 for p in parts) else words
+
+
 def _bare(words: str) -> str:
     """Words without the signs around them: a comma that went along must not hide a name in the bookmarks."""
     return re.sub(r"^[\W_]+|[\W_]+$", "", words)
@@ -876,7 +896,7 @@ def _tiles(book):
 
 def _alone(phrases: list) -> list:
     """Each word of a short phrase that is written like a name: a surname can stand elsewhere without the first name."""
-    words = {w for p in phrases if 2 <= len(p.split()) <= 4 for w in map(_bare, p.split()) if len(w) >= 4 and w[0].isupper()}
+    words = {w for p in phrases if 2 <= len(p.split()) <= 4 for w in map(_bare, p.split()) if len(w) >= 4 and w[0].isupper() and not SHEET.fullmatch(w)}
     return [*phrases, *sorted(words - set(phrases))]
 
 
@@ -891,13 +911,14 @@ def _still(target: str, phrases: list) -> list:
     phrases = _alone(phrases)
     want = [(p, " ".join(p.lower().split())) for p in phrases]
     out, on = [], {}
+    set_as = {p: re.compile(r"\b%s\b" % re.escape(q) if len(q) < 4 else as_set(q)) for p, q in want}
     with opened((target, "")) as pdf:
         for i in range(len(pdf)):
             pg = pdf[i]
-            t = " ".join((pg.get_textpage().get_text_range() or "").lower().split())
+            t = (pg.get_textpage().get_text_range() or "").lower()
             pg.close()
             for p, q in want:
-                if re.search(r"\b%s\b" % re.escape(q), t) if len(q) < 4 else q in t:
+                if set_as[p].search(t):
                     on.setdefault(("page", p), []).append(i + 1)
     book = Book((target, ""))
     for n, pg in enumerate(book.pages, 1):
@@ -968,7 +989,7 @@ def remove(src, target: str, boxes: dict, marks: list, gone: dict, uid: str, pic
     if not boxes:
         raise PdfError("Nothing is marked for removal.")
     told = words_in(src, boxes)
-    parts = [x for rows in told.values() for row in rows for x in (row, *re.split(r"[:;,|]\s", row))]
+    parts = [_closed(x) for rows in told.values() for row in rows for x in (row, *(w for w in re.split(r"[:;,|]\s", row) if not SHEET.fullmatch(_bare(w))))]
     phrases = sorted({w for w in map(_bare, parts) if len(w.replace(" ", "")) >= 2}, key=len, reverse=True)
     by: dict = {}
     for m in marks:
@@ -1048,7 +1069,7 @@ def find(src, words: list, pages: list | None = None, whole: bool = False, most:
             chars = "".join(chr(praw.FPDFText_GetUnicode(tp.raw, i)) if praw.FPDFText_GetUnicode(tp.raw, i) else " " for i in range(count)).lower()
             frame, turn = visible(pg), pg.get_rotation()
             for w in words:
-                pat = re.compile(r"\s+".join(re.escape(x) for x in w.lower().split()))
+                pat = re.compile(as_set(w))
                 for m in pat.finditer(chars):
                     a, b = m.span()
                     if whole and (a and chars[a - 1].isalnum() or b < count and chars[b].isalnum()):

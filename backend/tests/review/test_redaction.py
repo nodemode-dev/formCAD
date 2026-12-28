@@ -152,6 +152,29 @@ def test_a_box_that_takes_the_comma_along_still_clears_the_name_from_the_bookmar
     assert r["bookmarks"] == 1 and r["still"] == [] and b"Secret" not in everything(out)
 
 
+def test_a_sheet_number_beside_a_name_stays_in_the_bookmarks_unless_it_is_marked_alone(doc, tmp_path):
+    src = tmp_path / "s.pdf"
+    src.write_bytes(pdfs.sheets(2, words=lambda i: ("Client: Jo Ek, B-20", "B-20")[i], more=[b"null", b"<< /Type /Outlines /First 10 0 R /Last 10 0 R /Count 1 >>", b"<< /Title (B-20 Hall of Jo Ek) /Parent 9 0 R /Dest [3 0 R /Fit] >>"],
+                    catalog=b"/Outlines 9 0 R"))
+    sid = pdfs.add_set(doc, src)
+    for page, want in ((1, "B-20 Hall of \u2588\u2588\u2588\u2588\u2588"), (2, "\u2588\u2588\u2588\u2588 Hall of Jo Ek")):
+        out = tmp_path / ("%d.pdf" % page)
+        r = doc.post("/review/sets/%s/redact" % sid, {"path": str(out), "places": [{"page": page, "box": box(55, 55, 300, 75, 297 * MM)}]})
+        assert PdfReader(str(out)).outline[0].title == want and not [x for x in r["still"] if x["where"] == "bookmarks"]
+
+
+def test_a_name_with_spaced_letters_or_broken_over_two_lines_is_found_and_told(doc, tmp_path):
+    lines = b"BT /F1 12 Tf 50 350 Td (S O L V E I G) Tj 0 -60 Td (Drawn for Sol-) Tj 0 -14 Td (veig Holm) Tj 0 -60 Td (Solveig) Tj 0 -40 Td (So live in good houses) Tj ET"
+    sid = pdfs.add_set(doc, source(tmp_path, lines))
+    got = doc.post("/review/sets/%s/redact/mark" % sid, {"words": ["solveig"], "whole": True})["result"]
+    assert got["places"] >= 3
+    r = doc.post("/review/sets/%s/redact" % sid, {"path": str(tmp_path / "all.pdf")})
+    left = words(tmp_path / "all.pdf")
+    assert r["still"] == [] and "veig" not in left and "S O L" not in left and "good houses" in left
+    r = cut(doc, sid, tmp_path / "one.pdf", [box(45, 345, 160, 365)])
+    assert {(x["where"], x["text"]) for x in r["still"]} == {("page", "SOLVEIG")}
+
+
 def test_a_picture_that_another_page_only_names_does_not_travel_along(doc, tmp_path):
     res = b"/Resources << /XObject << /Im 7 0 R >> >>"
     objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>", b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R %s >>" % res, pdfs.stream(b"q 160 0 0 120 20 20 cm /Im Do Q"),
