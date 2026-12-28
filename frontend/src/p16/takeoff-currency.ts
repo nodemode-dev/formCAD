@@ -27,6 +27,7 @@ class AskMoney extends Dialog {
   private readonly rates = new Map<string, HTMLInputElement>();
   private table: Json = {};
   private day = '';
+  private fresh = false;
   private taken = new Map<string, string>();
   private resolve: ((v: Money | null) => void) | null = null;
 
@@ -44,6 +45,7 @@ class AskMoney extends Dialog {
     this.need = need;
     this.table = {};
     this.day = '';
+    this.fresh = false;
     this.taken.clear();
     this.signs.clear();
     this.rates.clear();
@@ -101,19 +103,33 @@ class AskMoney extends Dialog {
     this.check();
   }
 
-  private worth(from: string, to: string): string {
+  private banked(from: string, to: string): string {
     const a = Number(this.table[from]), b = Number(this.table[to]);
-    if (a > 0 && b > 0) return short(b / a);
-    const had = Number(this.need.had?.[from]);
-    return to === this.need.to && had > 0 ? short(had) : '';
+    return a > 0 && b > 0 ? short(b / a) : '';
   }
 
-  private fill(got: Json): void {
+  /** The rate of the job goes before one that the bank gave on another day; only rates that a person asks for now take its place. */
+  private worth(from: string, to: string): string {
+    const had = to === this.need.to ? Number(this.need.had?.[from]) : 0, own = had > 0 ? short(had) : '';
+    return this.fresh ? this.banked(from, to) || own : own || this.banked(from, to);
+  }
+
+  private source(): string {
+    const to = this.target(), all = [...this.rates.keys()], today = new Date().toISOString().slice(0, 10);
+    const bank = all.filter((c) => this.banked(c, to) === this.rates.get(c)?.value), own = all.filter((c) => !bank.includes(c));
+    if (!bank.length) return today;
+    return own.length ? `European Central Bank, ${this.day} (${bank.join(', ')}); typed ${today} (${own.join(', ')})` : `European Central Bank, ${this.day}`;
+  }
+
+  private fill(got: Json, fresh = false): void {
+    this.fresh = fresh;
     this.table = got.rates as Json;
     this.day = String(got.date);
     this.paint();
-    const none = this.wanted().filter((c) => !Number(this.table[c]));
-    this.rep.set([`${t('Rates of')} ${this.day}, ${t('European Central Bank')}. ${t('They are for information only. When a contract names a rate, type that one.')}`, none.length ? `${t('The bank has no rate for')} ${none.join(', ')}.` : '']);
+    const to = this.target(), none = this.wanted().filter((c) => !Number(this.table[c]));
+    const kept = this.wanted().filter((c) => this.banked(c, to) && this.taken.has(c) && this.rates.get(c)?.value !== this.banked(c, to));
+    this.rep.set([`${t('Rates of')} ${this.day}, ${t('European Central Bank')}. ${t('They are for information only. When a contract names a rate, type that one.')}`,
+      kept.length ? `${t('The rate this job had stays for')} ${kept.join(', ')}.` : '', none.length ? `${t('The bank has no rate for')} ${none.join(', ')}.` : '']);
   }
 
   private check(): void {
@@ -125,15 +141,14 @@ class AskMoney extends Dialog {
     const yes = await confirmAction(t('FormCAD goes online for this'), t('FormCAD will pull the rates of the day from the web: one small file of the European Central Bank, www.ecb.europa.eu. Nothing of your drawing, your prices or your name is sent. As with every web page, the bank sees your internet address.'), t('Get the rates'));
     if (!yes) return;
     this.rep.set([t('Asking the European Central Bank...')]);
-    try { this.fill(await req<Json>('POST', `${URL}/rates/online`, { agree: true })); } catch (e) { this.rep.set([text(e)], true); }
+    try { this.fill(await req<Json>('POST', `${URL}/rates/online`, { agree: true }), true); } catch (e) { this.rep.set([text(e)], true); }
   }
 
   private take(): void {
     this.check();
     if (this.ok.disabled) return;
     const rates = Object.fromEntries([...this.rates].map(([c, r]) => [c, String(typed(r.value))]));
-    const bank = [...this.rates.keys()].some((c) => this.taken.get(c) === this.rates.get(c)?.value) && !!this.day;
-    this.finish({ to: this.target(), signs: Object.fromEntries([...this.signs].map(([s, p]) => [s, p.value])), rates, source: bank ? `European Central Bank, ${this.day}` : new Date().toISOString().slice(0, 10) });
+    this.finish({ to: this.target(), signs: Object.fromEntries([...this.signs].map(([s, p]) => [s, p.value])), rates, source: this.source() });
   }
 
   private finish(v: Money | null): void {
