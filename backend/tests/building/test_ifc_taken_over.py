@@ -73,6 +73,20 @@ def test_an_ifc2x3_model_becomes_editable_with_the_published_worker(docs, bim, t
     assert path.read_bytes() == before
 
 
+def test_walls_that_change_their_volume_when_they_are_joined_are_named(docs, bim, tmp_path):
+    doc = docs()
+    items = [{"cls": "IfcWall", "name": "Long", "at": (0, 0, 0), "size": (4000, 300, 3000)}, {"cls": "IfcWall", "name": "Short", "at": (4000, 0, 0), "size": (300, 3000, 3000)}]
+    h, out = take(doc, open_model(doc, F.write(tmp_path / "corner.ifc", items)))
+    from app.building import solids
+
+    E = {e["name"]: e for e in h["elements"].values()}
+    sh = solids.Shapes(h)
+    now = {n: sh.volume(e) / 1e9 for n, e in E.items()}
+    was = {"Long": 3.6, "Short": 2.7}
+    assert {r["name"] for r in out["other_volume"]} == {n for n in was if abs(now[n] - was[n]) > 0.005 * max(now[n], was[n])}
+    assert all(r["now_m3"] == pytest.approx(now[r["name"]], abs=1e-3) for r in out["other_volume"]) and (not out["other_volume"] or "another volume" in out["note"])
+
+
 def test_levels_of_an_ifc2x3_model_are_read_with_the_published_worker(docs, bim, tmp_path, monkeypatch):
     older(monkeypatch)
     from app.bim import links, store

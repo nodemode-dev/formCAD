@@ -94,7 +94,7 @@ export function modelsPanel(): DockPanel {
         if (!selected || selected === 'B') return;
         void bim.call<Json>('POST', `models/${encodeURIComponent(selected)}/to-building`).then((r) => {
           const x = (r?.result ?? {}) as Json;
-          if (r) adoptNote.set(`${((x.added ?? []) as string[]).length} ${t('elements added')}${((x.failed ?? []) as Json[]).length ? `, ${((x.failed ?? []) as Json[]).length} ${t('could not be made editable')}` : ''}`);
+          if (r) adoptNote.set(`${((x.added ?? []) as string[]).length} ${t('elements added')}${((x.failed ?? []) as Json[]).length ? `, ${((x.failed ?? []) as Json[]).length} ${t('could not be made editable')}` : ''}.${x.note ? ` ${message(String(x.note))}` : ''}`);
         });
       })), adoptNote.el);
 
