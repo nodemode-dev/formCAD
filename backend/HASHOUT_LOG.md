@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Records inside records, panels and quiet texts · v1.4.0 (app/bim/ifctext.py, app/building/curtainparts.py, app/review/redact.py, app/doc/kinds/mleader.py)
+
+**Records inside records.** The reader of the BIM worker turns a record written inside another one into a pointer to the outer record. `mend` puts the text of the first file back after a save, in the app, so no new worker is needed. `cut_off` looks at the end of the file only.
+
+**Panels** of a curtain wall are kept by "row-column"; an edit changes only the ones it names, and glass takes an entry away. In IFC they are one line in FormCAD_Curtain besides their own plates.
+
+**Quiet texts.** After letters are taken out, moves and gaps wait until something is shown again and are written as one. A string of moves from letter to letter would spell the widths of the word.
+
+**Multileaders** have a `rotation` of the text and its short line; ROTATE turns it, a mirror keeps the text readable.
+
+**Braces.** `checks` names what a brace runs through. Two braces that cross are left to the clash check, since that is how most are built.
+
 ## Closed shells, eaves and turned axes · v1.3.0 (app/part/features_core.py, app/part/tree.py, app/building/edges.py, app/cmd/hatch_support.py)
 
 **Closed shell.** Asked for a wall without an open face, the kernel gives the offset body, which is the room inside. `hollow` cuts it out of the body in the app, so no new kernel release is needed. Outward has no such way and asks for an open side.
