@@ -21,9 +21,12 @@ interface Sel { a: Pos; b: Pos }
 const SIZE_MIN = 13;
 const SIZE_MAX = 36;
 
+/** The number behind \\c holds blue, green and red; the colour of a page holds them the other way round. */
+const swapped = (n: number): number => ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff);
+
 const cssColor = (c: string): string => {
   if (c.startsWith('i:')) return ACI_CSS[Number(c.slice(2))] ?? '#a0a0a0';
-  if (c.startsWith('r:')) return `#${(Number(c.slice(2)) & 0xffffff).toString(16).padStart(6, '0')}`;
+  if (c.startsWith('r:')) return `#${swapped(Number(c.slice(2))).toString(16).padStart(6, '0')}`;
   return '';
 };
 
@@ -223,7 +226,7 @@ export class MTextEditor {
       this.edit.focus();
     });
     this.colorPick.addEventListener('input', () => {
-      const n = parseInt(this.colorPick.value.slice(1), 16);
+      const n = swapped(parseInt(this.colorPick.value.slice(1), 16));
       this.patchFmt({ c: `r:${n}` });
     });
     this.justSel.addEventListener('change', () => { this.props.attachment = Number(this.justSel.value); this.layout(); this.edit.focus(); });

@@ -66,3 +66,26 @@ def test_drawing_properties_and_text_columns_stay_in_a_dxf(engine, tmp_path, ver
     assert list(out.header.custom_vars) == [("Client", "Miller & Son")]
     texts = list(out.modelspace().query("MTEXT"))
     assert texts and texts[0].has_columns and texts[0].all_columns_plain_text().split() == ["one", "two", "three"]
+
+
+@pytest.mark.parametrize("version", ["R2000", "R2010"])
+def test_empty_columns_of_a_text_are_no_texts_of_their_own(engine, tmp_path, version):
+    src = ezdxf.new(version)
+    src.modelspace().add_mtext_dynamic_manual_height_columns("alpha beta " * 20, width=44, gutter_width=6, heights=[25, 20, 15, 12], dxfattribs={"insert": (7, 9), "char_height": 3})
+    src.saveas(tmp_path / "0.dxf")
+    for k in range(2):
+        doc = engine.open_doc(tmp_path / ("%d.dxf" % k))
+        assert doc.only("mtext")["columns"]["count"] == 4
+        doc.type("LINE", "0,0", "9,%d" % k, "")
+        doc.post("/save", {"path": str(tmp_path / ("%d.dxf" % (k + 1)))})
+
+
+def test_a_true_colour_inside_a_text_is_read_as_other_programs_write_it():
+    from types import SimpleNamespace
+
+    from app.text import mtext
+
+    for code, seen in (("255", (255, 0, 0)), ("16711680", (0, 0, 255)), ("1348010", (170, 145, 20))):
+        st = SimpleNamespace(ckey=None)
+        mtext._code("c", code, st)
+        assert st.ckey == ("rgb", *seen)

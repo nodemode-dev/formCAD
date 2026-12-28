@@ -218,6 +218,8 @@ class _Reader:
         tall = self.num(p, a, 46)
         _sound(*at, h, turn, wide, gap, tall)
         words = "".join([v[a + i] for i in p.more] + [v[a + p.at[1]]])
+        if not words:
+            raise _Leave  # It may be an empty column of another text, which only the full reader knows.
         if "\r" in words or len(p.more) and max(p.more) > p.at[1]:
             raise _Leave
         if "\\U+" in words or "^" in words:

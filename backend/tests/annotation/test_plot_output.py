@@ -114,3 +114,21 @@ def test_a_plot_with_an_unknown_paper_is_refused_with_a_reason(engine, mm):
     body = r.json() if r.status_code < 400 else {"state": "error", "message": r.text}
     assert body.get("state") != "done"
     assert "Napkin" in (body.get("message") or "")
+
+
+@pytest.mark.parametrize("kind", ["pdf", "svg"])
+@pytest.mark.parametrize("lies_on", ["0", "Hidden", "Shown"])
+def test_a_part_of_a_block_is_printed_when_its_own_layer_is(engine, mm, kind, lies_on):
+    mm.command("layer", name="Hidden", plot=False)
+    mm.command("layer", name="Shown", plot=True)
+    for layer, long, y in (("0", 90, 0), ("Hidden", 70, 20), ("Shown", 50, 40)):
+        mm.type("CLAYER", layer)
+        mm.type("LINE", "0,%d" % y, "%d,%d" % (long, y), "")
+    mm.type("BLOCK", "Mark", "0,0", "ALL", "")
+    mm.type("ERASE", "ALL", "")
+    mm.type("CLAYER", lies_on)
+    mm.type("INSERT", "Mark", "5,5", "1", "1", "0")
+    _job, data = R.plot(engine, mm, kind if kind == "pdf" else "plot", page_request(**({} if kind == "pdf" else {"output": "svg"})))
+    unit = PT_PER_MM if kind == "pdf" else 1.0
+    rows = [round(R.longest([s]) / unit, 2) for s in (R.pdf_segments(data) if kind == "pdf" else R.svg_segments(data))]
+    assert (90.0 in rows, 70.0 in rows, 50.0 in rows) == (lies_on != "Hidden", False, True)

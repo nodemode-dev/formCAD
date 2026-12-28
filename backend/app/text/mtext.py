@@ -298,7 +298,7 @@ def _code(d, arg, st):
         v = _num(arg)
         if v is not None and 0 <= int(v) <= 0xFFFFFF:
             n = int(v)
-            st.ckey = ("rgb", (n >> 16) & 255, (n >> 8) & 255, n & 255)
+            st.ckey = ("rgb", n & 255, (n >> 8) & 255, (n >> 16) & 255)  # The number holds blue, green and red, unlike the colour of an object.
     elif d == "A":
         v = _num(arg)
         if v is not None and int(v) in (0, 1, 2):
