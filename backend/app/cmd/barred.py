@@ -127,6 +127,8 @@ def refusal(runner, spec) -> str:
         return ""
     name = spec.name
     if who == "agent":
+        if name == "appload":
+            return lisp_refusal(runner)
         return "%s is not available to outside agents; use the FormCAD window." % name.upper() if name in AGENT_BARRED else ""
     if name in MACRO_NAMES:
         return ""

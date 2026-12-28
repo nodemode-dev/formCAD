@@ -1,8 +1,11 @@
+from contextlib import contextmanager
+
 from app.doc.entities import Entity, field_names
 from app.doc.fastcopy import identical
 
 BLANKS = (list, dict, tuple)
 MAX_STEPS = 2000
+MAX_CALL = 50000
 MAX_MARKS = 1000
 
 
@@ -119,6 +122,23 @@ class UndoManager:
         self.auto = True
         self.combine_view = True
         self.combine_layer = True
+        self.most = MAX_STEPS
+
+    @contextmanager
+    def room(self):
+        """Keeps many more steps while a call of an agent works that may have to be taken back whole."""
+        was, self.most = self.most, MAX_CALL
+        try:
+            yield
+        finally:
+            self.most = was
+            self._trim()
+
+    def _trim(self) -> None:
+        drop = len(self.steps) - self.most
+        if drop > 0:
+            del self.steps[:drop]
+            self.marks = [m - drop for m in self.marks if m - drop >= 0]
 
     def bits(self) -> int:
         b = 0
@@ -156,10 +176,7 @@ class UndoManager:
         if self.control == "one":
             self.steps = [step]
             self.marks = []
-        drop = len(self.steps) - MAX_STEPS
-        if drop > 0:
-            del self.steps[:drop]
-            self.marks = [m - drop for m in self.marks if m - drop >= 0]
+        self._trim()
 
     def begin_group(self) -> None:
         if self.group is not None:
@@ -174,10 +191,7 @@ class UndoManager:
         if g.before:
             self.marks = [m for m in self.marks if m <= len(self.steps)]
             self.steps.append(g)
-            drop = len(self.steps) - MAX_STEPS
-            if drop > 0:
-                del self.steps[:drop]
-                self.marks = [m - drop for m in self.marks if m - drop >= 0]
+            self._trim()
         return True
 
     def add_mark(self) -> bool:

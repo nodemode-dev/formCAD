@@ -54,11 +54,27 @@ def _merge(doc, first: int, label: str) -> None:
         undo.marks = [m for m in undo.marks if m <= first]
 
 
+def runs_script(name: str, args: dict) -> bool:
+    """Whether a call starts a script, by its own tool, as a command or typed, also as the answer to SCRIPT."""
+    from app.cmd import registry
+
+    if name == "formcad_script":
+        return True
+    if name == "formcad_command_line":
+        word = ops.document(str(args.get("document") or "")).get_runner().command_name() or str(args.get("text") or "").lstrip().partition(" ")[0]
+    else:
+        word = str(args.get("command") or "") if name == "formcad_execute" else forms.command_of(name)
+    spec = registry.resolve(word.lstrip("'"))
+    return spec is not None and spec.name in ("script", "rscript")
+
+
 def stop_script(doc) -> None:
     from app.cmd import script
 
     with doc.lock:
-        script.stop(doc.get_runner(), quiet=True)
+        runner = doc.get_runner()
+        script.stop(runner, quiet=True)
+        runner.cancel_run(quiet=True)
 
 
 def _back(doc, first: int) -> int:
