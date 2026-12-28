@@ -20,6 +20,16 @@ describe('colours inside one object', () => {
     expect(colours(block)).toHaveLength(4);
   });
 
+  it('draws what follows the coloured ground of a text after it, so that it covers the lines below', () => {
+    let splits = 0;
+    const none = { vertex: () => undefined, pair: () => undefined };
+    const data = { line: none, tri: none, quad: { quad: () => undefined }, split: () => { splits++; } };
+    const ctx = { ox: 0, oy: 0, wpp: 1, tol: 0.1, lwOn: false, lwK: 1, trOn: false, fillOn: false, dashOn: false, ltScale: 1 };
+    const ground = { t: 'fill', rings: [[0, 0, 10, 0, 10, 4, 0, 4]], c: [255, 128, 0], back: true };
+    new Emitter(ctx as never).emit({ ...base, kind: 'mtext', geom: null, prims: [ground, { t: 'pl', pts: [0, 1, 10, 1] }] } as never, data as never);
+    expect(splits).toBe(2);
+  });
+
   it('draws the lines of a text or a dimension in their own colours', () => {
     const prims = [{ t: 'pl', pts: [0, 0, 10, 0], c: [255, 0, 0] }, { t: 'pl', pts: [0, 1, 10, 1] }, { t: 'fill', rings: [[0, 2, 10, 2, 10, 4, 0, 4]], c: [0, 0, 255] }];
     expect(colours({ ...base, kind: 'dimension', geom: null, prims })).toHaveLength(3);

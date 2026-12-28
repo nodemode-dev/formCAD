@@ -274,6 +274,11 @@ export class Emitter {
       this.data.split();
       this.flag = flag;
       this.col = col;
+    } else if (p.t === 'fill' && p.back) {
+      // The coloured ground of a text covers the lines below it, so what comes after is drawn after it.
+      this.data.split();
+      fillRings(p.rings, (a, b, c, d, e, f) => this.tri(a, b, c, d, e, f));
+      this.data.split();
     } else if (p.t === 'fill') {
       if (this.ctx.fillOn) fillRings(p.rings, (a, b, c, d, e, f) => this.tri(a, b, c, d, e, f));
       else for (const ring of p.rings) this.chain(ring, true);

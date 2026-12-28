@@ -23,7 +23,9 @@ HELP = """usage: formcad-engine <command> [options]
   commands [FILTER] [--compact]       print the command catalogue as JSON
   mcp [--connect HOST:PORT|auto] [--tools core|more|all] [--read-only]
                                       MCP server on standard input and output; core is the short list, more adds
-                                      every studio's tools, all adds one tool for each command
+                                      every studio's tools, all adds one tool for each command the agents may
+                                      call directly; with the profile full that is every one, and
+                                      formcad_execute runs the others
   tool NAME ['{json}'] [--dry-run] [--read-only] [--connect HOST:PORT|auto]
                                       call one agent tool or command and print its answer; with --connect in the
                                       FormCAD that is running

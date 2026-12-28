@@ -397,7 +397,7 @@ class Guided {
     const words = this.input.value.trim(), note = words ? null : this.note;
     const on = (this.mode !== 'off' || !!this.note || this.at >= 0) && !!docStore.current();
     setHidden(this.root, !on);
-    setClass(this.hosts.root, 'has-guided', on && this.mode !== 'off');
+    setClass(this.hosts.root, 'has-guided', on);
     setClass(this.hosts.root, 'is-guided-folded', this.folded);
     if (!on) { if (this.ringed) this.unring(); return; }
     const region = this.at >= 0 ? this.round[this.at] : null;
