@@ -42,6 +42,32 @@ def test_what_stands_in_something_is_named(house, what, said):
     assert {(i, p) for i, _o, p in told(house)} == {(new, said)}
 
 
+HEB, HEA = dict(profile="HEB300"), dict(profile="HEA200")
+
+
+@pytest.mark.parametrize("one, other, said", [
+    (dict(kind="wall", start=[0, 9000], end=[6000, 9000], thickness=300), dict(kind="wall", start=[0, 9300], end=[6000, 9300], thickness=400), "stands in another wall"),
+    (dict(kind="wall", start=[0, 9000], end=[6000, 9000], thickness=300), dict(kind="wall", start=[0, 9350], end=[6000, 9350], thickness=400), ""),
+    (dict(kind="wall", start=[0, 9000], end=[4000, 9000], thickness=300), dict(kind="wall", start=[3900, 9000], end=[8000, 9000], thickness=300), ""),
+    (dict(kind="column", at=[0, 9000], **HEB), dict(kind="column", at=[160, 9000], **HEB), "stands in another column"),
+    (dict(kind="column", at=[0, 9000], **HEB), dict(kind="column", at=[290, 9000], **HEB), ""),
+    (dict(kind="beam", start=[0, 9000], end=[6000, 9000], **HEA), dict(kind="beam", start=[1000, 9000], end=[7000, 9000], **HEA), "lies in another beam"),
+    (dict(kind="beam", start=[0, 9000], end=[6000, 9000], **HEA), dict(kind="beam", start=[5900, 9000], end=[12000, 9000], **HEA), ""),
+    (dict(kind="beam", start=[0, 9000], end=[6000, 9000], **HEA), dict(kind="beam", start=[0, 9200], end=[6000, 9200], **HEA), ""),
+])
+def test_side_by_side_is_told_from_partly_in_each_other(house, one, other, said):
+    house.add(**one)
+    new = house.add(**other)
+    assert {(i, p) for i, _o, p in told(house)} == ({(new, said)} if said else set())
+
+
+def test_the_same_object_twice_at_one_place_is_named(house):
+    first = house.add(kind="object", definition="table", at=[6000, 3000])
+    second = house.add(kind="object", definition="table", at=[6000, 3000])
+    house.add(kind="object", definition="chair", at=[6000, 3000])
+    assert {frozenset((i, o)) for i, o, _p in told(house)} == {frozenset((first, second))}
+
+
 def test_openings_over_each_other(house):
     door = house.add(kind="door", host=house.sides[0], at=1500)
     window = house.add(kind="window", host=house.sides[0], at=2000)

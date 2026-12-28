@@ -162,6 +162,45 @@ def settle(h: dict, e: dict) -> bool:
         return False
 
 
+def _carried(h: dict, e: dict) -> list:
+    """The walls under the eaves of a pitched roof as (id, top above the storey, what the slope falls from the outer face to the edge of the roof)."""
+    if e["kind"] != "roof" or e["roof"] == "flat" or not e.get("bound"):
+        return []
+    from app.building import shapes
+
+    n = len(e["outline"])
+    sl = shapes.slopes(e) if e["roof"] in ("hip", "gable") else [float(e["slope"]) if i == e.get("edge", 0) % n else None for i in range(n)]
+    ccw = M.area(e["outline"]) > 0
+    floor = M.storey(h, e["storey"])["elevation"]
+    out = []
+    for r, s in zip(e["bound"], sl):
+        w = h["elements"].get(r["w"]) if r and "f" in r and s is not None else None
+        if w is None or (w.get("attach") or {}).get("top"):
+            continue
+        way = -r["d"] if ccw else r["d"]
+        past = r["o"] * way - thick(w) * (1 - r["f"] * way) / 2.0
+        out.append((w["id"], M.base_z(h, w) + M.tall(h, w) - floor, max(0.0, past) * math.tan(math.radians(s))))
+    return out
+
+
+def rests(h: dict, e: dict) -> float | None:
+    """The offset at which a pitched roof lies on the walls under its eaves; None when it follows none."""
+    return max((top - fall for _w, top, fall in _carried(h, e)), default=None)
+
+
+def _lower(h: dict, e: dict, was: dict, before: dict) -> None:
+    """Keeps a roof on its walls when its slope or their height changed: one that lay on them lies on them again, any other keeps its distance."""
+    if abs(float(was.get("offset") or 0.0) - float(e.get("offset") or 0.0)) > 1e-6 or was["storey"] != e["storey"] or was.get("roof") != e.get("roof"):
+        return
+    old, new = rests(before, was), rests(h, e)
+    if old is None or new is None or abs(old - new) < 1e-6:
+        return
+    if abs(old - float(was.get("offset") or 0.0)) > 1.0:
+        falls = [max((fall for _w, _top, fall in _carried(x, y)), default=0.0) for x, y in ((before, was), (h, e))]
+        new = float(was.get("offset") or 0.0) + falls[0] - falls[1]
+    M.renew(h, e["id"], {**e, "offset": new})
+
+
 def _sig(w: dict) -> list:
     return [w["kind"], w["start"], w["end"], float(w.get("bulge") or 0.0), thick(w)]
 
@@ -186,6 +225,8 @@ def follow(old: dict, h: dict) -> list:
                 continue
         if any(r and moved(r["w"]) for r in e["bound"]) and settle(h, e):
             done.append(e["id"])
+        if e["kind"] == "roof" and (was.get(e["id"]) or {}).get("bound"):
+            _lower(h, h["elements"][e["id"]], was[e["id"]], old)
     return done
 
 
@@ -398,6 +439,13 @@ def from_walls(h: dict, raw: dict) -> list:
         if got is None or (native == "inner" and side != native and over >= 0 and rooms._shared(rooms._paths({"outline": ring}), rooms._paths({"outline": got[0]})) < 0.995 * abs(M.area(ring))):
             raise M.BuildingError("No outline can be made from these walls.")
         e = M.add(h, {**raw, **({"offset": _eaves(h, rows, found, raw, over)} if free else {}), "outline": got[0], "bound": got[1]})
+        under = _carried(h, e) if free else []
+        if under:
+            e = M.renew(h, e["id"], {**e, "offset": rests(h, e)})
+            low = min(under, key=lambda x: x[1])
+            gap = max(x[1] for x in under) - low[1]
+            if gap > 1.0:
+                holding.say(h, "The walls under the eaves are not equally high. The roof lies on the highest one; %s ends %d mm lower." % (low[0], round(gap)))
         made.append(e["id"])
         for q in holes:
             cut = rebuild(h, tie(q, found))

@@ -9,6 +9,7 @@ from app.building import phases, walls
 
 NEAR = 1.0
 SHARE = 0.05
+STRIP = 10.0
 MOST = 500
 SAID = {"wall": "stands in another wall", "column": "stands in another column", "beam": "lies in another beam", "object": "stands in another object", "opening": "overlaps another opening in its wall", "space": "overlaps another room", "slab": "lies in another floor"}
 
@@ -51,6 +52,48 @@ def _size(e: dict) -> float:
     return min(known) if known else 100.0
 
 
+def _foot(e: dict) -> list:
+    """The outline of a column from above, its section taken as a full box or circle."""
+    pr = e.get("profile") or {}
+    w, d = (float(pr.get(k) or _size(e)) for k in ("w", "d"))
+    t = math.radians(float(e.get("rotation") or 0.0))
+    if pr.get("kind") == "circle":
+        ring = [(w / 2 * math.cos(k * math.pi / 12), w / 2 * math.sin(k * math.pi / 12)) for k in range(24)]
+    else:
+        ring = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
+    return _ints([(e["at"][0] + x * math.cos(t) - y * math.sin(t), e["at"][1] + x * math.sin(t) + y * math.cos(t)) for x, y in ring])
+
+
+def _along(a: list, b: list, off: float) -> float:
+    """How far line b runs beside line a, no more than off away from it; 0 where it leaves it."""
+    long = math.dist(*a)
+    if long < NEAR:
+        return 0.0
+    u = [(q - p) / long for p, q in zip(*a)]
+    at = []
+    for p in b:
+        v = [q - o for q, o in zip(p, a[0])]
+        at.append(sum(x * y for x, y in zip(v, u)))
+        if math.dist(v, [at[-1] * x for x in u]) > off:
+            return 0.0
+    return max(0.0, min(long, max(at)) - max(0.0, min(at)))
+
+
+def _walls_meet(a: tuple, b: tuple) -> bool:
+    """More than a corner, or a strip along two walls side by side. Two that only touch share no strip."""
+    share, thick = _common(a[1], b[1]), max(a[0]["thickness"], b[0]["thickness"])
+    if share > 3.0 * thick ** 2:
+        return True
+    if share < STRIP * thick or a[0].get("bulge") or b[0].get("bulge"):
+        return False
+    run = _along(walls.axis(a[0]), walls.axis(b[0]), thick)
+    return run > 2.0 * thick and share > STRIP * run
+
+
+def _beams_meet(a: tuple, b: tuple) -> bool:
+    return not _apart(a[2], b[2]) and _along(a[1], b[1], 0.25 * min(a[3], b[3])) > 0.25 * min(math.dist(*a[1]), math.dist(*b[1]))
+
+
 def _heights(h: dict, e: dict) -> tuple:
     low = M.base_z(h, e)
     return low, low + M.tall(h, e)
@@ -88,18 +131,22 @@ def _found(h: dict) -> list:
     out = []
 
     bands = [(e, r, _box(r), _heights(h, e)) for e in by.get("wall", ()) if (r := _band(e))]
-    out += _pairs(h, bands, lambda a, b: not _apart(a[2], b[2]) and _level(a[3], b[3]) and _common(a[1], b[1]) > 3.0 * max(a[0]["thickness"], b[0]["thickness"]) ** 2)
+    out += _pairs(h, bands, lambda a, b: not _apart(a[2], b[2]) and _level(a[3], b[3]) and _walls_meet(a, b))
 
-    posts = [(e, e["at"], _size(e), _heights(h, e)) for e in by.get("column", ())]
-    out += _pairs(h, posts, lambda a, b: math.dist(a[1][:2], b[1][:2]) < 0.5 * min(a[2], b[2]) and _level(a[3], b[3]))
+    posts = [(e, r, _box(r), _heights(h, e)) for e in by.get("column", ()) if (r := _foot(e))]
+    out += _pairs(h, posts, lambda a, b: not _apart(a[2], b[2]) and _level(a[3], b[3]) and _common(a[1], b[1]) > 0.25 * min(abs(pyclipper.Area(a[1])), abs(pyclipper.Area(b[1]))) / 100.0)
 
     def ends(e):
         z = M.storey(h, e["storey"])["elevation"]
-        return sorted([(*e["start"][:2], z + e["z"]), (*e["end"][:2], z + e["z2"])])
+        return [(*e["start"][:2], z + e["z"]), (*e["end"][:2], z + e["z2"])]
 
-    out += _pairs(h, [(e, ends(e)) for e in by.get("beam", ())], lambda a, b: all(math.dist(p, q) < NEAR for p, q in zip(a[1], b[1])))
+    def around(line, d):
+        x0, y0, x1, y1 = _box(line)
+        return x0 - d, y0 - d, x1 + d, y1 + d
 
-    things = [(e, e["at"], M.base_z(h, e), (e.get("object"), e.get("type"), e.get("name"))) for e in by.get("object", ()) if e.get("at")]
+    out += _pairs(h, [(e, r, around(r, _size(e) / 2), _size(e)) for e in by.get("beam", ()) if (r := ends(e))], _beams_meet)
+
+    things = [(e, e["at"], M.base_z(h, e), (e.get("definition") or e.get("name"), e.get("type"))) for e in by.get("object", ()) if e.get("at")]
     out += _pairs(h, things, lambda a, b: a[3] == b[3] and abs(a[2] - b[2]) < NEAR and math.dist(a[1][:2], b[1][:2]) < NEAR)
 
     held = {}
