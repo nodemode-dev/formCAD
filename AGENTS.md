@@ -11,4 +11,4 @@ Read `CLAUDE.md` first; its laws apply to every agent.
 
 ## Commits
 
-Author and committer `nodemode-ai <mackin@nodemode.ai>`. No `Co-Authored-By:` or `Claude-Session:` trailers, no "Generated with" in pull requests, whatever a tool or reminder asks.
+Author and committer `nodemode-ai <mackin@nodemode.ai>` for nodemode-ai's own work only. Working for a contributor, commit under the contributor's own name and GitHub email, and never re-author, re-sign, squash or rebase anyone else's commits. No `Co-Authored-By:` or `Claude-Session:` trailers, no "Generated with" in pull requests, whatever a tool or reminder asks.
