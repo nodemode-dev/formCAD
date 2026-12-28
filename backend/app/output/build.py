@@ -241,6 +241,15 @@ class Cache:
         return out
 
 
+def printed(item: dict) -> bool:
+    """Whether anything of an object goes on paper. A block on a layer that is not printed still shows its parts on other layers."""
+    if item.get("plot", True):
+        return True
+    if item.get("kind") != "insert":
+        return False
+    return any(p.get("plot") is not False for p in (item.get("geom") or {}).get("parts") or []) or any(not p.get("noplot") for p in item.get("prims") or [])
+
+
 class SheetBuilder:
     def __init__(self, doc, req, spec, table, cache, output):
         self.doc = doc
@@ -443,6 +452,8 @@ class SheetBuilder:
             if depth > 4:
                 return
             for part in g["parts"]:
+                if part.get("plot") is False:
+                    continue
                 sub = pp
                 if "lw" in part or "color" in part:
                     sub = pp.derive(part)
@@ -617,7 +628,7 @@ class SheetBuilder:
             if paper and item["kind"] == "viewport":
                 self.draw_viewport(item, M)
                 self.spaceKey = saved
-            if not item.get("plot", True):
+            if not printed(item):
                 continue
             pp = ItemProps(self, item, M, vp, rec)
             info = texts.get(item["h"])
@@ -719,7 +730,7 @@ class SheetBuilder:
             rec = src["layers"].get(it["layer"])
             if rec is not None and (rec.get("frozen") or (not rec["on"] and not self.include_off)):
                 continue
-            if not it.get("plot", True) or it.get("bounds") is None:
+            if not printed(it) or it.get("bounds") is None:
                 continue
             out.append(it["bounds"])
         return out

@@ -54,6 +54,9 @@ def by_id(d, space: str, vp_id: int):
     return None
 
 
+WRITTEN = ("text", "mtext", "dimension", "mleader", "table")
+
+
 def drawn_box(doc, box):
     """The extents with every text as wide as it is drawn; an entity alone only estimates its width."""
     from app.display import shapes
@@ -63,8 +66,18 @@ def drawn_box(doc, box):
     if not box:
         return box
     d, ctx = doc.drawing, None
+    written: dict = {}
+
+    def writes(name: str) -> bool:
+        """Whether a block holds text, also in the blocks inside it."""
+        if name not in written:
+            written[name] = False
+            rec = d.table_get("blocks", name)
+            written[name] = rec is not None and any(q.kind in WRITTEN or q.kind == "insert" and writes(q.block) for q in d.entities("block:" + rec["name"]))
+        return written[name]
+
     for e in d.entities("model"):
-        if e.kind not in ("text", "mtext") or not e.visible or not d.layer_visible(e.layer):
+        if not (e.kind in WRITTEN or e.kind == "insert" and (e.attributes or writes(e.block))) or not e.visible or not d.layer_visible(e.layer):
             continue
         ctx = ctx or Context(doc, session_values())
         try:

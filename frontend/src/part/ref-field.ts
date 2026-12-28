@@ -48,6 +48,11 @@ export class RefSlotView {
       setText(q(this.pick, '.pp-pick-t'), t('Pick in view'));
       this.pick.addEventListener('click', () => deps.togglePick(this));
       body.append(this.pick, this.list);
+      if (slot.kind === 'edge' && slot.multi) {
+        const back = el<HTMLElement>('<p class="pp-note"></p>');
+        setText(back, t('Edges at the back can be picked too: turn the view and go on clicking.'));
+        this.row.append(back);
+      }
     } else if (slot.kind === 'sketch' || slot.kind === 'feature') {
       if (slot.multi) {
         this.boxes = el<HTMLElement>('<div class="pp-checks"></div>');

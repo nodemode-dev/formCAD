@@ -77,3 +77,49 @@ def test_text_clouds_and_arrays_lie_along_the_axes(doc):
     doc.type("-ARRAY", "L", "", "R", "1", "2", "10")
     a, b = (c["center"] for c in doc.entities("circle"))
     assert math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) == pytest.approx(30) and math.dist(a[:2], b[:2]) == pytest.approx(10)
+
+
+@pytest.mark.parametrize("line", [("0,0", "0,10"), ("0,0", "10,0"), ("3,1", "9,4")])
+@pytest.mark.parametrize("own", [False, True])
+def test_a_mirrored_ordinate_dimension_keeps_its_number(doc, line, own):
+    if own:
+        turned(doc)
+    doc.type("DIMORDINATE", "48,17", "X", "48,-9")
+    doc.type("DIMORDINATE", "48,17", "Y", "70,17")
+    doc.type("UCS", "W")
+    doc.type("MIRROR", "ALL", "", *line, "Y")
+    assert [e["measurement"] for e in doc.entities("dimension")] == pytest.approx([48, 17])
+
+
+@pytest.mark.parametrize("answers, turn", [(("R", "0,0", "40,0", "70"), 70), (("R", "10", "0,30"), 80), (("R", "0,0", "30,30", "P", "0,0", "0,9"), 45), (("0,30",), 90), (("25",), 25)])
+def test_rotate_reads_points_from_the_axis_as_it_reads_typed_angles(doc, answers, turn):
+    turned(doc)
+    doc.type("LINE", "0,0", "50,0", "")
+    doc.type("ROTATE", "ALL", "", "0,0", *answers)
+    e = doc.only("line")
+    assert math.degrees(math.atan2(e["end"][1] - e["start"][1], e["end"][0] - e["start"][0])) == pytest.approx(30 + turn)
+
+
+def test_hatch_lines_leader_texts_and_tables_follow_the_axes(doc):
+    turned(doc)
+    doc.type("RECTANG", "0,0", "50,50")
+    doc.type("-HATCH", "P", "ANSI31", "1", "45", "25,25", "")
+    assert math.degrees(doc.only("hatch")["pattern_angle"]) == pytest.approx(75)
+    doc.type("LEADER", "100,0", "120,20", "", "Note", "")
+    assert doc.only("mtext")["rotation"] == pytest.approx(THIRTY)
+    a, b = doc.only("leader")["points"][-2:]
+    assert way(a, b) == pytest.approx(30)
+    doc.type("TABLE", "3", "2", "200,0")
+    assert doc.only("table")["rotation"] == pytest.approx(THIRTY)
+
+
+def test_quick_dimensions_start_at_the_same_point_as_in_the_world(doc):
+    got = []
+    for own in (False, True):
+        if own:
+            turned(doc)
+        doc.type("RECTANG", "0,0", "50,30")
+        doc.type("QDIM", "L", "", "25,60")
+        e = doc.entities("dimension")[-1]
+        got.append([[round(v, 6) for v in e[k][:2]] for k in ("p13", "p14")])
+    assert all(near(p, at(*q)) for p, q in zip(got[1], got[0])), got

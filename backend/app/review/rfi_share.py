@@ -284,8 +284,9 @@ def _mark_in(R: dict, sid: str, row: dict, own: dict | None) -> dict:
 
 
 def _join_marks(R: dict, P: dict, pushed: dict) -> dict:
-    """Markups: whoever changed one since the last time counts; when both did, the later version counts, the replies of both stay, and other words of the earlier one stay as a reply."""
+    """Markups: whoever changed one since the last time counts; when both did, the later version counts, with the words of the one who changed them. The replies of both stay, and other new words of the earlier one stay as a reply. One that was changed is not taken away by somebody who did not see the change."""
     seen = (R.get("request_share") or {}).get("marks") or {}
+    words = (R.get("request_share") or {}).get("words") or {}
     files = {s["file"].casefold() for s in P["sets"]}
     told = {"in": 0, "out": 0}
     mine = {}
@@ -311,7 +312,7 @@ def _join_marks(R: dict, P: dict, pushed: dict) -> dict:
             P["dead_marks"].pop(nm)
         if a == b:
             continue
-        if row and not out and was and Q.set_of(R, {"file": str(row["file"])}):
+        if row and not out and was and b == was and Q.set_of(R, {"file": str(row["file"])}):
             P["marks"].pop(nm)
             P["dead_marks"][nm] = Q.ms()
             pushed[nm] = ""
@@ -325,9 +326,12 @@ def _join_marks(R: dict, P: dict, pushed: dict) -> dict:
         if row and out and a != was:
             first, second = (out, row) if _when(out["mark"].get("changed") or out["mark"].get("when")) > _when(row["mark"].get("changed") or row["mark"].get("when")) else (row, out)
             row = copy.deepcopy(first)
+            before = words.get(nm)
+            if before and before == _print(str(first["mark"].get("text") or "")):
+                row["mark"]["text"] = second["mark"].get("text") or ""
             said = {r.get("nm") or _print(r): r for v in (second, first) for r in v["mark"].get("replies") or []}
             other = str(second["mark"].get("text") or "")
-            if other and other != str(first["mark"].get("text") or ""):
+            if other and other != str(row["mark"].get("text") or "") and before != _print(other):
                 tag = "fc-%s" % hashlib.sha1((nm + other).encode()).hexdigest()[:32]
                 said[tag] = {"nm": tag, "author": "FormCAD", "when": second["mark"].get("changed") or second["mark"].get("when") or "", "text": "Two people changed this markup at the same time. The other words were: %s" % other}
             row["mark"]["replies"] = sorted(said.values(), key=lambda r: _when(r.get("when")))
@@ -495,7 +499,8 @@ def join(R: dict, d, P: dict, who: str, pushed: dict) -> dict:
     Q.index(R)
     told.update(marks_in=marks["in"], marks_out=marks["out"])
     here = {S.file_name(s).casefold() for s in R["sets"].values()}
-    new = {"desk": P["desk"], "marks": {nm: _print(row) for nm, row in P["marks"].items() if str(row["file"]).casefold() in here}, "sets": sorted({s["file"].casefold() for s in P["sets"]})}
+    shown = {nm: row for nm, row in P["marks"].items() if str(row["file"]).casefold() in here}
+    new = {"desk": P["desk"], "marks": {nm: _print(row) for nm, row in shown.items()}, "words": {nm: _print(str(row["mark"].get("text") or "")) for nm, row in shown.items()}, "sets": sorted({s["file"].casefold() for s in P["sets"]})}
     was = R.get("request_share") or {}
     if any(was.get(k) != v for k, v in new.items()):
         R["request_share"] = new

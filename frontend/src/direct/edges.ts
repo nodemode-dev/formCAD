@@ -17,6 +17,7 @@ abstract class EdgeTool implements Tool {
   protected hot: Picked | null = null;
   protected readonly trial: Trial;
   protected note = '';
+  protected readonly several: boolean = false;
 
   constructor(protected readonly host: DirectTools) {
     this.trial = new Trial(host, (bodies, changed) => {
@@ -57,7 +58,7 @@ abstract class EdgeTool implements Tool {
   }
 
   press(px: number, py: number, e: PointerEvent): boolean {
-    if (this.live) return true;
+    if (this.live) { this.further(px, py); return true; }
     const got = this.find(px, py);
     if (!got) { if (this.picked && !e.shiftKey) { this.picked = null; this.glow(); } return false; }
     const held = this.picked && this.picked.body === got.body ? this.picked : null;
@@ -71,6 +72,16 @@ abstract class EdgeTool implements Tool {
     if (e.shiftKey) { this.glow(); return false; }
     this.begin(px, py);
     return true;
+  }
+
+  /** After a click on one edge a click on another edge of that body adds it, and the size starts anew from there. */
+  private further(px: number, py: number): void {
+    const l = this.live, p = this.picked, got = this.several && l?.sticky && !l.typed && p ? this.find(px, py) : null;
+    if (!p || !got || got.body !== p.body || p.edges.includes(got.edges[0])) return;
+    this.drop();
+    p.edges = [...p.edges, got.edges[0]];
+    this.begin(px, py);
+    this.glow();
   }
 
   protected begin(px: number, py: number): void {
@@ -186,13 +197,14 @@ abstract class EdgeTool implements Tool {
 
 export class RoundTool extends EdgeTool {
   readonly id: string;
+  protected readonly several = true;
   private strip: RoundStrip | null = null;
   private readonly known = new Map<string, EdgeInfo>();
 
   constructor(host: DirectTools, private kind: 'fillet' | 'chamfer') { super(host); this.id = kind === 'fillet' ? 'round' : 'chamfer'; }
 
   protected words(): void {
-    this.host.strip.say(this.live ? 'Let go to finish, or type a size.' : 'Drag an edge to round it. Shift adds more edges.');
+    this.host.strip.say(this.live?.sticky ? 'Click more edges to add them, or type a size and press Enter.' : this.live ? 'Let go to finish, or type a size.' : 'Drag an edge to round it, or click the edges and type a size.');
     this.host.strip.value(this.label(), this.live ? fmt(this.size) : '', unitName());
     this.host.strip.set([{ id: 'fillet', label: 'Round', on: this.kind === 'fillet' }, { id: 'chamfer', label: 'Chamfer', on: this.kind === 'chamfer' }]);
   }

@@ -68,9 +68,9 @@ class Patched:
             out = orig_xf(prims, m, tag)
             if threading.get_ident() == me:
                 runs = cap.owned.get(id(prims))
-                if runs:
+                if runs and not (tag and tag.get("noplot")):
                     key = None
-                    if tag:
+                    if tag and "c" in tag:
                         key = ("c7",) if tag.get("c7") else ("r",) + tuple(tag["c"])
                     for src, gm, ck in runs:
                         cap.pending.append((src, compose(m, gm), ck if ck is not None else key))

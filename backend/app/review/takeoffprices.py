@@ -47,7 +47,7 @@ def unit(v, strict: bool = True) -> str:
     return ""
 
 
-SIGNS = {"€": "EUR", "£": "GBP", "¥": "", "$": "", "₹": "INR", "₺": "TRY", "₽": "RUB", "₩": "KRW", "₪": "ILS", "₴": "UAH", "zł": "PLN", "kč": "CZK", "us$": "USD", "a$": "AUD", "c$": "CAD", "nz$": "NZD", "r$": "BRL", "hk$": "HKD", "s$": "SGD", "fr": "CHF", "fr.": "CHF"}
+SIGNS = {"€": "EUR", "£": "GBP", "¥": "", "$": "", "₹": "INR", "₺": "TRY", "₽": "RUB", "₩": "KRW", "₪": "ILS", "₴": "UAH", "zł": "PLN", "kč": "CZK", "us$": "USD", "a$": "AUD", "au$": "AUD", "c$": "CAD", "ca$": "CAD", "mx$": "MXN", "nt$": "TWD", "nz$": "NZD", "r$": "BRL", "hk$": "HKD", "s$": "SGD", "fr": "CHF", "fr.": "CHF"}
 MARK = r"(?:[A-Z]{3}|(?:[A-Za-z]{1,2})?\$|[€£¥₹₺₽₩₪₴]|(?i:zł|kč|kr\.?|fr\.?|rs\.?))"
 MONEY = re.compile(r"(?P<a>%s)?\s*(?P<n>[-+]?\s*[\d.,'’ ]+(?:[eE][-+]?\d+)?)\s*(?P<b>%s)?\s*%%?" % (MARK, MARK))
 SHAPE = re.compile(r"(?P<int>\d{1,3}(?:(?P<g>[.,_])\d{3})(?:(?P=g)\d{3})*|\d{1,2}(?:,\d{2})+,\d{3}|\d*)(?:(?P<d>[.,])(?P<dec>\d*))?(?P<e>[eE][-+]?\d+)?")
@@ -482,7 +482,8 @@ def _turned(v: dict, to: str, rates: dict, source: str) -> dict:
     if not 1e-6 <= k <= 1e6:
         raise S.ReviewError("Say what one %s is worth in %s." % (was, to))
     told = ", ".join("%s %.10g" % (HEADS[c], v[c]) for c in COSTS if v.get(c))
-    return {**v, **{c: round(v[c] * k, 6) for c in COSTS if v.get(c)}, "currency": to, "origin": ("%s %s, 1 %s = %.6g %s%s" % (told, was, was, k, to, ", %s" % source if source else ""))[:300]}
+    first = "; before that %s" % v["origin"] if v.get("origin") else ""
+    return {**v, **{c: round(v[c] * k, 6) for c in COSTS if v.get(c)}, "currency": to, "origin": ("%s %s, 1 %s = %.6g %s%s%s" % (told, was, was, k, to, ", %s" % source if source else "", first))[:300]}
 
 
 def read_file(path: str, cur: str = "", signs: dict | None = None, to: str = "", rates: dict | None = None, source: str = "") -> dict:
@@ -532,7 +533,7 @@ def read_file(path: str, cur: str = "", signs: dict | None = None, to: str = "",
         unsure += [{"line": n, "name": name, "why": x} for x in doubts]
         plain += not said and not open_
         for m in open_[:1]:
-            asked.setdefault(m, {"sign": m, "could": list(Y.options(m)), "lines": 0, "first": "%s, %s" % (name, next(raw[k] for k in COSTS if m in raw.get(k, "")))})["lines"] += 1
+            asked.setdefault(m, {"sign": m, "could": list(Y.choices(m)), "lines": 0, "first": "%s, %s" % (name, next(raw[k] for k in COSTS if m in raw.get(k, "")))})["lines"] += 1
         if v["currency"]:
             others[v["currency"]] = others.get(v["currency"], 0) + 1
     missing = sorted(c for c in others if to and c != to and not number((rates or {}).get(c)))

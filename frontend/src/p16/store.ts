@@ -239,6 +239,10 @@ class BimStore {
     try { this.worker = await req<Json>('POST', '/api/bim/worker/install'); this.emit(); } catch (e) { toast(text(e), 'error'); }
   }
 
+  async workerJob(job: 'install/cancel' | 'remove'): Promise<void> {
+    try { this.worker = await req<Json>('POST', `/api/bim/worker/${job}`); this.emit(); } catch (e) { toast(text(e), 'error'); }
+  }
+
   setPick(p: Pick | null, many = false): void {
     const same = (p === null && this.pick === null) || (p && this.pick && p.model === this.pick.model && p.id === this.pick.id);
     const alone = !many && this.more.length > 0;

@@ -107,3 +107,46 @@ def test_typed_names_of_windows_open_them(page, api):
     box.fill("NEW")
     box.press("Enter")
     until(lambda: len(api.docs()) == count + 1, what="a new drawing")
+
+
+def test_escape_can_be_taken_back_while_a_length_is_measured(desk, page):  # noqa: F811
+    sheet = desk.api.get("/api/docs/%s/review" % desk.doc)["sets"][0]["id"]
+    desk.api.post("/api/docs/%s/review/takeoff/scale" % desk.doc, {"set": sheet, "pages": [1], "scale": 100})
+    desk.open("Measure")
+    desk.tool("Length")
+    desk.click((100, 100), (160, 100), (160, 140))
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    assert desk.items() == []
+    page.keyboard.press("Control+z")
+    page.wait_for_timeout(200)
+    page.keyboard.press("Enter")
+    assert len(desk.wait(1)[0]["pts"]) == 3
+
+
+def test_a_word_beside_a_tick_sets_the_tick_and_no_wall(plan, page):  # noqa: F811
+    plan.tool("wallbox")
+    word = page.locator(".bim-opts label:has(input[type=checkbox])").first
+    was = word.locator("input").is_checked()
+    r = word.bounding_box()
+    page.mouse.click(r["x"] + r["width"] - 6, r["y"] + r["height"] / 2)
+    page.wait_for_timeout(300)
+    assert word.locator("input").is_checked() is not was and not plan.rows("wall")
+
+
+def test_a_typed_place_is_shown_as_x_and_y(plan, page):  # noqa: F811
+    plan.tool("wall")
+    plan.tap(0, 0)
+    plan.to(2000, 0)
+    page.keyboard.type("4250,5")
+    until(lambda: "X 4250 · Y 5" in page.locator(".bim-start").inner_text(), 5, what="the place in words")
+    page.keyboard.press("Escape")
+
+
+def test_an_expression_with_spaces_is_typed_on_the_command_line(page, api):
+    new_drawing(page, api)
+    box = page.locator(".cv-cmd-input")
+    box.click()
+    page.keyboard.type("(* 6 7)")
+    page.keyboard.press("Enter")
+    until(lambda: "42" in str(api.state().get("history", api.state())), 8, what="the answer")

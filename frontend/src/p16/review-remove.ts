@@ -11,12 +11,28 @@ import { bim, type Json } from './store';
 export const isRemoval = (m: Json): boolean => m.subject === REMOVAL;
 const enc = encodeURIComponent;
 
+/** Each word that can still be read, with its places: the ones outside the sheets first, and those of names before those of ordinary words. */
+export function stillLines(rows: Json[]): string[] {
+  const by = new Map<string, { places: Set<string>; sheets: Set<number>; all: number }>();
+  for (const x of rows) {
+    const word = String(x.text ?? ''), at = by.get(word) ?? { places: new Set<string>(), sheets: new Set<number>(), all: 0 };
+    by.set(word, at);
+    if (x.page) { at.sheets.add(Number(x.page)); at.all = Math.max(at.all, Number(x.pages ?? 0)); } else at.places.add(t(String(x.where)));
+  }
+  return [...by].sort(([, a], [, b]) => b.places.size - a.places.size || a.all - b.all).map(([word, at]) => {
+    const some = [...at.sheets].slice(0, 5), all = Math.max(at.all, at.sheets.size);
+    const sheets = some.length ? [`${t('page')} ${some.join(', ')}${all > some.length ? `, ... (${all} ${t('sheets')})` : ''}`] : [];
+    return `${word ? `${word}: ` : ''}${[...at.places, ...sheets].join(', ')}`;
+  });
+}
+
 export function removeSection(): { root: HTMLElement; paint(): void } {
   const s = section('Remove for good');
+  s.root.classList.add('rvw-removal');
   const words = textField('Words to find', '');
   const whole = checkCtl('Whole words only', true);
   const count = note('');
-  const rep = reportBox(4);
+  const rep = reportBox(10);
   let busy = false;
   const mark = async (): Promise<void> => {
     const list = words.get().split(',').map((w) => w.trim()).filter(Boolean);
@@ -42,7 +58,7 @@ export function removeSection(): { root: HTMLElement; paint(): void } {
       const still = (r.still ?? []) as Json[], pics = r.as_pictures as number[];
       rep.set([`${String(r.path).split(/[\\/]/).pop()} · ${r.places} ${t('places cleared and checked')}`, `${r.letters} ${t('letters')} · ${r.lines} ${t('lines and areas')} · ${r.pictures} ${t('pictures')} · ${Number(r.notes) + Number(r.fields)} ${t('links, fields and markups')}`,
         pics.length ? `${t('These pages are pictures now, because their contents could not be taken apart:')} ${pics.join(', ')}` : '',
-        still.length ? `${t('The same words are still in:')} ${[...new Set(still.map((x) => (x.page ? `${t('page')} ${x.page}` : t(String(x.where)))))].slice(0, 12).join(', ')}` : ''].filter(Boolean), still.length > 0);
+        still.length ? [t('The same words are still in:'), ...stillLines(still)].join('\n') : ''].filter(Boolean), still.length > 0);
       bim.schedule(0);
     } catch (e) { rep.set([text(e)], true); }
     busy = false;

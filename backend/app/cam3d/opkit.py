@@ -1,8 +1,9 @@
 import math
 
 import numpy as np
+import pyclipper
 
-from app.cam import limits
+from app.cam import geom, limits
 from app.cam import toolpath as T
 from app.cam.limits import CamError
 from app.cam.ops import common
@@ -46,29 +47,32 @@ def off_flats(zs, faces, stl: float) -> list:
     return out
 
 
-def above_leave(zs, faces, stl: float, leave: float, top: float) -> list:
-    """A level between the stock to leave on a wall and the one on a floor would cut a flat face deeper than asked: it rises to that floor stock."""
-    out = []
-    for z in zs:
-        over = [f for f in faces if f + stl - LIFT < z < f + leave - 1e-9]
-        lifted = max(over) + leave + LIFT if over else z
-        out.append(lifted if lifted < top - LIFT else z)
-    return out
-
-
-def with_flats(zs, faces, leave: float, top: float, bottom: float, stl: float, step: float = 0.0) -> list:
-    """The levels and, for every flat face on the way down, one that leaves just the stock to leave on it. No level is deeper than the step."""
-    zs = above_leave(off_flats(zs, faces, stl), faces, stl, leave, top)
+def with_flats(zs, faces, leave: float, top: float, bottom: float, stl: float) -> list:
+    """The levels and, for every flat face on the way down, one that leaves just the stock to leave on it."""
+    zs = off_flats(zs, faces, stl)
     for f in faces:
         z = f + leave + LIFT
         if bottom - 1e-9 <= z < top - LIFT and not any(-LIFT < have - z < 0.02 for have in zs):
             zs.append(z)
-    zs = sorted(set(zs), reverse=True)
-    if step > 0:
-        for hi, lo in zip(zs, zs[1:]):
-            if hi - lo > step + 2 * LIFT:
-                zs += [z for z in above_leave([hi - step], faces, stl, leave, top) if lo < z < hi]
     return sorted(set(zs), reverse=True)
+
+
+class KeptFloors:
+    """The flat faces whose stock to leave a level would cut into. The tool stays off them there and goes on beside them, step by step."""
+
+    def __init__(self, surf, faces, leave: float, radius: float):
+        self.surf, self.faces, self.leave, self.radius = surf, faces, leave, radius
+        self.n, self.rings, self.off = 0, [], []
+
+    def at(self, z: float) -> tuple:
+        """Their outlines at a level and where the middle of the tool must not go. The levels are asked for from the top down."""
+        n = sum(z < f + self.leave - 1e-9 for f in self.faces)
+        if n > self.n:
+            t = self.surf.t[(self.surf.n[:, 2] > 1.0 - 1e-9) & np.isin(np.round(self.surf.t[:, 0, 2], 5), self.faces[self.n:n])]
+            self.rings = geom.boolean("union", self.rings + t[:, :, :2].tolist(), [], pyclipper.PFT_NONZERO)
+            self.off = geom.offset(self.rings, self.radius)
+            self.n = n
+        return self.rings, self.off
 
 
 def cutter_of(ctx) -> Cutter:

@@ -1,12 +1,15 @@
 import { docUrl, whenDrawn } from '../u8/net';
 import { commands } from '../ui/commands';
+import { docStore } from '../ui/doc-store';
 import { setDockArea } from '../ui/dock';
 import { el, q, setClass, setStyleVar, setText, store, stored } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { RowMore } from '../ui/row-more';
+import { view3d } from '../view3d/mount';
 import type { Viewport3D } from '../view3d/viewport';
 import { draws } from './draw';
 import { watchFields } from './fresh';
+import { placeWords } from './lengths';
 import { desk } from './sheet-desk';
 import { plan } from './plan-view';
 import { toolOptions } from './plan-options';
@@ -50,7 +53,7 @@ class BimStage {
   private tintSig = '';
   private sheetSeq = 0;
   private sheetUrl = '';
-  private turned3d = false;
+  private turned3d = '';
   private fitted = '';
   private open = false;
 
@@ -237,7 +240,7 @@ class BimStage {
     setClass(this.stage, 'is-bim', true);
     const on = this.stage.classList.contains('is-3d');
     if (!on) {
-      this.turned3d = true;
+      this.turned3d = docStore.activeId ?? '';
       commands.run('v3-toggle');
       for (let i = 0; i < 100 && this.open && !this.stage.classList.contains('is-3d'); i += 1) await new Promise((r) => setTimeout(r, 40));
       if (!this.open) return;
@@ -252,8 +255,8 @@ class BimStage {
     if (!this.stage || !this.open) return;
     this.open = false;
     this.layer?.setShown(false);
-    if (this.turned3d && this.stage.classList.contains('is-3d')) commands.run('v3-toggle');
-    this.turned3d = false;
+    if (this.turned3d && this.stage.classList.contains('is-3d') && !view3d()?.keeps(this.turned3d)) commands.run('v3-toggle');
+    this.turned3d = '';
     this.fitted = '';
     this.paint();
     this.vp?.setTopInset(0);
@@ -365,7 +368,7 @@ class BimStage {
     this.vp?.setTopInset(this.rowsHigh());
     const start = q(root, '.bim-start');
     setClass(start, 'is-off', !tools.tool && (bim.area !== 'model' || !this.empty()));
-    setText(start, tools.placing ? `${tools.typed} · ${t('Enter to place')}` : tools.tool ? `${t(tools.hint())}${tools.tool === 'wall' ? ` ${t('Or type a length, or a place such as 8000,6000.')}` : ''}` : t('To draw the first wall, choose Wall, then click where it starts and where it ends.'));
+    setText(start, tools.placing ? `${placeWords(tools.typed)} · ${t('Enter to place')}` : tools.tool ? `${t(tools.hint())}${tools.tool === 'wall' ? ` ${t('Or type a length, or a place such as 8000,6000.')}` : ''}` : t('To draw the first wall, choose Wall, then click where it starts and where it ends.'));
     setClass(this.sheetBox, 'is-off', bim.area !== 'sheets' || !this.open);
     const paper = this.open && (bim.area === 'review' || bim.area === 'takeoff');
     if (paper !== !reviewView.box.classList.contains('is-off')) { reviewView.show(paper); void reviewView.sync(); }

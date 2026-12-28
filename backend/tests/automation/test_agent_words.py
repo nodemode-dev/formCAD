@@ -118,6 +118,12 @@ JOBS = [
 ]
 
 
+def test_the_markups_of_a_bid_are_kept_when_asked(agent, job):
+    made = agent("takeoff_edit", {"what": "bid", "values": {"overhead": 12, "save": True}}, job)
+    kept = agent("takeoff_edit", {"what": "bid", "values": {}}, job)
+    assert "error" not in made and [x["percent"] for x in kept["lines"] if x["id"] == "overhead"] == [12], (made, kept)
+
+
 @pytest.mark.parametrize("way", ["takeoff_edit", "takeoffjob"])
 @pytest.mark.parametrize("what, values, words", JOBS)
 def test_a_takeoff_job_refuses_a_wrong_word_and_names_the_right_one(agent, job, way, what, values, words):
@@ -133,6 +139,13 @@ def test_a_right_price_is_kept_and_an_answer_can_be_sent_back(agent, job):
     assert again["ok"] and again["result"]["unit_cost"] == 31, again
     lines = agent("takeoff_edit", {"what": "markups", "values": {"lines": [{"id": "overhead", "percent": 10}, {"name": "Risk", "percent": 3, "on": "subtotal"}]}}, job)["result"]["lines"]
     assert agent("takeoff_edit", {"what": "markups", "values": {"lines": lines}}, job)["ok"]
+
+
+def test_to_is_a_currency_for_a_price_list_and_a_list_of_sheets_for_a_copy():
+    from app.automation import takeoffwords as W
+
+    assert W.refusal({"what": "price_import", "values": {"path": "prices.csv", "to": "EUR", "rates": {"USD": 0.9}}}) == ""
+    assert "to is a list" in W.refusal({"what": "copy", "values": {"ids": ["T1"], "to": "2"}})
 
 
 def test_every_takeoff_job_is_described_and_its_words_are_read_by_the_engine(agent):

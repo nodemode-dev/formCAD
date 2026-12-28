@@ -8,7 +8,7 @@ import { bendField } from '../sheet/bend-field';
 import { view3d, type View3dController } from '../view3d/mount';
 import type { SelectionState } from '../view3d/types';
 import { part, previewFeature, type Feature, type HoleRow, type HoleTable, type RefRecord, type RefSchema, type TypeSchema } from './api';
-import { makeField, pretty, showWhen, slotShown, type FieldView } from './fields';
+import { makeField, pointed, pretty, showWhen, slotShown, type FieldView } from './fields';
 import { gaugeRow, type GaugeRow } from './gauge-row';
 import { iconFor } from './kinds';
 import { RefSlotView } from './ref-field';
@@ -282,6 +282,7 @@ export class FeatureEditor {
     this.schedule(60);
     const first = form.root.querySelector<HTMLElement>('input:not([type=checkbox]), select');
     first?.focus({ preventScroll: true });
+    if (first instanceof HTMLInputElement) first.select();
   }
 
   private openSketch(f: Feature): void {
@@ -328,7 +329,7 @@ export class FeatureEditor {
         row.dataset.name = r.name;
         const input = q<HTMLInputElement>(row, 'input');
         const apply = (): void => {
-          const v = input.value.trim();
+          const v = pointed(input.value.trim());
           if (!v || v === row?.dataset.expr) return;
           const doc = docStore.activeId;
           if (!doc) return;
@@ -417,7 +418,10 @@ export class FeatureEditor {
     if (!vp) return;
     if (!edge && !face) { this.disarm(); return; }
     const level = edge && face ? 'any' : edge ? 'edge' : 'face';
-    if (this.prevLevel === null) this.prevLevel = vp.level;
+    if (this.prevLevel === null) {
+      document.dispatchEvent(new CustomEvent('formcad:part-picks'));
+      this.prevLevel = vp.level;
+    }
     if (this.level !== level) { this.level = level; vp.setLevel(level); }
     vp.onHit = this.hit;
     vp.onPick = this.picking ? this.relight : vp.onPick === this.relight ? null : vp.onPick;

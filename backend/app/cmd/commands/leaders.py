@@ -1,6 +1,6 @@
 import math
 
-from app.cmd import jig
+from app.cmd import jig, ucs
 from app.cmd.context import CommandError
 from app.cmd.draw_support import pick_entity
 from app.cmd.registry import command, executes
@@ -71,16 +71,17 @@ def place_text(ctx, end, side: float):
     return pos, attach, n["text"]
 
 
-def add_annotation_text(ctx, end, side: float, contents: str, like=None):
+def add_annotation_text(ctx, end, side: float, contents: str, like=None, plane=ucs.WORLD):
     pos, attach, height = place_text(ctx, end, side)
+    pos = plane.turn(pos)
     style = text_style_name(ctx)
     if like is not None and like.kind == "text":
-        t = Text(position=pos, height=like.height, text=like.text, style=like.style, rotation=0.0, width_factor=like.width_factor, oblique=like.oblique, halign=0, valign=0)
+        t = Text(position=pos, height=like.height, text=like.text, style=like.style, rotation=plane.angle, width_factor=like.width_factor, oblique=like.oblique, halign=0, valign=0)
         return ctx.add(t)
     if like is not None and like.kind == "mtext":
-        m = MText(position=pos, height=like.height, width=like.width, attachment=attach, style=like.style, contents=like.contents, line_spacing=like.line_spacing, line_spacing_style=like.line_spacing_style)
+        m = MText(position=pos, height=like.height, width=like.width, attachment=attach, style=like.style, rotation=plane.angle, contents=like.contents, line_spacing=like.line_spacing, line_spacing_style=like.line_spacing_style)
         return ctx.add(m)
-    return ctx.add(MText(position=pos, height=height, attachment=attach, style=style, contents=contents))
+    return ctx.add(MText(position=pos, height=height, attachment=attach, style=style, rotation=plane.angle, contents=contents))
 
 
 def add_annotation_block(ctx, end, name: str, sx: float, sy: float, rot: float, base):
@@ -92,14 +93,18 @@ def add_annotation_block(ctx, end, name: str, sx: float, sy: float, rot: float, 
 def finish_leader(ctx, pts, spline, arrow, annotation):
     kind = annotation[0] if annotation else "none"
     hook = kind in ("text", "copy")
-    ent = make_leader(ctx, pts, spline, arrow, hook)
+    # The landing, the side and the text follow the X axis of the coordinate system, so the path is laid out in it.
+    plane = ucs.Plane(angle=ucs.current(ctx.doc).angle)
+    ent = make_leader(ctx, [plane.turn_back(p) for p in pts], spline, arrow, hook)
+    flat = [list(p) for p in ent.points]
+    ent.points = [plane.turn(p) for p in flat]
     ctx.add(ent)
     end = ent.points[-1]
-    side = run_side(ent.points)
+    side = run_side(flat)
     if kind == "text" and annotation[1]:
-        add_annotation_text(ctx, end, side, "\\P".join(annotation[1]))
+        add_annotation_text(ctx, flat[-1], side, "\\P".join(annotation[1]), plane=plane)
     elif kind == "copy":
-        add_annotation_text(ctx, end, side, "", annotation[1])
+        add_annotation_text(ctx, flat[-1], side, "", annotation[1], plane)
     elif kind == "block":
         name, sx, sy, rot, base = annotation[1]
         add_annotation_block(ctx, end, name, sx, sy, rot, base)

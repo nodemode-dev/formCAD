@@ -1,8 +1,10 @@
+from app.bodies import multibody
 from app.cmd import jig
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
 from app.doc import geom
 from app.doc.entities import entity_from_dict
+from app.part import lanes, store
 
 
 NEIGHBOURS = 64
@@ -135,16 +137,35 @@ def oops_exec(ctx, args):
     return {"restored": _oops(ctx)}
 
 
-def _displace(ctx, handles, vec):
-    moved = 0
-    for e in ctx.editable(handles):
-        ctx.d.modify(e.handle).move_by(vec)
-        moved += 1
-    return moved
+def _displace(ctx, handles, vec, up=0.0):
+    """Moves objects in the plane; up is the height a person gave, which only bodies follow."""
+    rows = ctx.editable(handles)
+    held = _of_tree(ctx, rows)
+    if held and any(abs(v) > 1e-12 for v in (*vec, up)):
+        try:
+            multibody.move(ctx.d, held, {"translate": [vec[0], vec[1], vec[2] + up]})
+        except multibody.BodyError as err:
+            raise CommandError(str(err))
+    for e in rows:
+        if e.handle not in held:
+            ctx.d.modify(e.handle).move_by([vec[0], vec[1], vec[2] + up] if e.kind == "solidbody" else vec)
+    return len(rows)
+
+
+def _of_tree(ctx, rows) -> list:
+    """The bodies that the feature tree makes: they move as a feature, because every change of the tree makes them anew."""
+    if not store.has_part(ctx.d):
+        return []
+    return [e.handle for e in rows if e.kind == "solidbody" and lanes.path_of(ctx.d, e.handle) is not None]
 
 
 def _vec(a, b):
     return [b[0] - a[0], b[1] - a[1], 0.0]
+
+
+def _up(a, b=None) -> float:
+    z = [p[2] if p is not None and len(p) > 2 else 0.0 for p in (a, b)]
+    return z[1] - z[0] if b is not None else z[0]
 
 
 @command("move", aliases=("m",), group="modify", label="Move", description="Translate objects by base and second point or displacement.", menu="Modify > Move")
@@ -157,18 +178,18 @@ def move(ctx):
         d = yield ctx.point("Specify displacement", default=[0.0, 0.0, 0.0], jig=lambda q: jig.moved_items(ctx.d, s.value, [q[0], q[1], 0.0]))
         if d.kind != "point":
             return
-        vec = [d.value[0], d.value[1], 0.0]
+        vec, up = [d.value[0], d.value[1], 0.0], _up(d.value)
     elif b.kind == "point":
         p = yield ctx.point("Specify second point or", base=b.value, default_text="use first point as displacement", jig=lambda q: jig.moved_items(ctx.d, s.value, _vec(b.value, q)))
         if p.kind == "point":
-            vec = _vec(b.value, p.value)
+            vec, up = _vec(b.value, p.value), _up(b.value, p.value)
         elif p.kind == "enter":
-            vec = [b.value[0], b.value[1], 0.0]
+            vec, up = [b.value[0], b.value[1], 0.0], _up(b.value)
         else:
             return
     else:
         return
-    _displace(ctx, s.value, vec)
+    _displace(ctx, s.value, vec, up)
 
 
 @executes("move")

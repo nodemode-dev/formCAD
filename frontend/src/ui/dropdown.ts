@@ -35,7 +35,16 @@ export function enhanceSelect(select: HTMLSelectElement, opts: { search?: string
   select.setAttribute('aria-hidden', 'true');
   select.addEventListener('focus', () => btn.focus());
   for (const c of Array.from(select.classList)) if (c !== 'cv-dd-native') btn.classList.add(c);
-  new MutationObserver(() => label()).observe(select, { childList: true, subtree: true });
+  // Entries may arrive while the list is open; it takes them then and there and keeps what the arrow keys had reached.
+  new MutationObserver(() => {
+    label();
+    if (pop.hidden) return;
+    const at = visibleItems()[picked]?.dataset.value;
+    fill();
+    const again = visibleItems().findIndex((i) => i.dataset.value === at);
+    if (again >= 0) { picked = again; mark(); }
+    place();
+  }).observe(select, { childList: true, subtree: true });
   btn.title = select.title;
   select.classList.add('cv-dd-native');
   select.after(btn);
@@ -94,15 +103,18 @@ export function enhanceSelect(select: HTMLSelectElement, opts: { search?: string
     if (filter) picked = 0;
     mark();
   };
+  const place = (): void => {
+    const r = btn.getBoundingClientRect(), h = pop.offsetHeight;
+    pop.style.minWidth = `${Math.round(r.width)}px`;
+    pop.style.left = `${Math.round(Math.min(r.left, window.innerWidth - pop.offsetWidth - 4))}px`;
+    pop.style.top = `${Math.round(r.bottom + 4 + h <= window.innerHeight - 4 ? r.bottom + 4 : Math.max(4, r.top - 4 - h))}px`;
+  };
   const open = (): void => {
     if (search) search.value = '';
     fill();
     setHidden(pop, false);
     btn.setAttribute('aria-expanded', 'true');
-    const r = btn.getBoundingClientRect(), h = pop.offsetHeight;
-    pop.style.minWidth = `${Math.round(r.width)}px`;
-    pop.style.left = `${Math.round(Math.min(r.left, window.innerWidth - pop.offsetWidth - 4))}px`;
-    pop.style.top = `${Math.round(r.bottom + 4 + h <= window.innerHeight - 4 ? r.bottom + 4 : Math.max(4, r.top - 4 - h))}px`;
+    place();
     (search ?? (list.querySelector('.is-chosen') as HTMLElement | null) ?? btn).focus();
     (list.querySelector('.is-chosen') as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
   };

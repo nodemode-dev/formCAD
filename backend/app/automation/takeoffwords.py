@@ -25,8 +25,8 @@ JOBS = {
     "price_import": {"path": FILE, "currency": "the currency of prices that name none, such as EUR", "look": "true only shows the change", "replace": "true drops the prices there were",
                      "signs": "{sign: currency} for a sign of several countries, such as $: CAD; look lists them under asked", "to": "turn every price into this currency", "rates": "{currency: how much one of it is in that currency}", "source": "where the rates come from"}, "price_export": {"path": "the .xlsx or .csv file"},
     "job_prices": {"ids": "[item ids]; all when left out", "look": "true only shows the change"}, "crew": {"name": "the crew", "members": "[{role, count, rate per hour}]"},
-    "exchange": {"rates": "{currency: how much one of it is in the job's currency}"}, "currency": {"currency": "such as EUR", "rate": "the exchange rate from the old one", "units": "metric or imperial"},
-    "units": {"units": "metric or imperial", "currency": "such as EUR", "rate": "the exchange rate from the old one"},
+    "exchange": {"rates": "{currency: how much one of it is in the job's currency}"}, "currency": {"currency": "such as EUR", "rate": "what one of the old currency is worth in the new one; without it the prices keep their numbers", "units": "metric or imperial"},
+    "units": {"units": "metric or imperial", "currency": "such as EUR", "rate": "what one of the old currency is worth in the new one; without it the prices keep their numbers"},
     "markups": {"lines": "[{id overhead, profit or tax, or name for one of your own; percent; fixed amount; on direct, subtotal or a kind of cost; tax true}]; the whole list, others of your own go"},
     "alternate": {"name": "the alternate", "rename": "its new name", "note": "a remark", "accepted": "true or false", "remove": "true removes it with its items"},
     "quote": {**QUOTE, "path": "an .xlsx or .csv file with the prices"}, "quote_edit": {"id": "the quote", **QUOTE, "chosen": "true takes this quote for the bid", "remove": "true removes it"},
@@ -47,7 +47,8 @@ MEANT = {
     "price": "unit_cost", "cost": "unit_cost", "material": "unit_cost", "rate": "unit_cost", "labor": "labour", "equipment": "plant", "subcontract": "sub", "uom": "unit", "percentage": "percent", "value": "amount", "total": "amount",
     "company": "bidder", "file": "path", "filename": "path", "item": "name", "items": "ids", "id": "ids", "query": "q", "search": "q", "limit": "most", "people": "members", "group": "by", "new_name": "rename",
 }
-LISTS = frozenset({"names", "ids", "to", "lines", "members", "adjust", "keys"})
+LISTS = frozenset({"names", "ids", "lines", "members", "adjust", "keys"})
+LISTS_HERE = frozenset({("copy", "to")})
 
 SUMS = frozenset({"unit_cost", "labour", "plant", "sub", "waste", "percent", "fixed", "amount", "price", "count", "rate", "pack", "output"})
 
@@ -100,7 +101,7 @@ def refusal(args: dict) -> str:
             continue
         if key in SUMS and not _sum(value):
             return "%s: %s is a number, not %r. Nothing was changed." % (what, key, value)
-        if key in LISTS and not isinstance(value, list):
+        if (key in LISTS or (what, key) in LISTS_HERE) and not isinstance(value, list):
             return "%s: %s is a list. Nothing was changed." % (what, key)
         inner = INSIDE.get((what, key))
         for row in value if isinstance(value, list) else [value] if isinstance(value, dict) else []:

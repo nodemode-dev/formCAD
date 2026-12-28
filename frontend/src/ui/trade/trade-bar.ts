@@ -1,5 +1,7 @@
 import { useTool } from '../../p16/review-kit';
+import { allMarks } from '../../p16/review-marks';
 import { saveSet } from '../../p16/review-out';
+import { isRemoval } from '../../p16/review-remove';
 import { reviewView } from '../../p16/review-view';
 import { bimStage } from '../../p16/stage';
 import { bim, type Json } from '../../p16/store';
@@ -75,6 +77,9 @@ commands.add(
   { id: 'tr-prev', label: 'Previous Sheet', icon: 'chevronLeft', group: 'Review', enabled: canTurn(-1), run: () => turn(-1) },
   { id: 'tr-next', label: 'Next Sheet', icon: 'chevronRight', group: 'Review', enabled: canTurn(1), run: () => turn(1) },
   { id: 'tr-whole', label: 'Whole Sheet', icon: 'fitView', group: 'Review', enabled: sheet, run: () => reviewView.zoom.fit() },
+  { id: 'tr-goto', label: 'Go to Sheet...', icon: 'chevronRight', group: 'Review', enabled: sheet, run: () => reviewView.box.querySelector<HTMLInputElement>('.rvw-go')?.focus() },
+  { id: 'tr-zoom-in', label: 'Zoom In', icon: 'zoomIn', group: 'Review', enabled: sheet, run: () => reviewView.zoom.by(1.4) },
+  { id: 'tr-zoom-out', label: 'Zoom Out', icon: 'zoomOut', group: 'Review', enabled: sheet, run: () => reviewView.zoom.by(1 / 1.4) },
   paperTool('tr-cloud', 'mark:cloud', 'Cloud', 'revcloud'),
   paperTool('tr-arrow', 'mark:arrow', 'Arrow', 'leader'),
   paperTool('tr-text', 'mark:text', 'Text', 'text'),
@@ -85,6 +90,10 @@ commands.add(
   paperTool('tr-stamp', 'mark:stamp', 'Stamp', 'standards'),
   paperTool('tr-dimension', 'mark:dimension', 'Dimension', 'dimAligned'),
   paperTool('tr-area', 'mark:area', 'Area', 'boundary'),
+  paperTool('tr-volume', 'mark:volume', 'Volume', 'cube'),
+  { ...paperTool('tr-redact', 'redact', 'Remove for good', 'wipeout'),
+    run: () => { reveal('bimreview'); bim.setTool('redact'); window.setTimeout(() => document.querySelector('.rvw-removal')?.scrollIntoView({ block: 'nearest' }), 400); },
+    step: () => (allMarks().some((m) => m.set === bim.rset && isRemoval(m)) ? 'Use Remove the marked places in the Review panel to take them out for good.' : '') },
   { id: 'tr-scale', label: 'Set Scale...', icon: 'scale', group: 'Review', enabled: sheet, checked: () => bim.rtool === 'known' || bim.rtool === 'calibrate', run: () => pop.open() },
   paperTool('tr-length', 'length', 'Length', 'measure'),
   paperTool('tr-surface', 'area', 'Area', 'boundary'),

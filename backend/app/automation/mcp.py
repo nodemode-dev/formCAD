@@ -651,17 +651,9 @@ class Server:
         try:
             calls.check()
             if name == "formcad_steps":
-                return steps.run(self, args)
-            if name == "formcad_script":
-                return self.run_routine(name, args)
-            handler = self.handlers.get(name)
-            if handler is not None:
-                return handler(args)
-            command = forms.command_of(name)
-            doc = _doc(args)
-            rest = {k: v for k, v in args.items() if k != "document"}
-            r = ops.execute(doc, command, rest)
-            return _result(r, not r["ok"])
+                with _doc(args).undo.room():
+                    return steps.run(self, args)
+            return self.run_routine(name, args) if steps.runs_script(name, args) else self.run_one(name, args)
         except calls.Cancelled as err:
             return _result({"ok": False, "cancelled": True, "error": str(err)}, True)
         except ops.OpError as err:
@@ -673,21 +665,34 @@ class Server:
                 return _result({"ok": False, "cancelled": True, "error": calls.CANCELLED}, True)
             return _result({"ok": False, "error": "%s: %s" % (type(err).__name__, err)}, True)
 
-    def run_routine(self, name: str, args: dict) -> dict:
-        """A script: when the call is cancelled, what it drew goes again and nothing of it runs on."""
-        from app.doc import undo
-
+    def run_one(self, name: str, args: dict) -> dict:
+        handler = self.handlers.get(name)
+        if handler is not None:
+            return handler(args)
+        command = forms.command_of(name)
         doc = _doc(args)
-        first = len(doc.undo.steps)
-        try:
-            out = self.handlers[name](args)
-        except calls.Cancelled:
-            out = None
-        if out is not None and not calls.stopped():
-            return out
-        full = len(doc.undo.steps) >= undo.MAX_STEPS
-        steps.stop_script(doc)
-        steps._back(doc, first)
+        rest = {k: v for k, v in args.items() if k != "document"}
+        r = ops.execute(doc, command, rest)
+        return _result(r, not r["ok"])
+
+    def run_routine(self, name: str, args: dict) -> dict:
+        """A script: when the call is cancelled, what it drew goes again and nothing of it runs on. The stop can come out of a command as any error."""
+        doc = _doc(args)
+        first, group = len(doc.undo.steps), doc.undo.group
+        with doc.undo.room():
+            try:
+                out = self.run_one(name, args)
+            except Exception:
+                if not calls.stopped():
+                    raise
+                out = None
+            if out is not None and not calls.stopped():
+                return out
+            steps.stop_script(doc)
+            if group is None:
+                doc.undo.end_group()
+            full = len(doc.undo.steps) >= doc.undo.most
+            steps._back(doc, first)
         raise calls.Cancelled(calls.CANCELLED if not full else "The call was cancelled. It had run more commands than undo keeps, so the first of them stay in the drawing.")
 
     def read_resource(self, params: dict) -> dict:

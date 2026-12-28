@@ -1,5 +1,5 @@
 from app.display import shapes
-from app.display.insert import _flat_parts, part_props, xf_bounds, xf_geom, xf_prims
+from app.display.insert import _flat_parts, part_props, part_tag, xf_bounds, xf_geom, xf_prims
 from app.doc.kinds import array as A
 
 
@@ -20,12 +20,7 @@ def _prepared(objs, ctx, pp, ov):
         if not res:
             continue
         cp = ctx.props(child, pp)
-        tag = None
-        if cp.rgb != pp.rgb or cp.c7 != pp.c7:
-            tag = {"c": list(cp.rgb)}
-            if cp.c7:
-                tag["c7"] = True
-        out.append((cp, res, tag))
+        out.append((cp, res, part_tag(cp, pp)))
     return out
 
 

@@ -28,6 +28,10 @@ export class Strip {
     this.input = q<HTMLInputElement>(this.root, '.dx-input');
     host.appendChild(this.root);
     for (const type of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'click']) this.root.addEventListener(type, (e) => e.stopPropagation());
+    // The strip keeps its clicks to itself, so the click that enters the field selects what it holds here, two sizes as well as one.
+    let entered = false;
+    this.field.addEventListener('pointerdown', () => { entered = document.activeElement !== this.input; });
+    this.input.addEventListener('click', () => { if (entered && this.input.selectionStart === this.input.selectionEnd) this.input.select(); entered = false; });
     this.input.addEventListener('focus', () => { this.typing = true; });
     this.input.addEventListener('blur', () => { this.typing = false; });
     this.input.addEventListener('input', () => this.onTyping(this.input.value));

@@ -21,6 +21,7 @@ const REST = 140;
 const RING_TIME = 5000;
 const SHOWN_TIME = 15000;
 const SAID = 400;
+const LANE = 1180;
 const HOVER = '[data-tool], [data-item], [data-cmd]';
 
 interface Row { id: string; label: string; place: string }
@@ -54,8 +55,23 @@ const areaOf = (id: string): string => {
   if (!id.startsWith('tr-')) return id.startsWith('p16-draw-') ? 'model' : '';
   return /^tr-(prices|letter|export-takeoff|length|surface|count|hole|symbols)$/.test(id) ? 'takeoff' : AREA_OF[commands.get(id)?.group ?? ''] ?? '';
 };
+/** The button of a tool in a panel or a bar of its area, by the words on it. */
+const SPOTS: Readonly<Record<string, string>> = {
+  'tr-length': 'panel:bimtakeoff#Length', 'tr-surface': 'panel:bimtakeoff#Area', 'tr-count': 'panel:bimtakeoff#Count', 'tr-hole': 'panel:bimtakeoff#Cut a hole out of the area', 'tr-scale': 'panel:bimtakeoff#Set the scale',
+  'tr-column': 'panel:bimsteel#Add member', 'tr-beam': 'panel:bimsteel#Add member', 'tr-members': 'panel:bimsteel#Members', 'tr-joints': 'panel:bimsteel#Connections', 'tr-bars': 'panel:bimsteel#Bars', 'tr-shop': 'panel:bimsteel#Shop and site', 'tr-analysis': 'panel:bimsteel#Analysis',
+  'tr-survey': 'panel:bimsite#Import survey points...', 'tr-ground': 'panel:bimsite#Ground', 'tr-roads': 'panel:bimsite#Roads', 'tr-land': 'panel:bimsite#Land', 'tr-water': 'panel:bimsite#Water', 'tr-map': 'panel:bimsite#Map', 'tr-plans': 'panel:bimsite#Sheets',
+  'tr-goto': 'bar:Go to sheet number', 'tr-prev': 'bar:Previous sheet', 'tr-next': 'bar:Next sheet', 'tr-whole': 'bar:Whole sheet', 'tr-zoom-in': 'bar:Zoom in', 'tr-zoom-out': 'bar:Zoom out', 'tr-save-pdf': 'bar:Save a PDF with the markups as...',
+};
+function spot(id: string): HTMLElement | null {
+  const at = SPOTS[id] ?? '';
+  if (at.startsWith('bar:')) return Array.from(document.querySelectorAll<HTMLElement>('.rvw-bar [aria-label]')).find((n) => n.getAttribute('aria-label') === t(at.slice(4)) && onScreen(n)) ?? null;
+  const area = PANEL_AREA[/^panel:(\w+)/.exec(at)?.[1] ?? ''];
+  return area && area === bim.area ? findTool(at) : null;
+}
 /** Where a tool of a building stands that no menu holds: its button, the open panel, else the tab of its area. */
 function inBuilding(id: string): HTMLElement | null {
+  const button = bim.isBim() ? spot(id) : null;
+  if (button) return button;
   const panel = /^dock-panel-(.+)$/.exec(id)?.[1], tool = /^p16-draw-(.+)$/.exec(id)?.[1], tab = areaOf(id) ? [`.bim-tab[data-area="${areaOf(id)}"]:not(.bim-tool)`] : [];
   for (const at of [...(panel ? [`.cv-group[data-panel="${panel}"]`] : tool ? [`.bim-tool[data-tool="${tool}"]`, '.bim-modelbar [data-a="all"]'] : []), ...tab]) {
     const n = document.querySelector(at);
@@ -70,22 +86,24 @@ class Guided {
     '<section class="cv-guided" role="complementary" hidden>' +
     `<header class="cv-guide-head"><span class="cv-guided-mark" aria-hidden="true">${icon('bulbOn', 14)}</span><span class="cv-guide-name"></span><span class="cv-guide-count"></span><button class="cv-icon-btn cv-guided-fold" type="button" aria-expanded="true">${icon('chevronDown', 14)}</button><button class="cv-icon-btn cv-guided-off" type="button">${icon('close', 14)}</button></header>` +
     `<div class="cv-guided-body"><label class="cv-guided-search">${icon('search', 14)}<input class="cv-input" type="search" spellcheck="false" autocomplete="off"></label>` +
-    '<div class="cv-guided-now" aria-live="polite"><p class="cv-guided-from"></p><h2 class="cv-guided-title"></h2><p class="cv-guided-text"></p><p class="cv-guided-hint"></p><div class="cv-guided-list" role="list"></div></div>' +
+    '<div class="cv-guided-now" aria-live="polite"><p class="cv-guided-from"></p><h2 class="cv-guided-title"></h2><p class="cv-guided-text"></p><p class="cv-guided-hint"></p><div class="cv-guided-list" role="group"></div></div>' +
     '<dl class="cv-guided-facts"><dt></dt><dd class="cv-guided-type"></dd><dt></dt><dd class="cv-guided-place"></dd><dt></dt><dd class="cv-guided-keys"></dd></dl>' +
     '<footer class="cv-guide-foot"><button class="cv-btn cv-btn-ghost cv-guided-left" type="button"></button><button class="cv-btn cv-guided-right" type="button"></button></footer></div></section>');
   private readonly ring = el<HTMLElement>('<div class="cv-guided-ring" aria-hidden="true" hidden></div>');
   private readonly input = q<HTMLInputElement>(this.root, 'input');
   private mode: GuidedMode = 'off';
+  private started = false;
   private meta = new Map<string, CommandMeta>();
   private asked = false;
   private state: CommandLineState | null = null;
   private doc = docStore.activeId;
   private readonly states = new Map<string, CommandLineState>();
-  private readonly finder = new Finder({ nameOf: (id) => this.nameOf(id), metaOf: (id) => this.metaOf(id), aboutOf: (id) => this.about(id, commands.get(id)) });
+  private readonly finder = new Finder({ nameOf: (id) => this.nameOf(id), metaOf: (id) => this.metaOf(id), aboutOf: (id) => this.about(id, commands.get(id)), englishOf: (id) => this.english(id), learnt: () => this.paint() });
   private ran = '';
   private raf = 0;
   private tool = '';
-  private folded = false;
+  /** In a narrow window the card lies over the drawing, so it starts as its title line there. */
+  private folded = window.innerWidth < LANE;
   private round: Region[] = [];
   private at = -1;
   private rest = 0;
@@ -103,7 +121,17 @@ class Guided {
     this.click('.cv-guided-right', () => { if (this.at >= 0) this.walk(this.at + 1); else this.use(this.subject()); });
     q(this.root, '.cv-guided-list').addEventListener('click', (e) => {
       const row = (e.target as Element).closest<HTMLElement>('[data-found]');
-      if (row) this.choose(row.dataset.found ?? '');
+      if (!row) return;
+      this.choose(row.dataset.found ?? '');
+      // A row chosen with Enter goes away, so the keyboard goes on at the button that starts the tool.
+      if (!e.detail) q<HTMLElement>(this.root, '.cv-guided-right').focus();
+    });
+    q(this.root, '.cv-guided-list').addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, rows = Array.from(this.root.querySelectorAll<HTMLElement>('[data-found]')), at = rows.indexOf(document.activeElement as HTMLElement);
+      if (!step || at < 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      (at + step < 0 ? this.input : rows[Math.min(rows.length - 1, at + step)]).focus();
     });
     this.input.addEventListener('input', () => { this.at = -1; this.unring(); this.paint(); });
     this.input.addEventListener('keydown', (e) => {
@@ -143,6 +171,7 @@ class Guided {
     onLanguage(() => this.paint());
     onMessages(() => { this.finder.forget(); this.paint(); });
     this.follow();
+    this.started = true;
   }
 
   /** The round through the window. The card shows for it also when Guided is off, and goes with it. */
@@ -193,6 +222,7 @@ class Guided {
   private follow(): void {
     const mode = loadPrefs().guided;
     if (mode === this.mode) return;
+    if (this.started) this.folded = false;
     this.mode = mode;
     this.at = -1;
     this.unring();
@@ -278,7 +308,7 @@ class Guided {
   private point(id: string, time = RING_TIME): void {
     if (!id) return;
     const button = findTool(id) ?? inBuilding(id);
-    button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (button && !reachable(button)) button.scrollIntoView({ block: 'center', inline: 'nearest' });
     const top = placeOf(this.menus(), id)[0];
     const menu = top ? Array.from(document.querySelectorAll<HTMLElement>('.cv-menubar button')).find((b) => (b.textContent ?? '').trim() === t(top)) ?? null : null;
     const node = onScreen(button) ? button : onScreen(menu) ? menu : null;
@@ -320,6 +350,11 @@ class Guided {
   private nameOf(id: string): string { const c = commands.get(id); return c ? bare(t(commands.label(c))) : ''; }
 
   private metaOf(id: string): CommandMeta | undefined { const e = ENGINE_COMMANDS.get(id); return e && this.meta.get(e.name); }
+
+  private english(id: string): { label: string; about: string } {
+    const c = commands.get(id);
+    return { label: c ? bare(commands.label(c)) : '', about: PLAIN[id] ?? this.metaOf(id)?.description ?? c?.description ?? aboutTool(id) };
+  }
 
   private about(id: string, c: Command | undefined): string {
     const m = this.metaOf(id);
@@ -387,14 +422,14 @@ class Guided {
     const hint = note ? (live ? `${wants} ${next}` : note.ran && step ? t(step) : '')
       : lost ? t('This draws flat and does not show in 3D. Press Esc and choose Start Sketch first, or use the tools that draw on the model.')
       : live && this.mode === 'new' ? `${next} ${stop}` : step && this.mode === 'new' ? stop
-      : c && !busy && !live && this.mode === 'new' && !commands.enabled(c) ? t(commands.why(c) || needs(id)) : '';
+      : c && !live && (!busy || busy.id !== id) && this.mode === 'new' && !commands.enabled(c) ? t(commands.why(c) || needs(id)) : '';
     setText(q(this.root, '.cv-guided-from'), note ? t('An agent shows you this.') : '');
     setText(q(this.root, '.cv-guided-title'), title);
     setText(q(this.root, '.cv-guided-text'), text);
     setText(q(this.root, '.cv-guided-hint'), hint);
     patchList(q(this.root, '.cv-guided-list'), rows, {
       key: (r) => r.id,
-      create: () => el('<button class="cv-guided-row" type="button" role="listitem"><span class="cv-guided-icon" aria-hidden="true"></span><b></b><small></small></button>'),
+      create: () => el('<button class="cv-guided-row" type="button"><span class="cv-guided-icon" aria-hidden="true"></span><b></b><small></small></button>'),
       update: (n, r: Row) => {
         n.dataset.found = r.id;
         const ic = toolIcon(commands, r.id);
@@ -411,7 +446,7 @@ class Guided {
     setText(left, region ? t('Back') : t(id ? 'Show me where' : 'Show me around'));
     left.style.visibility = region && this.at === 0 ? 'hidden' : '';
     setText(right, region ? t(this.at === this.round.length - 1 ? 'Done' : 'Next') : t('Use it'));
-    right.style.visibility = region || id && !live && !busy ? '' : 'hidden';
+    right.style.visibility = region || id && !live && (!busy || busy.id !== id) ? '' : 'hidden';
     const fold = q(this.root, '.cv-guided-fold');
     fold.setAttribute('aria-expanded', String(!this.folded));
     for (const [node, say] of [[fold, this.folded ? 'Show' : 'Hide'], [q(this.root, '.cv-guided-off'), this.note ? 'Close' : 'Turn Guided off']] as const) {

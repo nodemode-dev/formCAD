@@ -47,6 +47,12 @@ def test_guided_explains_finds_and_shows_the_window(page, api):
     box.fill("round corner")
     until(lambda: "Fillet" in page.locator(".cv-guided-row").first.inner_text(), 5, what="the tool for a round corner")
     shot(page, "guided-search")
+    box.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate("[...document.querySelectorAll('.cv-guided-row')].indexOf(document.activeElement)") == 1
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowUp")
+    assert page.evaluate("document.activeElement === document.querySelector('.cv-guided input')")
     box.press("Enter")
     ring = page.locator(".cv-guided-ring")
     ring.wait_for(state="visible", timeout=3000)
@@ -155,6 +161,8 @@ def test_in_a_narrow_window_the_card_folds_while_a_tool_runs(page, api):
     api.post("/api/docs", {"name": "Plan"})
     card = page.locator(".cv-guided")
     card.wait_for(state="visible", timeout=20000)
+    assert card.bounding_box()["height"] < 60
+    page.locator(".cv-guided-fold").click()
     whole = card.bounding_box()["height"]
     page.locator(".cv-cmd-input").fill("LINE")
     page.locator(".cv-cmd-input").press("Enter")

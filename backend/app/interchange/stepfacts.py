@@ -14,7 +14,7 @@ SOLIDS = ("MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "FACETED_BREP", "SHELL_BASED
 STYLES = ("STYLED_ITEM", "OVER_RIDING_STYLED_ITEM")
 WANTED = re.compile(r"[A-Z0-9_]+")
 NAMED = {"red": (1, 0, 0), "green": (0, 1, 0), "blue": (0, 0, 1), "yellow": (1, 1, 0), "magenta": (1, 0, 1), "cyan": (0, 1, 1), "black": (0, 0, 0), "white": (1, 1, 1)}
-AUTO = re.compile(r"^\s*(=>)?\s*\[?\d+(:\d+)+\]?\s*$")
+AUTO = re.compile(r"^\s*(=>)?\s*\[?0(:\d+)+\]?\s*$")
 
 
 def auto(name) -> bool:

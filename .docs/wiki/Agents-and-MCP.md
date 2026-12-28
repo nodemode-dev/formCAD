@@ -6,7 +6,7 @@ Everything outside the window that drives FormCAD: LISP, scripts, macros, plugin
 
 | Way | What it is |
 | --- | --- |
-| LISP | a dialect with 188 builtins, in the console or loaded with `appload` |
+| LISP | a dialect with 255 core functions, for people only, in the console or loaded with `appload` |
 | Scripts | command lists run with `script` or `rscript` |
 | Macros | recorded command lists and Python macros in an isolated process |
 | Plugins | hashed folders that register commands, nodes or both |

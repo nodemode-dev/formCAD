@@ -116,7 +116,7 @@
 .cv-stage.is-planned .bim-start { margin-top: calc(var(--ctl-lg) + var(--space-2)); }
 .cv-stage.is-split .bim-start, .cv-stage.is-split .bim-opts { align-self: flex-start; margin-left: var(--space-3); }
 .bim-opts { flex: none; align-self: center; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-1) var(--space-3); max-width: calc(100% - 48px); margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-3); border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-raised); pointer-events: none; }
-.bim-opts :is(input, select, button) { pointer-events: auto; }
+.bim-opts :is(input, select, button, label:has(input[type='checkbox'])) { pointer-events: auto; }
 .bim-opts.is-off { display: none; }
 .bim-opts > label { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-secondary); }
 .bim-opts .cv-input { width: 64px; height: var(--ctl-sm); }

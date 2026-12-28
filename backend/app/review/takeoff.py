@@ -130,7 +130,7 @@ def add_item(R: dict, raw: dict) -> dict:
     _shape(it, raw, R)
     why = _prices(R, it, {k: v for k, v in raw.items() if v is not None}, _per(R, it))
     _crew(R, it, raw)
-    if any(raw.get(k) for k in PRICED):
+    if any(raw.get(k) for k in P.COSTS):
         _remember(R, it)
     R["items"].append(it)
     return {**it, "price_note": why} if why else it
@@ -260,9 +260,9 @@ PRICED = ("unit_cost", "labour", "waste", "plant", "sub")
 
 
 def _prices(R: dict, it: dict, raw: dict, per: float | None = None) -> str:
-    """Prices as given. When none is given, and per says how many units go into a base unit, the price list is asked for the name; the two are never mixed.
+    """Prices as given. When none is given, and per says how many units go into a base unit, the price list is asked for the name; the two are never mixed. A waste is no price.
     Says why a price there does not fit."""
-    known, why = P.known(R, it["name"], quantity(R, it)["base"]) if per and all(raw.get(k) is None for k in PRICED) else ({}, "")
+    known, why = P.known(R, it["name"], quantity(R, it)["base"]) if per and all(raw.get(k) is None for k in P.COSTS) else ({}, "")
     known.update({k: known[k] / per for k in P.COSTS if k in known})
     for k in PRICED:
         v = P.amount(raw.get(k, known.get(k, it.get(k, 0.0))) or 0.0, k, 500.0 if k == "waste" else 1e9)
@@ -338,7 +338,7 @@ def edit_item(R: dict, iid: str, raw: dict) -> dict:
     _same_money(it, was, quantity(R, it))
     _prices(R, it, {k: raw[k] if raw.get(k) is not None else it.get(k, 0.0) for k in PRICED})
     _crew(R, it, raw)
-    if any(raw.get(k) is not None for k in PRICED):
+    if any(raw.get(k) is not None for k in PRICED) and any(it.get(k) or raw.get(k) is not None for k in P.COSTS):
         _remember(R, it)
     return it
 
@@ -375,10 +375,13 @@ def set_units(R: dict, system: str, currency: str | None = None, rate: float | N
         _same_money(it, q, quantity(R, it))
     if currency is not None:
         cur, old = P.currency(currency), R.get("currency", "USD")
+        kept = sum(any(rec.get(k) for rec in (it, *(it.get("formulas") or [])) for k in P.COSTS) for it in R["items"]) if rate is None and cur != old else 0
         if rate is not None and cur != old:
             _exchanged(R, old, cur, _size(rate, "The exchange rate", 1e6, P.number))
         R["currency"] = cur
         R["exchange"] = {k: v for k, v in (R.get("exchange") or {}).items() if k != cur} if rate is not None or cur == old else {}
+        if kept:
+            return {"units": system, "currency": cur, "note": "No rate was given, so the prices of %d item%s keep their numbers and now count as %s. To turn them into %s, set the currency back to %s, then give rate: what one %s is worth in %s." % (kept, "" if kept == 1 else "s", cur, cur, old, old, cur)}
     return {"units": system, "currency": R.get("currency", "USD")}
 
 

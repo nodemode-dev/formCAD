@@ -107,6 +107,8 @@ def xf_prims(prims, m, tag):
             q["clip"] = _flat([_pt(m, (c[i], c[i + 1])) for i in range(0, len(c), 2)])
         if tag and "c" not in q and "ci" not in q:
             q.update(tag)
+        elif tag and tag.get("noplot"):
+            q["noplot"] = True
         out.append(q)
     return out
 
@@ -136,7 +138,21 @@ def part_props(part, cp):
     part["color7"] = cp.c7
     part["lw"] = cp.lw
     part["lt"] = cp.lt
+    if not cp.plot:
+        part["plot"] = False
     return part
+
+
+def part_tag(cp, pp):
+    """What the filled shapes and letters of a part carry where it differs from the object that holds it."""
+    tag = {}
+    if cp.rgb != pp.rgb or cp.c7 != pp.c7:
+        tag["c"] = list(cp.rgb)
+        if cp.c7:
+            tag["c7"] = True
+    if not cp.plot:
+        tag["noplot"] = True
+    return tag or None
 
 
 def expand(rec, m, ctx, pp, depth, state):
@@ -171,11 +187,7 @@ def expand(rec, m, ctx, pp, depth, state):
             continue
         g, prims, _grips, bb = res
         state["count"] += 1
-        tag = None
-        if cp.rgb != pp.rgb or cp.c7 != pp.c7:
-            tag = {"c": list(cp.rgb)}
-            if cp.c7:
-                tag["c7"] = True
+        tag = part_tag(cp, pp)
         for gg in _flat_parts(xf_geom(g, m)):
             state["parts"].append(part_props(gg, cp))
             if cp.lt is not None and child.kind in linesymbols.KINDS:

@@ -8,7 +8,7 @@ import type { ResultLayer } from './result-layer';
 export type Json = Record<string, unknown>;
 export interface Rec { id: string; kind: string; name?: string; type?: string; [k: string]: unknown }
 export interface Solver { type: string; label: string; options: unknown; order: number }
-export interface MesherInfo { available?: boolean; version?: string; message?: string; installing?: boolean; progress?: number; newer?: string }
+export interface MesherInfo { available?: boolean; version?: string; message?: string; installing?: boolean; progress?: number; newer?: string; removable?: boolean; downloadMb?: number }
 export interface ResultField { name: string; unit?: string; location?: string; components?: number; modes?: number }
 export interface SimJob { job: string; study: string; state: string; phase: string; progress: number; message: string; mode: string }
 export interface Probe { point: number[]; values: Array<[string, string]> }
@@ -149,6 +149,11 @@ class SimStore {
     } catch (e) {
       toast(text(e), 'error');
     }
+  }
+
+  async mesherJob(job: 'install/cancel' | 'remove'): Promise<void> {
+    if (!this.docId()) return;
+    try { this.mesher = asObj(await req<Json>('POST', this.url(`/mesher/${job}`))) ?? this.mesher; this.emit(); } catch (e) { toast(text(e), 'error'); }
   }
 
   async loadLibrary(): Promise<void> {

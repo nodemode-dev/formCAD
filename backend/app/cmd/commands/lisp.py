@@ -9,6 +9,7 @@ def _lisp():
 
 
 def _allowed(ctx) -> None:
+    """Asked again after a prompt: an agent can answer one that a person opened."""
     from app.cmd import barred
 
     why = barred.lisp_refusal(ctx.runner)
@@ -27,9 +28,11 @@ def _report(runner, res: dict) -> None:
 
 @command("appload", aliases=("ap",), group="lisp", label="Load Application", description="Load a LISP file into the drawing and remember it by name for LOAD.", menu="Tools > Load Application...", undoable=False, repeatable=False)
 def appload_cmd(ctx):
+    _allowed(ctx)
     r = yield ctx.text("Enter name of LISP file to load")
     if r.kind != "text":
         return None
+    _allowed(ctx)
     path = str(r.value).strip()
     if not path:
         return None
@@ -61,9 +64,11 @@ def appload_exec(ctx, args):
 
 @command("lisp", group="lisp", label="LISP Expression", description="Evaluate a LISP expression typed at the prompt.", menu="", undoable=False, repeatable=False)
 def lisp_cmd(ctx):
+    _allowed(ctx)
     r = yield ctx.text("Enter LISP expression")
     if r.kind != "text":
         return None
+    _allowed(ctx)
     text = str(r.value).strip()
     runner = ctx.runner
     if not text:

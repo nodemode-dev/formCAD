@@ -25,3 +25,17 @@ def test_the_view_and_the_plan_are_empty_until_the_next_project_is_read(page, ap
     for route in held:
         route.continue_()
     page.wait_for_function("() => !!window.formcadP16.bim.building", timeout=10000)
+
+
+def test_a_part_shows_its_body_again_when_a_building_was_looked_at(page, api):
+    solid = "() => document.querySelector('.cv-stage').classList.contains('is-3d')"
+    api.post("/api/docs", {"template": "part", "name": "Clamp"})
+    page.wait_for_function(solid, timeout=20000)
+    api.post("/api/docs", {"name": "Sheet"})
+    page.wait_for_function("() => !document.querySelector('.cv-stage').classList.contains('is-3d')", timeout=10000)
+    api.post("/api/docs", {"template": "bim", "name": "Barn"})
+    page.wait_for_function("() => !!window.formcadP16?.bimStage?.isOpen() && document.querySelector('.cv-stage').classList.contains('is-3d')", timeout=20000)
+    page.locator(".cv-tab", has_text="Clamp").click()
+    page.wait_for_function("() => !window.formcadP16.bimStage.isOpen()", timeout=10000)
+    page.wait_for_timeout(500)
+    assert page.evaluate(solid)

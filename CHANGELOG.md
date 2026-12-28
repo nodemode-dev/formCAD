@@ -2,6 +2,100 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 1.3.0 · 2026-12-28
+
+Roofs that stay on their walls, drawings in a turned coordinate system, and a closed shell that keeps its wall. Look at this first: a Shell without a face to remove gave the room inside instead of the wall round it. Open such parts and look at their weight again.
+
+New
+
+- Cut, Shell and the other features that need a body work on a block that stands beside the tree when it is the only one. With several, a message asks which one is meant.
+- Walls around takes 6000x4000 and 6000;4000, and a corner can be typed as @5000<90.
+
+Improved
+
+- A roof from walls lies on the walls under its eaves. Walls under a gable may stand higher. When the walls under the eaves differ, a message names the lowest one and by how much.
+- The check of a building finds walls, columns and beams that stand only partly in each other, and the same object twice at one place.
+- Feature forms take a comma before decimals, and a click into a field selects a size with a unit too.
+- The arrow keys go through the list of the Guided card.
+- A new view on a layout shows long texts in blocks, dimensions and tables whole.
+
+Fixed
+
+- A shell that stays closed keeps its wall. An outward one asks for an open side.
+- A roof stays on its walls when its slope changes or the walls get lower or higher. It hung in the air or stood in them.
+- An overhang measured from the middle or the inner face of the walls leaves no wall in the roof.
+- In a turned coordinate system, ROTATE by points or by a reference turns by the right angle, mirrored ordinate dimensions keep their number, and hatch angles, leader texts and tables follow the axes.
+- Quick dimensions in a turned system start at the same points as in the world.
+
+## 1.2.0 · 2026-12-28
+
+Agents, money, reviews and files.
+
+New
+
+- The mesher and the BIM worker show the size of their download, can be stopped while they load, and can be removed.
+- A project that a newer FormCAD saved says so when it opens.
+- An agent can ask for the conversion of a price list into another currency.
+
+Improved
+
+- Agents on every computer can send and read the letters of every alphabet, and no message ends their way to the window.
+- The currency that stands in a row of a price list goes first, and a dollar sign asks which dollar it is.
+- An agent that changes the currency of a job without a rate is told what happened to the prices. A second conversion keeps the first amount.
+- A damaged IFC file stays marked in the list of models.
+- An agent gets the session key to FormCAD only, not to another program on the same port.
+
+Fixed
+
+- A removal finds names that are written with spaces between the letters or broken over two lines, and tells the places where they can still be read.
+- Sheet numbers stay in the bookmarks after a removal.
+- Objects on a layer that is not printed stay off the paper inside blocks and dimensions too.
+- Colours inside a text are the ones that other programs show. Texts coloured inside with an earlier FormCAD show red and blue exchanged once; choose the colour again.
+- In a shared review, new words win over a later change of the status, and a markup that somebody changed is not deleted by a person who did not see the change.
+- The copy that FormCAD keeps before it writes over an IFC file is never written over itself.
+- Two FormCAD windows in one browser no longer lock each other out after a reload.
+- STEP parts with a name such as 1:20 keep it.
+
+## 1.1.0 · 2026-12-28
+
+The first steps, and Guided.
+
+New
+
+- Guided forgives slips of typing, understands wishes to change something that is there, and takes whole sentences in every language of the window. It also takes the language of the browser while the window is English.
+- Guided knows Remove for good, Go to Sheet, Zoom and Volume, and Show me where rings the button in the open panel.
+- Points of a length or an area that Escape took away come back with Bring them back or Ctrl+Y.
+- Shell stands on the bar of the part.
+
+Improved
+
+- A click on another edge adds it to Round Edge. Edges at the back can be picked too.
+- A click into a size selects it, also after a click on the button that opened the form, so that the typed size takes its place.
+- In a narrow window the Guided card starts as its title line.
+- MOVE takes a height for bodies.
+- A place typed for a wall is shown as X and Y before it is taken.
+
+Fixed
+
+- Edges rounded with Model, Solid and bodies moved with MOVE stay so when a feature of the part changes.
+- An expression in parentheses on the command line is sent with Enter and no longer cut at its first space.
+- A part that is visited again after a drawing or a building shows its 3D view.
+
+## 1.0.0 · 2026-12-28
+
+Repairs that come first. Look at this first: an adaptive clearing with an extra stock on floors could cut deeper than its stepdown on the way down. Make such programs again with this version before you cut.
+
+Fixed
+
+- Adaptive clearing with stock on floors never cuts deeper than the stepdown.
+- LISP is closed to agents at every prompt too, also for answers, functions of their own and files. For people nothing changes.
+- A script of an agent that is cancelled is taken back whole, on every way it was started, and the next one can start.
+- The report after a removal looks through every sheet, layer, link, field and note of a set of any size, and names each removed word that can still be read.
+- An item with a waste takes its price from the price list. It had none, and the bid was too low.
+- The exchange rate a job has goes before an older one of the bank, and a message says which one stays.
+- Long names with letters of other alphabets in STEP files are readable in other programs.
+- An open list takes entries that arrive late and keeps the choice.
+
 ## 0.99.0 · 2026-12-27
 
 Guided is made anew: say in your own words what you want to do, and it finds the tool, explains it and starts it. The rest are repairs of drawings, files, steel and machining. Look at these first: programs with a stock to leave on floors that is larger than the one on walls.
@@ -10,7 +104,7 @@ New
 
 - Guided understands whole sentences, in the drawing, the part, the building, the review and the takeoff. "Make the hole 8 instead of 5" or "how many metres of skirting board" gives the tools that fit, each with a line that says what it does, in every language of the window. A wish with several steps gets a tool for each step.
 - "Use it" starts the tool, "Show me where" rings it in the window, and the card says what to click next while the tool runs. Escape goes back to the list.
-- The Guided card stands in a lane of its own beside the drawing and never covers it. In a narrow window it folds.
+- The Guided card stands in a lane of its own beside the drawing. In a narrow window it lies over the drawing and folds while a tool runs.
 - The checks of a building find walls, columns, beams, slabs, rooms and objects that stand in each other, and openings that overlap.
 
 Improved
@@ -51,7 +145,7 @@ Improved
 
 Changed
 
-- LISP is refused to agents and to Python macros on every way in, and the answer names what to use: `formcad_steps` for drawing steps and `formcad_script` for scripts. For people nothing changes.
+- LISP is refused to agents and to Python macros, except at the prompt of a LISP command that waits for an answer, which 1.0.0 closes, and the answer names what to use: `formcad_steps` for drawing steps and `formcad_script` for scripts. For people nothing changes.
 
 ## 0.97.0 · 2026-12-27
 
@@ -66,7 +160,7 @@ New
 
 Fixed
 
-- A roof made from walls lies on the top of the walls, also with walls of different heights, a slope and an overhang.
+- A roof made from walls lies on the top of the highest wall, also with a slope and an overhang.
 - Escape while counting keeps the marks that were already placed.
 - When two people change the same markup, the words of both stay: the later ones in the markup, the earlier ones as a reply.
 - Colours of parts inside blocks, dimensions and texts are shown and printed as they are in the file.
@@ -95,7 +189,7 @@ Large IFC models open quickly to the last element, and repairs of drawing, steel
 
 Improved
 
-- The whole of a large IFC model opens quickly, not only its first part. Nine models of 5 to 49 MB that took 3 to 109 seconds to read now take 1 to 6. Faces with hundreds of corners, bent reinforcing bars, walls given as a skin, and bodies and colours the way older programs write them no longer wait for the geometry kernel. This is in BIM worker 0.9.0-4.
+- The whole of a large IFC model opens quickly, not only its first part. Nine models of 5 to 49 MB that took 3 to 109 seconds to read now take 1 to 6; a tower of 17 MB with many bodies cut by others still takes 12 to 14. Faces with hundreds of corners, bent reinforcing bars, walls given as a skin, and bodies and colours the way older programs write them no longer wait for the geometry kernel. This is in BIM worker 0.9.0-4.
 
 Fixed
 

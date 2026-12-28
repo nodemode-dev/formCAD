@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLengthKey, lengthOf, typedLabel } from '../../src/p16/lengths';
+import { isLengthKey, lengthOf, placeOf, placeWords, sidesOf, typedLabel } from '../../src/p16/lengths';
 import { numberCtl } from '../../src/p16/kit';
 
 const FOOT = 304.8, INCH = 25.4;
@@ -22,7 +22,27 @@ describe('lengths typed for a building', () => {
 
   it('says in millimetres what feet and inches come to', () => {
     expect(typedLabel("20'6\"")).toContain('= 6248.4 mm');
-    expect(typedLabel('5000')).toBe('5000 mm typed · Enter to place');
+    expect(typedLabel('5000')).toBe('5000 mm · Enter to place');
+  });
+
+  it('tells a comma between two sides from one before decimals', () => {
+    for (const [text, sides] of [['7300,5100', [7300, 5100]], ['7 m,4 m', [7000, 4000]], ['7,2 m,4,1 m', [7200, 4100]], ["20',13'", [6096, 3962.4]], ['7300,5100 mm', [7300, 5100]]] as const) expect(sidesOf(text)).toEqual(sides);
+    expect(sidesOf('7,2 m')).toBeNull();
+    expect(typedLabel('7,2 m', true)).toContain('= 7200 mm');
+  });
+
+  it('shows a typed place as X and Y, so that nobody takes it for a length with a comma', () => {
+    expect(['4250,5', '@-300,0', '4250,'].map(placeWords)).toEqual(['X 4250 · Y 5', '@ X -300 · Y 0', '4250,']);
+  });
+
+  it('takes other signs between two sizes, and a place by length and angle', () => {
+    for (const text of ['6000;4000', '6000x4000', '6 m × 4 m', '6,0 m x 4,0 m']) expect(sidesOf(text)).toEqual([6000, 4000]);
+    expect(typedLabel('6000x4000', true)).toContain('6000 x 4000 mm');
+    expect(sidesOf('6000x')).toBeNull();
+    expect(placeOf('@5000<90')).toEqual({ x: 0, y: 5000, by: true });
+    expect(placeOf('4250,5;3000')).toEqual({ x: 4250.5, y: 3000, by: false });
+    expect(['@5000<', '5000<90', '@<90'].map(placeOf)).toEqual([null, null, null]);
+    for (const k of [';', 'x', '<']) expect([isLengthKey(k, '6'), isLengthKey(k, '')]).toEqual([true, false]);
   });
 
   it('reads feet and inches in a field for millimetres or metres and shows the number it took', () => {

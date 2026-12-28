@@ -187,6 +187,10 @@ def run(d, kind, params, wid, face_ids, edge_ids, seed_wid=None):
         wp = metric(kind, resolve_refs(params, face_ids, edge_ids), s)
     except Unresolved as err:
         return {"ok": False, "message": str(err), "errors": [{"message": str(err), "lost": err.lost}], "warnings": [], "failed": {"edges": [], "faces": []}}
+    if kind == "shell" and not wp.get("faces"):
+        # The kernel would give the room inside and not the wall round it; the Shell feature of the tree takes that room out.
+        said = "Choose at least one face to remove. A shell that stays closed is made with the Shell tool of the part."
+        return {"ok": False, "message": said, "errors": [{"message": said}], "warnings": [], "failed": {"edges": [], "faces": []}}
     wp["id"] = wid
     if seed_wid:
         wp["seed"] = seed_wid

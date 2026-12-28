@@ -101,14 +101,14 @@ Ctrl+K or the magnifier searches commands, typed command names, every setting an
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-guided-dark.webp"><img src="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-guided-light.webp" alt="The Guided card while the Move command runs"></picture>
 
-A small card in the corner of the drawing that helps while you work. It is off until you turn it on in Preferences, Guided, in Help, Guided, or with the Guided button of the start page.
+A card beside the drawing that helps while you work. In a narrow window it lies over the drawing and starts folded to its title line. It is off until you turn it on in Preferences, Guided, in Help, Guided, or with the Guided button of the start page.
 
 | Choice | What the card shows |
 | --- | --- |
 | New to CAD | what the tool under the pointer does, in plain words, and what the running command wants next |
 | I know CAD | a smaller card: the name to type and its short forms, the place in the menus, the keys |
 
-Type what you want to do, such as round corner, and pick a row: a frame marks the button, or the menu that holds it. **Show me around** leads through the parts of the window. The card starts no command and changes no drawing. An agent you run can use the same card to show you something; the card then says so.
+Type what you want to do in your own words, in any language FormCAD speaks, such as round corner, and pick a row: a frame marks the button, or the menu that holds it. Small slips of typing are forgiven. **Use it** starts the tool. **Show me around** leads through the parts of the window. The card itself changes no drawing. An agent you run can use the same card to show you something; the card then says so.
 
 ## Touch
 

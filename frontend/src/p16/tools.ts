@@ -3,7 +3,7 @@ import { bimStage } from './stage';
 import { bim, NATIVE, type Json } from './store';
 import { infer, type Inferred } from './infer';
 import { box, change, doorPreview, drawOf, sizesFor, typeFor, wallBand, wallRaw, windowPreview, type Draw } from './draw';
-import { isLengthKey, oneLength, placeOf, sidesOf, typedLabel } from './lengths';
+import { isLengthKey, isTwo, oneLength, placeOf, placeWords, sidesOf, typedLabel } from './lengths';
 import { plan } from './plan-view';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
@@ -256,11 +256,11 @@ class Tools {
     plan.setPreview(shape);
     const z = this.storeyZ();
     const r = this.tool ? this.seen : null;
-    const label = r ? (this.placing ? `${this.typed} · Enter to place` : this.typed ? typedLabel(this.typed, this.sides) : r.label) : '';
+    const label = r ? (this.placing ? `${placeWords(this.typed)} · ${t('Enter to place')}` : this.typed ? typedLabel(this.typed, this.sides) : r.label) : '';
     const ghost = this.ghost();
     const extra = ghost && this.hover ? [{ a: this.hover, b: ghost, kind: 'ghost' as const }] : [];
     const lines = this.tool ? [...infer.guideLines(z), ...(r?.guides ?? []), ...extra] : [];
-    const cursor = r ? { p: this.hover ?? r.p, label: ghost && !this.typed ? `${label}${label ? ' · ' : ''}Tab to close` : label, snap: r.snap } : null;
+    const cursor = r ? { p: this.hover ?? r.p, label: ghost && !this.typed ? `${label}${label ? ' · ' : ''}${t('Tab to close')}` : label, snap: r.snap } : null;
     bimStage.layer?.setGuides(lines, cursor);
     plan.setGuides(lines, plan.measuring ? null : cursor);
   }
@@ -272,10 +272,10 @@ class Tools {
   }
 
   /** Two typed sides of a rectangle of walls. */
-  private get sides(): boolean { return this.tool === 'wallbox' && this.pts.length > 0 && this.typed.includes(',') && !this.typed.startsWith('@'); }
+  private get sides(): boolean { return this.tool === 'wallbox' && this.pts.length > 0 && !this.typed.startsWith('@') && isTwo(this.typed); }
 
   /** What is typed is a place, not a length: before the first point, after an @, or two plain numbers with a comma between them. */
-  get placing(): boolean { return !!this.typed && (this.typed.startsWith('@') || !this.pts.length || (MULTI.has(this.tool) && /^-?[\d.]+,-?[\d.]*$/.test(this.typed))); }
+  get placing(): boolean { return !!this.typed && (this.typed.startsWith('@') || !this.pts.length || (MULTI.has(this.tool) && /^-?[\d.]+,-?[\d.]*$|^-?[\d.,]+;-?[\d.,]*$/.test(this.typed))); }
 
   private typedPlace(): boolean {
     const v = placeOf(this.typed), last = this.pts[this.pts.length - 1], o = this.origin();

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import stat
 import struct
 import tempfile
@@ -159,6 +160,23 @@ def keep_backup(dest: str) -> None:
     atomic_write(dest + ".bak", old)
 
 
+def keep_original(dest: str) -> None:
+    """A copy beside a file before it is written over for the first time. A copy that is there already is never written over: the next free number is taken."""
+    if not os.path.isfile(dest):
+        return
+    with open(dest, "rb") as fh:
+        old = fh.read()
+    for n in range(1, 100):
+        at = dest + (".bak" if n == 1 else ".%d.bak" % n)
+        if not os.path.exists(at):
+            atomic_write(at, old)
+            return
+        if os.path.getsize(at) == len(old):
+            with open(at, "rb") as fh:
+                if fh.read() == old:
+                    return
+
+
 def read_manifest(zf: zipfile.ZipFile) -> dict:
     try:
         info = zf.getinfo(MANIFEST)
@@ -178,6 +196,14 @@ def read_manifest(zf: zipfile.ZipFile) -> dict:
     if schema > SCHEMA:
         raise ContainerError("This project uses schema " + str(schema) + " from a newer FormCAD; this version reads schema " + str(SCHEMA) + ".", "newer")
     return man
+
+
+def from_later(manifest: dict) -> str:
+    """A word for a project that a newer FormCAD saved: what is new in it would go unnoticed here."""
+    made = str((manifest.get("app") or {}).get("version") or "") if isinstance(manifest.get("app"), dict) else ""
+    if not re.fullmatch(r"\d{1,4}(\.\d{1,4}){1,3}", made) or [int(x) for x in made.split(".")] <= [int(x) for x in __version__.split(".")]:
+        return ""
+    return "This project was saved with FormCAD %s, and this is FormCAD %s. What the newer one added may not show here, and saving here may lose it." % (made, __version__)
 
 
 def validate_document(data) -> None:

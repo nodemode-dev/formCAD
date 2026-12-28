@@ -86,6 +86,21 @@ def mesher_install(doc_id: str) -> dict:
     return mesher.start_install()
 
 
+@router.post("/{doc_id}/sim/mesher/install/cancel")
+def mesher_cancel(doc_id: str) -> dict:
+    _doc(doc_id)
+    return mesher.cancel_install()
+
+
+@router.post("/{doc_id}/sim/mesher/remove")
+def mesher_remove(doc_id: str) -> dict:
+    _doc(doc_id)
+    try:
+        return mesher.remove()
+    except mesher.MesherError as err:
+        raise HTTPException(409, str(err)) from err
+
+
 @router.get("/{doc_id}/sim/materials/library")
 def library(doc_id: str) -> dict:
     _doc(doc_id)

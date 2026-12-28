@@ -51,7 +51,7 @@ export function evalExpr(text: string, pct = 100): number | null {
 
 const isNum = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && (t.type === 'number' || t.hasAttribute('data-numtext')) && !t.hasAttribute('data-plain');
 /** A field with an amount in it. The click that enters it selects the amount, as Tab does, so that a typed one takes its place. */
-const holdsNumber = (f: HTMLInputElement): boolean => f.type === 'text' && !f.readOnly && (f.hasAttribute('data-numtext') || /^\s*[+-]?[\d.,]*\d[\d.,]*\s*$/.test(f.value));
+const holdsNumber = (f: HTMLInputElement): boolean => f.type === 'text' && !f.readOnly && (f.hasAttribute('data-numtext') || /^\s*[+-]?[\d.,]*\d[\d.,]*\s*$/.test(f.value) || (f.inputMode === 'decimal' && /^\s*[+-]?[(.]?\d/.test(f.value)));
 const bound = (a: string | null): number | null => { if (a === null || a === '') return null; const n = Number(a); return Number.isFinite(n) ? n : null; };
 const limits = (f: HTMLInputElement): { lo: number | null; hi: number | null; step: number } => ({ lo: bound(f.getAttribute('min')), hi: bound(f.getAttribute('max')), step: bound(f.getAttribute('step')) || 1 });
 const clampTo = (v: number, lo: number | null, hi: number | null): number => Math.min(hi ?? Infinity, Math.max(lo ?? -Infinity, v));
@@ -168,11 +168,20 @@ export function installNumberFields(): void {
   let entered: HTMLInputElement | null = null, untouched: EventTarget | null = null;
   document.addEventListener('focusin', (e) => { untouched = e.target; });
   document.addEventListener('keydown', () => { untouched = null; }, true);
-  document.addEventListener('pointerdown', (e) => { entered = e.button === 0 && e.target instanceof HTMLInputElement && (e.target !== document.activeElement || e.target === untouched) ? e.target : null; }, true);
+  document.addEventListener('pointerdown', (e) => {
+    entered = e.button === 0 && e.target instanceof HTMLInputElement && (e.target !== document.activeElement || e.target === untouched) ? e.target : null;
+    // A press on text that is selected already would take the selection away only after the click.
+    if (entered && entered === document.activeElement && entered.type === 'text') entered.setSelectionRange(0, 0);
+  }, true);
   document.addEventListener('click', (e) => {
     const f = entered;
-    entered = untouched = null;
-    if (f && f === e.target && holdsNumber(f) && f === document.activeElement && f.selectionStart === f.selectionEnd) f.select();
+    entered = null;
+    // The click on the button that opened the window ends after the caret came into the field, so it does not count as a touch.
+    if (f) untouched = null;
+    if (!f || f !== e.target || !holdsNumber(f) || f !== document.activeElement) return;
+    if (f.selectionStart === f.selectionEnd) f.select();
+    // The number was selected when its window opened. After a click in the view the browser takes that away only when this click is over.
+    else if (f.selectionStart === 0 && f.selectionEnd === f.value.length) window.setTimeout(() => { if (f === document.activeElement && f.selectionStart === f.selectionEnd) f.select(); });
   });
   document.addEventListener('focusout', (e) => {
     const f = e.target;

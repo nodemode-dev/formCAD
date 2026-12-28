@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Typing slips, languages and places · v1.1.0 to v1.3.0 (ui/ask.ts, ui/ask-words/, ui/guide/guided/, p16/lengths.ts, part/fields.ts)
+
+**Slips.** A word that no tool knows is taken for the nearest one, one slip up to seven letters and two from eight on. Known words are never changed.
+
+**Languages.** `ask-words/` turns the words of a language into the English ones that the phrases use, so there is one table of phrases. The language of the browser is tried too while the window is English. The tables were written without native speakers.
+
+**Where a tool stands.** `SPOTS` names the button in the open panel for tools that no menu holds.
+
+**Escape** keeps the points it took, for one Ctrl+Y or the button in the message.
+
+**Two numbers.** `;` and `x` part two sizes beyond doubt. A comma between plain numbers stays a place or two sides, and the label says X and Y. In feature forms one comma is a decimal sign, except beside a point or in a function.
+
 ## Guided finds tools by sentences · v0.99.0 (ui/ask.ts, ui/ask-phrases.ts, ui/guide/guided/)
 
 **How it finds.** `ask-phrases.ts` holds what people say for each tool. `ask.ts` brings a wish and these phrases to the same words (turns of speech first, then endings, then words that mean the same) and compares them; rare words count for more, small words not at all. A wish is looked up as a whole and step by step. `placeOfTool` puts the tools of the open kind of work in front. It is a table and arithmetic, about 7 ms a wish, no model and no network.

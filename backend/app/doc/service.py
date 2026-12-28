@@ -206,7 +206,7 @@ class Service:
         doc = Document(drawing, name, keep, _kind(manifest), drawing.metric)
         doc.created = str(manifest.get("created") or doc.created)
         ondisk.note(doc, before)
-        doc.notice = getattr(drawing, "mended", "") or getattr(drawing, "unmeasured", "")
+        doc.notice = getattr(drawing, "mended", "") or getattr(drawing, "unmeasured", "") or container.from_later(manifest)
         if getattr(drawing, "mended", ""):
             doc.saved_state = doc.autosaved_state = -1
             doc.dirty_since = time.time()
