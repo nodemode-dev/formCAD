@@ -155,6 +155,8 @@ def test_in_a_narrow_window_the_card_folds_while_a_tool_runs(page, api):
     api.post("/api/docs", {"name": "Plan"})
     card = page.locator(".cv-guided")
     card.wait_for(state="visible", timeout=20000)
+    assert card.bounding_box()["height"] < 60
+    page.locator(".cv-guided-fold").click()
     whole = card.bounding_box()["height"]
     page.locator(".cv-cmd-input").fill("LINE")
     page.locator(".cv-cmd-input").press("Enter")
