@@ -282,6 +282,7 @@ export class FeatureEditor {
     this.schedule(60);
     const first = form.root.querySelector<HTMLElement>('input:not([type=checkbox]), select');
     first?.focus({ preventScroll: true });
+    if (first instanceof HTMLInputElement) first.select();
   }
 
   private openSketch(f: Feature): void {
@@ -417,7 +418,10 @@ export class FeatureEditor {
     if (!vp) return;
     if (!edge && !face) { this.disarm(); return; }
     const level = edge && face ? 'any' : edge ? 'edge' : 'face';
-    if (this.prevLevel === null) this.prevLevel = vp.level;
+    if (this.prevLevel === null) {
+      document.dispatchEvent(new CustomEvent('formcad:part-picks'));
+      this.prevLevel = vp.level;
+    }
     if (this.level !== level) { this.level = level; vp.setLevel(level); }
     vp.onHit = this.hit;
     vp.onPick = this.picking ? this.relight : vp.onPick === this.relight ? null : vp.onPick;

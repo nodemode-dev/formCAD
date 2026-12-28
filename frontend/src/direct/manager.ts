@@ -60,6 +60,7 @@ export class DirectTools {
     let last = docStore.activeId;
     docStore.onChange(() => { if (docStore.activeId !== last) { last = docStore.activeId; this.running = false; this.set(null); } });
     document.addEventListener('formcad:view3d', () => this.set(null));
+    document.addEventListener('formcad:part-picks', () => this.set(null));
     for (const name of ['formcad:command-state', 'formcad:cmdline-applied']) {
       document.addEventListener(name, (e) => {
         const d = (e as CustomEvent<{ doc: string; state: CommandLineState }>).detail;
