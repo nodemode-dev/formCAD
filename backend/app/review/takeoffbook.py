@@ -4,6 +4,7 @@ import zipfile
 from xml.sax.saxutils import escape
 
 from app.doc import xlsxwrite as X
+from app.review import money as MN
 from app.review import store as S
 from app.review import takeoff as T
 from app.review import takeoffbid as B
@@ -290,13 +291,13 @@ def table_csv(R: dict, path: str) -> dict:
         s = str(v)
         return "'" + s if s.startswith(LEAD) else s
 
-    rows = lines(R, t)
+    rows, money = lines(R, t), MN.written(t["currency"], True)
     with open(path + ".part", "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
         w.writerow([*COLUMNS, "Currency"])
         for r in rows:
-            w.writerow([*(("%.2f" % v if i in (17, 18, 19, 23, 24) and v is not None else cell(v)) for i, v in enumerate(r)), t["currency"]])
-        w.writerow(["", "Total", *[""] * 15, "%.2f" % sum(r[17] or 0.0 for r in rows), "%.2f" % sum(r[18] or 0.0 for r in rows), "%.2f" % t["total"], *[""] * 3, *("%.2f" % sum(r[i] or 0.0 for r in rows) for i in (23, 24)), "", "", t["currency"]])
+            w.writerow([*((money(v) if i in (17, 18, 19, 23, 24) and v is not None else cell(v)) for i, v in enumerate(r)), t["currency"]])
+        w.writerow(["", "Total", *[""] * 15, money(sum(r[17] or 0.0 for r in rows)), money(sum(r[18] or 0.0 for r in rows)), money(t["total"]), *[""] * 3, *(money(sum(r[i] or 0.0 for r in rows)) for i in (23, 24)), "", "", t["currency"]])
     os.replace(path + ".part", path)
     return {"path": path, "items": len(t["items"]) - t["superseded"], "total": t["total"]}
 

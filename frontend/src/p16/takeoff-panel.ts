@@ -16,15 +16,13 @@ import { comparePart, detailsPart, issueWords, morePart, summaryPart } from './t
 import { amountIn } from './takeoff-number';
 import { pricesPart } from './takeoff-prices';
 import { revisionPart } from './takeoff-revision';
-import { findsPart, scaleExtras, setsPart } from './takeoff-sets';
+import { findsPart, money, scaleExtras, setsPart } from './takeoff-sets';
 
 const USUAL: Array<[string, string]> = [['', 'Choose a scale'], ...[1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 500, 1000, 1250, 2500].map((n): [string, string] => [String(n), `1:${n}`]),
   ...([['3"', 4], ['1 1/2"', 8], ['1"', 12], ['3/4"', 16], ['1/2"', 24], ['3/8"', 32], ['1/4"', 48], ['3/16"', 64], ['1/8"', 96], ['3/32"', 128], ['1/16"', 192]] as Array<[string, number]>).map(([w, n]): [string, string] => [String(n), `${w} = 1'-0"`]),
   ...[10, 20, 30, 40, 50, 60, 100].map((n): [string, string] => [String(n * 12), `1" = ${n}'`])];
 
 const ROOMY = new Set([3, 4, 5, 7]);
-
-function money(v: unknown): string { return v === null || v === undefined ? '' : Number(v).toFixed(2); }
 
 export function takeoffPanel(): DockPanel {
   return {
