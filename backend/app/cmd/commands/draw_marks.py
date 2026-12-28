@@ -410,10 +410,10 @@ def poly3d_exec(ctx, args):
     return {"handle": ctx.add(Polyline3d(points=clean, closed=closed))}
 
 
-def centermark_lines(ent, ext):
+def centermark_lines(ctx, ent, ext):
     r = ent.radius + ext
-    c = ent.center
-    return [Line(start=[c[0] - r, c[1], 0.0], end=[c[0] + r, c[1], 0.0]), Line(start=[c[0], c[1] - r, 0.0], end=[c[0], c[1] + r, 0.0])]
+    at = ucs.Plane(ent.center[0], ent.center[1], 0.0, ucs.current(ctx.doc).angle).to_world
+    return [Line(start=at([-r, 0.0]), end=at([r, 0.0])), Line(start=at([0.0, -r]), end=at([0.0, r]))]
 
 
 def _add_center(ctx, lines) -> list:
@@ -436,7 +436,7 @@ def _nearest_curve(ctx, p, kinds):
 def centermark(ctx):
     def shape(p):
         e = _nearest_curve(ctx, p, ("circle", "arc"))
-        return [jig.line(l.start, l.end) for l in centermark_lines(e, float(ctx.var("CENTEREXE")))] if e is not None else []
+        return [jig.line(l.start, l.end) for l in centermark_lines(ctx, e, float(ctx.var("CENTEREXE")))] if e is not None else []
 
     while True:
         r = yield with_jig(ctx.entity("Select circle or arc"), shape)
@@ -446,7 +446,7 @@ def centermark(ctx):
         if ent is None or ent.kind not in ("circle", "arc"):
             ctx.say("Select a circle or arc.")
             continue
-        _add_center(ctx, centermark_lines(ent, float(ctx.var("CENTEREXE"))))
+        _add_center(ctx, centermark_lines(ctx, ent, float(ctx.var("CENTEREXE"))))
 
 
 @executes("centermark")
@@ -456,7 +456,7 @@ def centermark_exec(ctx, args):
         ent = ctx.d.get(int(h))
         if ent is None or ent.kind not in ("circle", "arc"):
             raise CommandError("Select a circle or arc.")
-        out.extend(_add_center(ctx, centermark_lines(ent, float(args.get("extension", ctx.var("CENTEREXE"))))))
+        out.extend(_add_center(ctx, centermark_lines(ctx, ent, float(args.get("extension", ctx.var("CENTEREXE"))))))
     if not out:
         raise CommandError("Select a circle or arc.")
     return {"handles": out}

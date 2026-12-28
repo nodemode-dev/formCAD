@@ -1045,6 +1045,8 @@ class Reader:
         if base == 6:
             dim.marks = {"ordinate": "x" if dt & 64 else "y"}
             dim.rotation = -math.radians(float(x.get("horizontal_direction", 0.0) or 0.0))
+        elif x.get("horizontal_direction", 0.0):
+            dim.marks = {**(dim.marks or {}), "level": -math.radians(float(x.get("horizontal_direction")))}
         try:
             if e.has_xdata("ACAD"):
                 dim.overrides = TB.parse_dstyle(e.get_xdata("ACAD"), self.named)

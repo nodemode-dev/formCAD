@@ -965,6 +965,8 @@ class Writer:
             a["angle"] = math.degrees(e.rotation) if e.dim_type == "linear" else 0.0
         if e.dim_type == "ordinate" and e.rotation:
             a["horizontal_direction"] = -math.degrees(e.rotation)
+        elif (e.marks or {}).get("level"):
+            a["horizontal_direction"] = -math.degrees(e.marks["level"])
         kind = "DIMENSION"
         if e.dim_type == "arc" and self.rank >= R2000 and e.p13 and e.p14 and e.p15:
             kind = "ARC_DIMENSION"

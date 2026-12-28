@@ -113,6 +113,26 @@ def test_hatch_lines_leader_texts_and_tables_follow_the_axes(doc):
     assert doc.only("table")["rotation"] == pytest.approx(THIRTY)
 
 
+@pytest.mark.parametrize("ext", ["", "dxf"])
+def test_level_texts_of_dimensions_and_centre_marks_follow_the_axes(doc, engine, tmp_path, ext):
+    from app.automation import ops
+    from app.dim import regen
+
+    turned(doc)
+    doc.set_var("DIMTIH", 1)
+    doc.set_var("DIMTOH", 1)
+    h = doc.command("circle", center=at(0, 0), radius=10)["result"]["handle"]
+    doc.type("CENTERMARK", "L", "")
+    assert sorted(round(way(e["start"], e["end"])) for e in doc.entities("line")) == [30, 30]
+    doc.type("DIMRADIUS", "#%x" % h, "40,30")
+    if ext:
+        doc.post("/save", {"path": str(tmp_path / "a.dxf")})
+        doc = engine.open_doc(tmp_path / "a.dxf")
+    d = ops.document(doc.id)
+    e, = [e for e in d.drawing.entities("model") if e.kind == "dimension"]
+    assert regen.generate(d, e)[0].text_rot == pytest.approx(THIRTY)
+
+
 def level(e):
     a, b = e["landing"], e["content_pos"]
     return math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))

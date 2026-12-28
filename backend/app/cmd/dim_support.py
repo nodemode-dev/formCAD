@@ -2,6 +2,7 @@ import copy
 import json
 import math
 
+from app.cmd import ucs
 from app.cmd.context import CommandError
 from app.cmd.draw_support import with_jig
 from app.dim import assoc, features, regen
@@ -26,6 +27,9 @@ def new_dimension(ctx, dim_type, **fields) -> Dimension:
         if v is not None:
             setattr(e, name, [float(v[0]), float(v[1]), 0.0])
     e.marks = dict(e.marks or {})
+    axis = ucs.current(ctx.doc).angle
+    if axis and dim_type != "ordinate":
+        e.marks["level"] = axis
     return e
 
 
