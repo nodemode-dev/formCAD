@@ -5,6 +5,8 @@ import pytest
 
 from tests.solids.test_direct_backdrop import face
 
+pytestmark = pytest.mark.kernel
+
 
 def solids(doc):
     return doc.entities("solidbody")

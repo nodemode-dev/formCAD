@@ -4,11 +4,20 @@ import io
 import pypdf
 import pytest
 
+from app.text import fonts
 from tests.annotation import _read as R
 
 
-@pytest.mark.parametrize("font,text,sign", [("DejaVuSans.ttf", "", "2034"), ("txt.shx", "é<>", "é")])
+OUTLINES = ("DejaVuSans.ttf", "LiberationSans-Regular.ttf", "arial.ttf", "verdana.ttf")
+
+
+@pytest.mark.parametrize("font,text,sign", [("outlines", "", "2034"), ("txt.shx", "é<>", "é")])
 def test_a_plot_has_the_number_of_a_dimension_once(engine, mm, font, text, sign):
+    if font == "outlines":
+        # Without its font FormCAD draws a text as lines, which no reader finds as words.
+        font = next((f for f in OUTLINES if fonts.registry.find(f) is not None), None)
+        if font is None:
+            pytest.skip("no font of outlines on this computer")
     mm.command("style", name="Plan", font=font)
     mm.type("TEXTSTYLE", "Plan")
     mm.command("line", points=[[200, 100], [2234, 100]])
