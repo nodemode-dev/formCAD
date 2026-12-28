@@ -4,7 +4,9 @@ import os
 import re
 import tempfile
 
-TEXT = re.compile(rb"'(?:[^'\n]|'')*[\x80-\xff](?:[^'\n]|'')*'")
+# The kernel breaks a long name over several lines, also inside a letter. No name goes past the end of an entry, so an odd quote mark spoils one entry at most.
+_LINE = rb"|''|(?<!;)(?<!;\r)\n)*"
+TEXT = re.compile(rb"(?<!')'(?:[^'\n\x80-\xff]" + _LINE + rb"[\x80-\xff](?:[^'\n]" + _LINE + rb"'")
 
 
 def whole(name: str) -> str:
@@ -38,7 +40,7 @@ def coded(name: str) -> str:
 def _one(m) -> bytes:
     raw = m.group(0)
     try:
-        return coded(whole(raw.decode("utf-8"))).encode("ascii")
+        return coded(whole(raw.replace(b"\r", b"").replace(b"\n", b"").decode("utf-8"))).encode("ascii")
     except UnicodeError:
         return raw
 
