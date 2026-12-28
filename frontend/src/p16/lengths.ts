@@ -10,8 +10,18 @@ export const oneLength = (typed: string): number | null => lengthOf(typed.replac
 /** One length with a comma before its decimals and a unit at the end, such as 6,5 m. In millimetres the comma parts two sides. */
 export const oneSide = (typed: string): boolean => /^\s*\d+,\d+\s*(cm|dm|m|in|ft|yd)\s*$/i.test(typed);
 
-/** Two sides typed with a comma between them, such as 6000,4000. Null when either cannot be read. */
+/** Signs that part two sizes beyond doubt; a comma may also stand before decimals. */
+const PARTS = /[;x×*]/i;
+
+/** Whether two sizes are typed and not one. */
+export const isTwo = (typed: string): boolean => PARTS.test(typed) || (typed.includes(',') && !oneSide(typed));
+
+/** Two sides typed with a comma, a semicolon or an x between them, such as 6000,4000 or 6000x4000. Null when either cannot be read. */
 export function sidesOf(typed: string): [number, number] | null {
+  if (PARTS.test(typed)) {
+    const got = typed.split(PARTS).map((s) => oneLength(s) ?? 0);
+    return got.length === 2 && got.every((v) => v > 0) ? [got[0], got[1]] : null;
+  }
   // A comma after a unit parts the sides, the others stand before decimals.
   const sides = typed.split(/(?<=[a-z'"\u2019\u201d\u2032\u2033]\s*),/i);
   if (sides.length < 2 && oneSide(typed)) return null;
@@ -19,9 +29,14 @@ export function sidesOf(typed: string): [number, number] | null {
   return two.length === 2 && two.every((v) => v > 0) ? [two[0], two[1]] : null;
 }
 
-/** A place typed as x,y from the origin or as @x,y from the last point, each side as a length. Null when it cannot be read. */
+/** A place typed as x,y or x;y from the origin, or from the last point as @x,y or @length<angle in degrees. Null when it cannot be read. */
 export function placeOf(typed: string): { x: number; y: number; by: boolean } | null {
-  const by = typed.startsWith('@'), two = typed.slice(by ? 1 : 0).split(',').map((s) => (s.trim() ? lengthOf(s) : null));
+  const by = typed.startsWith('@'), body = typed.slice(by ? 1 : 0), polar = body.split('<');
+  if (by && polar.length === 2) {
+    const far = oneLength(polar[0]), a = /^\s*-?\d+([.,]\d+)?\s*$/.test(polar[1]) ? (Number(polar[1].replace(',', '.')) * Math.PI) / 180 : null;
+    return far !== null && far > 0 && a !== null ? { x: round(far * Math.cos(a)), y: round(far * Math.sin(a)), by } : null;
+  }
+  const two = body.includes(';') ? body.split(';').map((s) => (s.trim() ? oneLength(s) : null)) : body.split(',').map((s) => (s.trim() ? lengthOf(s) : null));
   return two.length === 2 && two[0] !== null && two[1] !== null ? { x: two[0], y: two[1], by } : null;
 }
 
@@ -32,12 +47,12 @@ export function placeWords(typed: string): string {
 }
 
 /** What belongs to a length while it is typed in the view: it starts with a digit, then marks, fractions and unit letters follow. */
-export const isLengthKey = (key: string, typed: string): boolean => (typed ? /^[0-9.,'"’”′″/ -]$|^[cdfikmnty]$/i : /^[0-9.,]$/).test(key);
+export const isLengthKey = (key: string, typed: string): boolean => (typed ? /^[0-9.,;<×*'"’”′″/ -]$|^[cdfikmntxy]$/i : /^[0-9.,]$/).test(key);
 
 const round = (v: number): number => Math.round(v * 1000) / 1000;
 
 export function typedLabel(typed: string, sides = false): string {
-  const two = sides && typed.includes(',') ? sidesOf(typed) : null;
+  const two = sides && isTwo(typed) ? sidesOf(typed) : null;
   if (two) return `${round(two[0])} x ${round(two[1])} mm · ${t('Enter to place')}`;
   const v = oneLength(typed);
   if (v === null || v <= 0) return typed;

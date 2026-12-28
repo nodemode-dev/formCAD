@@ -45,9 +45,12 @@ const CHOICE_WORDS: Record<string, string> = {
   fill: 'Fill an outline',
 };
 
+/** A comma before decimals becomes a point, as in 1,5 mm. Where a point stands too, or a function takes its values apart with commas, nothing is changed. */
+export const pointed = (s: string): string => (s.includes('.') || /[a-z_]\w*\s*\(/i.test(s) ? s : s.replace(/(\d),(?=\d)/g, '$1.'));
+
 const numeric = (s: string): number | null => {
   if (!s.trim()) return null;
-  const n = Number(s);
+  const n = Number(pointed(s));
   return Number.isFinite(n) ? n : null;
 };
 
@@ -72,7 +75,7 @@ function expression(p: ParamSchema, change: () => void, integer: boolean): Field
     get: () => {
       const n = numeric(input.value);
       if (n !== null) return integer ? Math.round(n) : n;
-      const s = input.value.trim();
+      const s = pointed(input.value.trim());
       return s ? s : null;
     },
     show: (on) => setHidden(row, !on),

@@ -8,7 +8,7 @@ import { bendField } from '../sheet/bend-field';
 import { view3d, type View3dController } from '../view3d/mount';
 import type { SelectionState } from '../view3d/types';
 import { part, previewFeature, type Feature, type HoleRow, type HoleTable, type RefRecord, type RefSchema, type TypeSchema } from './api';
-import { makeField, pretty, showWhen, slotShown, type FieldView } from './fields';
+import { makeField, pointed, pretty, showWhen, slotShown, type FieldView } from './fields';
 import { gaugeRow, type GaugeRow } from './gauge-row';
 import { iconFor } from './kinds';
 import { RefSlotView } from './ref-field';
@@ -329,7 +329,7 @@ export class FeatureEditor {
         row.dataset.name = r.name;
         const input = q<HTMLInputElement>(row, 'input');
         const apply = (): void => {
-          const v = input.value.trim();
+          const v = pointed(input.value.trim());
           if (!v || v === row?.dataset.expr) return;
           const doc = docStore.activeId;
           if (!doc) return;

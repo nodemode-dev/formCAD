@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLengthKey, lengthOf, placeWords, sidesOf, typedLabel } from '../../src/p16/lengths';
+import { isLengthKey, lengthOf, placeOf, placeWords, sidesOf, typedLabel } from '../../src/p16/lengths';
 import { numberCtl } from '../../src/p16/kit';
 
 const FOOT = 304.8, INCH = 25.4;
@@ -33,6 +33,16 @@ describe('lengths typed for a building', () => {
 
   it('shows a typed place as X and Y, so that nobody takes it for a length with a comma', () => {
     expect(['4250,5', '@-300,0', '4250,'].map(placeWords)).toEqual(['X 4250 · Y 5', '@ X -300 · Y 0', '4250,']);
+  });
+
+  it('takes other signs between two sizes, and a place by length and angle', () => {
+    for (const text of ['6000;4000', '6000x4000', '6 m × 4 m', '6,0 m x 4,0 m']) expect(sidesOf(text)).toEqual([6000, 4000]);
+    expect(typedLabel('6000x4000', true)).toContain('6000 x 4000 mm');
+    expect(sidesOf('6000x')).toBeNull();
+    expect(placeOf('@5000<90')).toEqual({ x: 0, y: 5000, by: true });
+    expect(placeOf('4250,5;3000')).toEqual({ x: 4250.5, y: 3000, by: false });
+    expect(['@5000<', '5000<90', '@<90'].map(placeOf)).toEqual([null, null, null]);
+    for (const k of [';', 'x', '<']) expect([isLengthKey(k, '6'), isLengthKey(k, '')]).toEqual([true, false]);
   });
 
   it('reads feet and inches in a field for millimetres or metres and shows the number it took', () => {

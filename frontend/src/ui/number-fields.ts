@@ -51,7 +51,7 @@ export function evalExpr(text: string, pct = 100): number | null {
 
 const isNum = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && (t.type === 'number' || t.hasAttribute('data-numtext')) && !t.hasAttribute('data-plain');
 /** A field with an amount in it. The click that enters it selects the amount, as Tab does, so that a typed one takes its place. */
-const holdsNumber = (f: HTMLInputElement): boolean => f.type === 'text' && !f.readOnly && (f.hasAttribute('data-numtext') || /^\s*[+-]?[\d.,]*\d[\d.,]*\s*$/.test(f.value));
+const holdsNumber = (f: HTMLInputElement): boolean => f.type === 'text' && !f.readOnly && (f.hasAttribute('data-numtext') || /^\s*[+-]?[\d.,]*\d[\d.,]*\s*$/.test(f.value) || (f.inputMode === 'decimal' && /^\s*[+-]?[(.]?\d/.test(f.value)));
 const bound = (a: string | null): number | null => { if (a === null || a === '') return null; const n = Number(a); return Number.isFinite(n) ? n : null; };
 const limits = (f: HTMLInputElement): { lo: number | null; hi: number | null; step: number } => ({ lo: bound(f.getAttribute('min')), hi: bound(f.getAttribute('max')), step: bound(f.getAttribute('step')) || 1 });
 const clampTo = (v: number, lo: number | null, hi: number | null): number => Math.min(hi ?? Infinity, Math.max(lo ?? -Infinity, v));
