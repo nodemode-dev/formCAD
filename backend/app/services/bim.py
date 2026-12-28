@@ -10,7 +10,7 @@ from pathlib import Path
 
 from app.core import busy, config
 from app.routers.events import hub
-from app.services import fetch, kernel
+from app.services import fetch, kernel, kernel_care
 
 WORKER = "formcad-bim"
 EXE = WORKER + (".exe" if os.name == "nt" else "")
@@ -80,6 +80,7 @@ _message = "No BIM worker is installed."
 _failed_at = 0.0
 _generation = 0
 _install = {"installing": False, "progress": 0.0, "message": ""}
+_cancel = threading.Event()
 
 
 def _drop() -> None:
@@ -222,6 +223,8 @@ def status() -> dict:
             "progress": _install["progress"],
             "message": message,
             "newer": kernel.newer(record(), root(), found[2], "FORMCAD_BIM_RELEASE") if found else "",
+            "removable": bool(kernel.releases(root())) and not _install["installing"],
+            **kernel_care.sizes(record(), kernel.triple(), "bim"),
         }
 
 
@@ -260,6 +263,8 @@ def run_install(rec: dict, release: str, target: str) -> None:
             archive = work / "bim.tar.gz"
 
             def progress(done: int, total: int) -> None:
+                if _cancel.is_set():
+                    raise kernel_care.Cancelled
                 if total:
                     _set("Downloading the BIM worker.", min(0.9, done / total * 0.9))
 
@@ -293,8 +298,42 @@ def run_install(rec: dict, release: str, target: str) -> None:
             _set("The newer BIM worker is installed. FormCAD uses it from the next start, so changes to open models are kept.", 1.0, False)
             return
         _set(kernel.settle(base, release, refresh) or "BIM worker installed.", 1.0, False)
+    except kernel_care.Cancelled:
+        _cancel.clear()
+        fetch.discard(root() / ".bim.tar.gz.part")
+        _set("The download was cancelled. Nothing was installed.", 0.0, False)
     except Exception as err:
         _set("The BIM worker could not be installed (%s). Nothing was installed." % err, 0.0, False)
+
+
+def cancel_install() -> dict:
+    if _install["installing"]:
+        _cancel.set()
+    return status()
+
+
+def remove() -> dict:
+    """Takes the downloaded BIM worker away. Buildings stay as they are; IFC files need it again."""
+    global _found, _failed_at, _message
+    with _lock:
+        if _install["installing"]:
+            raise BimError("The BIM worker is being installed. Cancel that first.")
+        if not kernel.releases(root()):
+            raise BimError("There is no downloaded BIM worker to remove.")
+    if not _call_lock.acquire(timeout=10.0):
+        raise BimError("The BIM worker is busy. Try again when it has finished.")
+    try:
+        with _starting:
+            _drop()
+            try:
+                freed = kernel_care.take_away(root())
+            except OSError as err:
+                raise BimError("The BIM worker could not be removed completely (%s)." % err) from err
+            _found, _failed_at, _message = None, 0.0, "No BIM worker is installed."
+    finally:
+        _call_lock.release()
+    _set("The BIM worker was removed; %d MB are free again." % freed, 0.0, False)
+    return status()
 
 
 def start_install() -> dict:
@@ -310,6 +349,7 @@ def start_install() -> dict:
         if not release or not kernel.expected_files(rec, target):
             _install["message"] = "No BIM worker build is published yet. Downloads come from the formai-binaries releases and are checked against the shipped record before they are installed; until then run ./formCAD install-bim."
             return status()
+        _cancel.clear()
         _install.update(installing=True, progress=0.0, message="Starting the download.")
     threading.Thread(target=run_install, args=(rec, str(release), target), name="formcad-bim-install", daemon=True).start()
     return status()

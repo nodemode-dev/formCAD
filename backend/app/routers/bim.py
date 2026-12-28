@@ -153,7 +153,7 @@ def _summary(h: dict, doc) -> dict:
     models = []
     for mid in h["order"]:
         m = h["models"][mid]
-        models.append({k: m[k] for k in ("id", "name", "path", "visible", "opacity")} | {"edits": len(m["journal"]), "exists": os.path.isfile(m["path"]), "reading": opening.reading(doc.id, mid)})
+        models.append({k: m[k] for k in ("id", "name", "path", "visible", "opacity")} | {"edits": len(m["journal"]), "exists": os.path.isfile(m["path"]), "reading": opening.reading(doc.id, mid), "damage": m.get("damage") or ""})
     hb =bmodel.header(doc.drawing)
     if bservice.has_geometry(hb):
         models.insert(0, {"id": bservice.MODEL_ID, "name": (hb.get("project") or {}).get("name") or "Building model", "path": "", "visible": hb.get("visible", True), "opacity": 1.0, "edits": 0, "exists": True, "native": True})
@@ -212,6 +212,19 @@ def worker_install() -> dict:
     return bim.start_install()
 
 
+@router.post("/bim/worker/install/cancel")
+def worker_cancel() -> dict:
+    return bim.cancel_install()
+
+
+@router.post("/bim/worker/remove")
+def worker_remove() -> dict:
+    try:
+        return bim.remove()
+    except bim.BimError as err:
+        raise HTTPException(409, str(err)) from err
+
+
 @router.get("/docs/{doc_id}/bim")
 def summary(doc_id: str) -> dict:
     return _read(doc_id, _summary)
@@ -236,6 +249,8 @@ def add_model(doc_id: str, body: PathBody) -> dict:
         rec = store.add_model(h, path, (body.name or os.path.splitext(os.path.basename(path))[0])[:120])
         cur = opening.view(doc.id, rec, body.steps)
         federation.ensure_origin(h, federation.load_npz(cur["mesh"]))
+        if cur["summary"].get("damage"):
+            rec["damage"] = str(cur["summary"]["damage"])[:400]
         return {"model": rec, "summary": cur["summary"], "geometry": cur["info"], "reading": cur["reading"], "far_m": _far(h, doc, rec, cur["info"])}
 
     return _edit(doc_id, "BIMLINK", run)
@@ -582,7 +597,7 @@ def save_model(doc_id: str, mid: str, body: PathBody) -> dict:
         cur = federation.live(doc.id, rec)
         full = os.path.realpath(target)
         if not opening.can_step() and (doc.id, full) not in KEPT:
-            container.keep_backup(full)
+            container.keep_original(full)
             KEPT.add((doc.id, full))
         out = bim.call("save", {"model": cur["handle"], "path": target})
         saved = len(rec["journal"])

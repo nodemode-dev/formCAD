@@ -1,7 +1,9 @@
 import { el, q, setChecked, setClass, setDisabled, setHidden, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
+import { confirmAction } from '../ui/dialogs';
 import { pickPath } from '../ui/file-dialogs';
-import { t } from '../ui/i18n';
+import { megabytes } from '../ui/guide/kernel-news';
+import { message, t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { req } from '../u8/net';
 import { button, buttons, guard, IFC_SAVE, keyedList, note, numberCtl, pickIfc, readout, section, textField } from './kit';
@@ -32,7 +34,9 @@ export function modelsPanel(): DockPanel {
       const worker = section('BIM worker');
       const wline = note();
       const install = button('Install BIM worker', () => void bim.installWorker(), 'primary');
-      worker.body.append(wline.el, buttons(install, button('Check again', () => { void guard(async () => { bim.worker = await req<Json>('GET', '/api/bim/worker?start=true'); bim.emit(); return true; }); })));
+      const stop = button('Cancel', () => void bim.workerJob('install/cancel'));
+      const away = button('Remove', () => { void confirmAction(t('Remove the BIM worker'), t('Remove the BIM worker from this computer? Your projects do not change. IFC files can be opened again after installing it anew.'), t('Remove'), true).then((yes) => { if (yes) void bim.workerJob('remove'); }); });
+      worker.body.append(wline.el, buttons(install, stop, away, button('Check again', () => { void guard(async () => { bim.worker = await req<Json>('GET', '/api/bim/worker?start=true'); bim.emit(); return true; }); })));
 
       const fed = section('Federated models');
       const list = el('<div class="bim-list" role="list"></div>');
@@ -70,7 +74,7 @@ export function modelsPanel(): DockPanel {
         setText(q(row, '.bim-name'), String(m.name));
         const edits = Number(m.edits ?? 0);
         const reading = modelReading.of(bim.url(`models/${encodeURIComponent(String(m.id))}`));
-        setText(q(row, '.bim-meta'), m.exists === false ? t('file missing') : reading ? `${reading.done} / ${reading.total} ${t('shapes')}` : edits ? `${edits} ${t('unsaved')}` : String(m.id));
+        setText(q(row, '.bim-meta'), m.exists === false ? t('file missing') : reading ? `${reading.done} / ${reading.total} ${t('shapes')}` : edits ? `${edits} ${t('unsaved')}` : m.damage ? t('damaged file') : String(m.id));
         const go = q<HTMLButtonElement>(row, '[data-a="reading"]');
         setText(go, t(reading?.held ? 'Go on' : 'Stop'));
         setHidden(go, !reading);
@@ -78,7 +82,8 @@ export function modelsPanel(): DockPanel {
         setClass(row, 'is-missing', m.exists === false);
         setDisabled(q<HTMLButtonElement>(row, '[data-a="save"]'), edits === 0);
         setDisabled(q<HTMLButtonElement>(row, '[data-a="discard"]'), edits === 0);
-        row.title = String(m.path);
+        setClass(row, 'is-damaged', !!m.damage);
+        row.title = [String(m.path), message(String(m.damage ?? ''))].filter(Boolean).join('\n');
       }, (m) => String(m.id));
 
       const look = section('Selected model');
@@ -134,8 +139,10 @@ export function modelsPanel(): DockPanel {
         const ready = !!w?.available;
         wline.set(w ? String(w.message ?? '') : t('Checking the BIM worker...'), !!w && !ready && !w.installing);
         const newer = ready ? String(w?.newer ?? '') : '';
-        setText(install, newer ? `${t('Download the newer BIM worker')} (${newer})` : t('Install BIM worker'));
+        setText(install, `${newer ? `${t('Download the newer BIM worker')} (${newer})` : t('Install BIM worker')}${megabytes(Number(w?.downloadMb ?? 0))}`);
         setClass(install, 'is-off', (ready && !newer) || !!w?.installing);
+        setHidden(stop, !w?.installing);
+        setHidden(away, !w?.removable);
         setClass(worker.root, 'is-ready', ready && !newer && !w?.installing);
         const models = bim.models();
         empty.set(models.length ? '' : t('No models yet. Add an IFC file to federate it here.'));

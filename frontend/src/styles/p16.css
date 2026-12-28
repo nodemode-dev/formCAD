@@ -78,7 +78,7 @@
 .bim-row:hover { background: var(--bg-hover); }
 .bim-row.is-on { background: var(--accent-soft); }
 .bim-row.is-missing .bim-name { color: var(--text-secondary); text-decoration: line-through; }
-.bim-row.is-dirty .bim-meta { color: var(--accent-color); }
+.bim-row.is-dirty .bim-meta, .bim-row.is-damaged .bim-meta { color: var(--accent-color); }
 .bim-vis { grid-row: 1; margin: 0; }
 .bim-name { grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bim-meta { grid-row: 1; color: var(--text-secondary); font-size: var(--fs-11); }
