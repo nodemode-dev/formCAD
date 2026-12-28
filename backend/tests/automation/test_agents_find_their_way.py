@@ -47,6 +47,40 @@ def test_connecting_to_a_port_needs_no_key_by_hand_but_stays_on_this_computer(mo
         stdio.discover_engine("example.com:8397")
 
 
+def test_the_key_is_not_sent_to_another_program(monkeypatch, tmp_path):
+    import http.server
+    import threading
+
+    from app.automation import stdio
+    from app.core import config
+
+    seen = []
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(dict(self.headers))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"hello")
+
+        def log_message(self, *a):
+            pass
+
+    for name in ("FORMCAD_URL", "FORMCAD_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(config, "data_dir", lambda: tmp_path)
+    (tmp_path / stdio.TOKEN_FILE).write_text("the-key\n", encoding="utf-8")
+    other = http.server.HTTPServer(("127.0.0.1", 0), Other)
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(RuntimeError, match="not FormCAD"):
+            stdio.discover_engine("127.0.0.1:%d" % other.server_port)
+    finally:
+        other.shutdown()
+        other.server_close()
+    assert seen and "the-key" not in str(seen)
+
+
 def test_a_client_that_sends_no_version_header_is_answered_as_in_march_2025(engine):
     outside_agents(engine, "allowed")
     r = engine.raw("POST", "/mcp", json=message("tools/list", {}))

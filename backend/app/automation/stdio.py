@@ -3,6 +3,7 @@ import os
 import queue
 import re
 import secrets
+import socket
 import sys
 import threading
 import urllib.error
@@ -103,10 +104,10 @@ def serve_headless(mode: str = "all", profile: str | None = None) -> int:
     return 0
 
 
-def is_engine(url: str) -> bool:
+def is_engine(url: str, patience: float = 2.0) -> bool:
     """Whether a FormCAD engine answers at this address; asked without the token."""
     try:
-        with urllib.request.urlopen(url + "/api/health", timeout=2) as res:
+        with urllib.request.urlopen(url + "/api/health", timeout=patience) as res:
             seen = json.loads(res.read(4096).decode("utf-8"))
         return isinstance(seen, dict) and seen.get("ok") is True and "version" in seen
     except (OSError, ValueError):
@@ -151,7 +152,25 @@ def discover_engine(connect: str = "") -> tuple[str, str]:
         raise RuntimeError("Set FORMCAD_URL and FORMCAD_TOKEN, or use --connect auto.")
     if (urllib.parse.urlsplit(url).hostname or "").lower() not in ("127.0.0.1", "localhost", "::1"):
         raise RuntimeError("The engine address must be 127.0.0.1 or localhost; the session token is never sent elsewhere.")
-    return url.rstrip("/"), token
+    url = url.rstrip("/")
+    if url not in KNOWN:
+        if is_engine(url, 30.0):
+            KNOWN.add(url)
+        elif _listens(url):
+            raise RuntimeError("What answers at %s is not FormCAD, so the key was not sent there." % url)
+    return url, token
+
+
+KNOWN: set = set()
+
+
+def _listens(url: str) -> bool:
+    try:
+        at = urllib.parse.urlsplit(url)
+        with socket.create_connection((at.hostname, at.port or 80), timeout=2):
+            return True
+    except (OSError, ValueError):
+        return False
 
 
 def _error(rid, code: int, message: str) -> str:
@@ -190,6 +209,7 @@ def forward(url: str, token: str, text: str, version: str = "", agent: str = "",
             return None, True
         return "HTTP %d: %s" % (err.code, detail[:300]), False
     except urllib.error.URLError as err:
+        KNOWN.discard(url)
         reason = getattr(err, "reason", err)
         refused = isinstance(reason, ConnectionRefusedError)
         return ("refused" if refused else "lost: %s" % reason), False

@@ -368,7 +368,7 @@ def tools() -> list:
         if what == "bid":
             given = "&".join("%s=%s" % (k, float(vals[k])) for k in ("overhead", "profit", "tax") if vals.get(k) is not None)
             if vals.get("save"):
-                return _result(local.json_of("PUT", base + "/bid", body=vals))
+                return _result(local.json_of("PUT", base + "/bid", body={k: v for k, v in vals.items() if k != "save"}))
             return _result(local.json_of("GET", base + "/bid" + ("?" + given if given else "")))
         if what == "find":
             return _result(local.json_of("POST", base + "/find", body=vals))

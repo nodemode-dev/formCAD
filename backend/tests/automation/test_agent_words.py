@@ -118,6 +118,12 @@ JOBS = [
 ]
 
 
+def test_the_markups_of_a_bid_are_kept_when_asked(agent, job):
+    made = agent("takeoff_edit", {"what": "bid", "values": {"overhead": 12, "save": True}}, job)
+    kept = agent("takeoff_edit", {"what": "bid", "values": {}}, job)
+    assert "error" not in made and [x["percent"] for x in kept["lines"] if x["id"] == "overhead"] == [12], (made, kept)
+
+
 @pytest.mark.parametrize("way", ["takeoff_edit", "takeoffjob"])
 @pytest.mark.parametrize("what, values, words", JOBS)
 def test_a_takeoff_job_refuses_a_wrong_word_and_names_the_right_one(agent, job, way, what, values, words):

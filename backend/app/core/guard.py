@@ -1,4 +1,5 @@
 import contextvars
+import hashlib
 import hmac
 import json
 import os
@@ -16,7 +17,7 @@ TOKEN = secrets.token_urlsafe(32)
 KEY_ENV = "FORMCAD_WINDOW_KEY_STDOUT"
 PAGE_COOKIE = "formcad-page"
 PAGE_FILE = "page.secret"
-PAGE = {"given": False, "withheld": 0, "secret": secrets.token_urlsafe(32)}
+PAGE = {"given": False, "withheld": 0, "secret": secrets.token_urlsafe(32), "cookie": PAGE_COOKIE}
 
 
 def stdout_mode() -> bool:
@@ -34,11 +35,11 @@ def page_token(cookies: str = "") -> str | None:
 
 
 def page_cookie() -> str:
-    return "%s=%s; Path=/; HttpOnly; SameSite=Strict" % (PAGE_COOKIE, PAGE["secret"])
+    return "%s=%s; Path=/; HttpOnly; SameSite=Strict" % (PAGE["cookie"], PAGE["secret"])
 
 
 def _cookie(cookies: str) -> str:
-    return next((v for k, _, v in (c.strip().partition("=") for c in cookies.split(";")) if k == PAGE_COOKIE), "")
+    return next((v for k, _, v in (c.strip().partition("=") for c in cookies.split(";")) if k == PAGE["cookie"]), "")
 
 
 def _write_private(path: Path, words: str) -> None:
@@ -54,6 +55,8 @@ def _write_private(path: Path, words: str) -> None:
 def write_token(data: Path) -> Path:
     path = data / TOKEN_FILE
     _write_private(path, TOKEN)
+    # A browser keeps cookies per computer, not per port, so two engines with their own data folders need names of their own.
+    PAGE["cookie"] = "%s-%s" % (PAGE_COOKIE, hashlib.sha256(str(data).encode("utf-8", "replace")).hexdigest()[:10])
     try:
         kept = (data / PAGE_FILE).read_text(encoding="utf-8").strip()
     except (OSError, ValueError):
