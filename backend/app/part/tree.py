@@ -196,6 +196,17 @@ def take_in(doc, picks) -> bool:
     return any(h for _p, h in found)
 
 
+def take_only(doc) -> str:
+    """While the tree makes no body yet, a feature that needs one works on the body that stands beside it, such as a block of the Box command. Gives the body's path in the tree."""
+    d = d_of(doc)
+    if any(e.wid is not None for _fid, e in context_tips(doc, None).values()):
+        return ""
+    free =[e for e in d.entities("model") if e.kind == "solidbody" and e.summary.get("solids") and lanes.path_of(d, e.handle) is None]
+    if len(free) > 1:
+        raise PartError("There are %d bodies beside the tree. Click a face of the one you mean and sketch on it, or pick its faces here." % len(free))
+    return lanes.adopt(doc, free[0].handle) if free else ""
+
+
 def make_ref(doc, kind, raw, ctx_fid, lane=None):
     d = d_of(doc)
     t = store.tree(d)
@@ -341,6 +352,8 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     if take_in(doc, [p for raw in refs.values() for p in (raw if isinstance(raw, list) else [raw])]):
         t = store.tree(d)
         after = None if after == last else after
+    elif after in (None, last) and ft.needs_body and lane is None and (only := take_only(doc)):
+        t, after, lane = store.tree(d), None, only
     if after is None:
         after = t["rollback"] if t["rollback"] in t["order"] else (t["order"][-1] if t["order"] else "")
     if after and after not in t["order"]:

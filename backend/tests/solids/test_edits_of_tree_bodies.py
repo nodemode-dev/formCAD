@@ -30,6 +30,45 @@ def test_a_worked_edge_stays_when_the_height_changes(doc, name, size, gone):
     assert kit.volume(doc) == pytest.approx((63 * 27 - gone) * 21, rel=1e-7)
 
 
+def block(doc, x):
+    doc.type("BOX", "%d,0" % x, "%d,40" % (x + 60), "20")
+
+
+def test_a_cut_from_a_base_plane_works_on_a_block_of_the_box_command(doc):
+    kit.metric(doc)
+    block(doc, 0)
+    hole = kit.sketch(doc, "XY", ("CIRCLE", "20,20", "5"))
+    kit.cut(doc, hole, 30)
+    assert kit.volume(doc) == pytest.approx(60 * 40 * 20 - math.pi * 25 * 20, rel=1e-7) and len(kit.bodies(doc)) == 1
+
+
+def test_a_shell_without_a_face_hollows_the_only_block(doc):
+    kit.metric(doc)
+    block(doc, 0)
+    kit.add(doc, "shell", {"thickness": 2})
+    assert kit.volume(doc) == pytest.approx(60 * 40 * 20 - 56 * 36 * 16, rel=1e-7)
+
+
+def test_a_closed_shell_keeps_the_wall_and_not_the_room_inside(doc):
+    kit.metric(doc)
+    fid = kit.box(doc, 60, 40, 20)
+    shell = kit.add(doc, "shell", {"thickness": 3})["id"]
+    assert kit.volume(doc) == pytest.approx(60 * 40 * 20 - 54 * 34 * 14, rel=1e-7)
+    doc.patch("/part/features/%s" % fid, {"params": {"depth1": 30}})
+    assert kit.volume(doc) == pytest.approx(60 * 40 * 30 - 54 * 34 * 24, rel=1e-7)
+    doc.patch("/part/features/%s" % shell, {"params": {"direction": "outward"}})
+    assert "needs an open side" in kit.feature(doc, shell)["state"]["message"]
+
+
+def test_with_two_blocks_the_cut_asks_which_one(doc):
+    kit.metric(doc)
+    block(doc, 0)
+    block(doc, 100)
+    hole = kit.sketch(doc, "XY", ("CIRCLE", "20,20", "5"))
+    assert "2 bodies beside the tree" in str(doc.command("featcut", sketch=hole, depth1=30))
+    assert kit.volume(doc) == pytest.approx(2 * 60 * 40 * 20)
+
+
 def test_a_moved_body_stays_when_the_height_changes(doc):
     kit.metric(doc)
     fid = kit.box(doc, 63, 27, 14)
