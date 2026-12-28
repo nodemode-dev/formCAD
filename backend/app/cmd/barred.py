@@ -140,5 +140,5 @@ def lisp_refusal(runner) -> str:
     if who == "macro":
         return "LISP is not available to a Python macro; use the FormCAD window."
     if who == "agent":
-        return "LISP is not available to outside agents; use the FormCAD window."
+        return "LISP is not available to outside agents. Use formcad_steps for several commands in one call, or formcad_script for typed lines. A person runs LISP routines in the FormCAD window."
     return ""

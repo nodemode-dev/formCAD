@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.bim import store as bstore
-from app.building import annotate, cutting, edges, export, holding, identity, massing, objects, params, placing, ramps, rooms, service, solids, stairrules, walls
+from app.building import annotate, cutting, edges, export, holding, identity, massing, objects, overlaps, params, placing, ramps, rooms, service, solids, stairrules, walls
 from app.building import model as M
 from app.building.model import BuildingError
 from app.core.outputs import OutputRefused, checked
@@ -412,6 +412,7 @@ def check(doc_id: str) -> dict:
                 problems.append({"id": e["id"], "problem": "not on a storey"})
             if e["kind"] == "space" and e.get("loose"):
                 problems.append({"id": e["id"], "problem": "the walls around this room do not close, or another room has them"})
+        problems += overlaps.problems(h)
         for e in h["elements"].values():
             if e["kind"] == "ramp" and M.visible(h, e):
                 problems += [{"id": e["id"], "problem": line, "stair": True} for line in ramps.warnings(e)]

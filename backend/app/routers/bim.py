@@ -268,12 +268,13 @@ def open_as_project(path: str) -> dict:
         raise HTTPException(400, str(err))
     doc = service.new(os.path.splitext(os.path.basename(full))[0][:60], "bim")
     try:
-        add_model(doc.id, PathBody(path=full, steps=True))
+        made = add_model(doc.id, PathBody(path=full, steps=True))
     except HTTPException:
         service.close(doc, True)
         raise
     _edit(doc.id, "BIMAREA", lambda h, d: store.set_area(h, "coordinate"), undoable=False)
-    return doc.summary()
+    damage = str(made["result"]["summary"].get("damage") or "")
+    return {**doc.summary(), **({"notice": damage} if damage else {})}
 
 
 @router.patch("/docs/{doc_id}/bim/models/{mid}")
@@ -564,6 +565,10 @@ def discard(doc_id: str, mid: str) -> dict:
     return _edit(doc_id, "BIMDISCARD", run)
 
 
+# Files whose original was kept as .bak while this engine runs; a second save must not write over it.
+KEPT: set = set()
+
+
 @router.post("/docs/{doc_id}/bim/models/{mid}/save")
 def save_model(doc_id: str, mid: str, body: PathBody) -> dict:
     _guard(body.path)
@@ -575,8 +580,10 @@ def save_model(doc_id: str, mid: str, body: PathBody) -> dict:
         if not target.lower().endswith((".ifc", ".ifczip")):
             raise BimStoreError("FormCAD saves .ifc and .ifczip files; give a new path for this .ifcxml model.")
         cur = federation.live(doc.id, rec)
-        if not opening.can_step():
-            container.keep_backup(os.path.realpath(target))
+        full = os.path.realpath(target)
+        if not opening.can_step() and (doc.id, full) not in KEPT:
+            container.keep_backup(full)
+            KEPT.add((doc.id, full))
         out = bim.call("save", {"model": cur["handle"], "path": target})
         saved = len(rec["journal"])
         rec["journal"] = []

@@ -52,7 +52,11 @@ def test_guided_explains_finds_and_shows_the_window(page, api):
     ring.wait_for(state="visible", timeout=3000)
     assert text(page, ".cv-guided-title") == "Fillet" and card.bounding_box() == size
 
-    page.locator(".cv-guided-left").click()
+    page.locator(".cv-guided-right", has_text="Use it").click()
+    until(lambda: api.state()["active"] and "Click" in text(page, ".cv-guided-hint"), 8, what="the tool the card started")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.locator(".cv-guided-left", has_text="Show me around").click()
     seen = []
     while text(page, ".cv-guided-right") in ("Next", "Done"):
         name = text(page, ".cv-guided-title")
@@ -112,3 +116,95 @@ def test_an_agent_points_at_a_tool_in_the_window_and_changes_nothing(page, api):
     assert agent(api, what="clear")["cleared"] and not card.is_visible() and not ring.is_visible()
     assert page.evaluate("() => JSON.parse(localStorage.getItem('formCAD.prefs') || '{}').guided || 'off'") == "off"
     assert not api.entities()
+
+
+WISHES = (
+    ("drawing", "cut off the lines that stick out past the corner", "x:trim"),
+    ("drawing", "draw a box 40 by 40 and put a line across the middle", "x:rectang x:line"),
+    ("part", "hollow out the box so the walls are 2 mm thick and it is open at the top", "pt-shell"),
+    ("part", "how heavy is this in steel", "pt-mass"),
+    ("bim", "put a door 90 cm wide in the middle of the north wall", "p16-draw-door"),
+    ("bim", "the carpenter wants a list of every window with width and height", "dock-panel-bimdata"),
+)
+
+
+def test_whole_sentences_find_the_tool_and_the_card_lies_beside_the_drawing(page, api):
+    page.evaluate("() => localStorage.setItem('formCAD.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('formCAD.prefs') || '{}'), guided: 'new' }))")
+    page.reload()
+    page.wait_for_selector(".cv-app", timeout=60000)
+    box, open_kind = page.locator(".cv-guided input"), ""
+    for kind, wish, right in WISHES:
+        if kind != open_kind:
+            api.post("/api/docs", {"name": kind, **({} if kind == "drawing" else {"template": kind})})
+            page.locator(".cv-guided").wait_for(state="visible", timeout=20000)
+            page.wait_for_timeout(1500)
+            open_kind = kind
+            card, view = page.locator(".cv-guided").bounding_box(), page.locator(".cv-stage").bounding_box()
+            assert view["x"] + view["width"] <= card["x"] + 1, (kind, card, view)
+        box.fill(wish)
+        until(lambda: set(page.evaluate("() => [...document.querySelectorAll('.cv-guided-row')].slice(0, 3).map((r) => r.dataset.found)")) & set(right.split()), 6, what="%s: %s" % (kind, wish))
+        shot(page, "guided-wish-" + kind)
+        box.press("Escape")
+
+
+def test_in_a_narrow_window_the_card_folds_while_a_tool_runs(page, api):
+    page.set_viewport_size({"width": 1000, "height": 700})
+    page.evaluate("() => localStorage.setItem('formCAD.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('formCAD.prefs') || '{}'), guided: 'new' }))")
+    page.reload()
+    page.wait_for_selector(".cv-app", timeout=60000)
+    api.post("/api/docs", {"name": "Plan"})
+    card = page.locator(".cv-guided")
+    card.wait_for(state="visible", timeout=20000)
+    whole = card.bounding_box()["height"]
+    page.locator(".cv-cmd-input").fill("LINE")
+    page.locator(".cv-cmd-input").press("Enter")
+    until(lambda: card.bounding_box()["height"] < 60 < whole, 8, what="the folded card")
+    page.keyboard.press("Escape")
+    until(lambda: card.bounding_box()["height"] == whole, 8, what="the open card")
+
+
+def test_a_wish_in_words_leads_to_the_finished_thing(page, api):
+    """What a person new to CAD does: say it, press Use it, follow the card."""
+    page.evaluate("() => localStorage.setItem('formCAD.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('formCAD.prefs') || '{}'), guided: 'new' }))")
+    page.reload()
+    page.wait_for_selector(".cv-app", timeout=60000)
+    card, box = page.locator(".cv-guided"), page.locator(".cv-guided input")
+
+    def begin(kind, wish):
+        doc = api.post("/api/docs", {"name": kind, **({} if kind == "drawing" else {"template": kind})})["id"]
+        card.wait_for(state="visible", timeout=20000)
+        page.wait_for_timeout(1500)
+        say(wish)
+        return doc
+
+    def say(wish):
+        box.fill(wish)
+        page.locator(".cv-guided-row").first.wait_for()
+        page.wait_for_timeout(300)
+        box.press("Enter")
+        page.locator(".cv-guided-right", has_text="Use it").click()
+
+    begin("drawing", "a board 120 by 60")
+    until(lambda: api.state()["active"] and "Click a place in the drawing" in text(page, ".cv-guided-hint"), 8, what="the rectangle to wait")
+    line = page.locator(".cv-cmd-input")
+    for typed in ("0,0", "120,60"):
+        line.fill(typed)
+        line.press("Enter")
+        page.wait_for_timeout(200)
+    shape = until(lambda: api.entities(), 8, what="the board")
+    assert len(shape) == 1
+    say("the corners of the board should be soft")
+    until(lambda: api.state()["active"] and api.state()["command"] == "FILLET", 8, what="the fillet to wait")
+    page.keyboard.press("Escape")
+
+    doc = begin("bim", "four outside walls ten by eight metres")
+    page.wait_for_function("() => document.querySelector('.bim-tool.is-on')?.dataset.tool === 'wallbox'", timeout=8000)
+    assert text(page, ".cv-guided-hint") or text(page, ".cv-guided-text")
+    page.wait_for_function("() => !!window.formcadP16?.bimStage?.plan?.data", timeout=20000)
+    r = page.locator(".bim-plan-host").bounding_box()
+    page.mouse.click(r["x"] + r["width"] * 0.3, r["y"] + r["height"] * 0.6)
+    page.mouse.move(r["x"] + r["width"] * 0.5, r["y"] + r["height"] * 0.4, steps=3)
+    page.keyboard.type("10000,8000")
+    page.keyboard.press("Enter")
+    walls = until(lambda: (lambda w: w if len(w) == 4 else None)([e for e in api.get("/api/docs/%s/building" % doc)["elements"] if e["kind"] == "wall"]), 10, what="four walls")
+    assert {round(w["length_m"]) for w in walls} == {10, 8}

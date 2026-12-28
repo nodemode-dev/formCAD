@@ -97,6 +97,7 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
     group = x.group;
     const b = iconButton(x.icon, x.label, () => void useTool(x.id), x.key);
     b.dataset.tool = x.id;
+    if (x.id.startsWith('mark:')) b.dataset.holds = x.id === 'mark:rect' ? 'tr-box' : `tr-${x.id.slice(5)}`;
     btns.set(x.id, b);
     tools.append(b);
   }

@@ -172,6 +172,7 @@ class ReviewView {
 
   /** Esc: first the points, then the tool, then the selection. */
   cancel(): boolean {
+    if (bim.rtool === 'mark:count' && bim.rdraft.length) { void this.finish(); return true; }
     if (bim.rdraft.length || this.from) { bim.rdraft = []; this.hover = null; this.from = null; this.net = null; this.inking = false; this.paintDraft(); return true; }
     if (bim.rtool) { bim.rpair = null; bim.setTool(''); return true; }
     if (bim.rcompare) { bim.rcompare = null; bim.emit(); return true; }

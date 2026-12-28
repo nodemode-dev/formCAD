@@ -138,6 +138,9 @@ class Writer:
                 h[name] = tuple(val) if isinstance(val, list) else val
             except Exception:
                 continue
+        for row in self.fx.get("custom") or []:
+            if isinstance(row, (list, tuple)) and len(row) == 2:
+                h.custom_vars.append(str(row[0]), str(row[1]))
         try:
             h["$LTSCALE"] = float(hd.get("LTSCALE", 1.0))
             h["$HANDSEED"] = "%X" % self.doc.entitydb.handles._handle
@@ -781,8 +784,8 @@ class Writer:
         a["line_spacing_style"] = int(e.line_spacing_style)
         ent = self.new(lay, "MTEXT", a, e)
         ent.text = C.esc_multi(e.contents).replace("\n", "\\P")
-        if e.columns and self.rank >= C.version_rank("R2018"):
-            mtextcolumns.write(ent, e.columns, float(e.width or 0.0))
+        if e.columns:
+            mtextcolumns.write(ent, e.columns, float(e.width or 0.0), self.rank < C.version_rank("R2018"))
         return ent
 
     def w_attdef(self, e, lay):

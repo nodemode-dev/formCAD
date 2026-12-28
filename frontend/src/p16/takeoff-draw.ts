@@ -123,7 +123,7 @@ class TakeDraw {
     const take = (): void => { e.preventDefault(); e.stopImmediatePropagation(); this.paint(); };
     if (((mod && k === 'z' && !e.shiftKey) || k === 'backspace' || k === 'delete') && this.pts.length) { this.undone.push(this.pts.pop() as number[]); take(); }
     else if (mod && (k === 'y' || (k === 'z' && e.shiftKey)) && this.undone.length) { this.pts.push(this.undone.pop() as number[]); take(); }
-    else if (k === 'enter' && this.pts.length) { take(); void this.finish(); }
+    else if ((k === 'enter' || (k === 'escape' && bim.rtool === 'count')) && this.pts.length) { take(); void this.finish(); }
     else if (k === 'escape' && this.pts.length) { this.pts = []; this.undone = []; take(); }
     else if (k === 'r' && !mod && !e.altKey && !this.pts.length && (bim.rtool === 'area' || bim.rtool === 'hole')) { topts.rect = !topts.rect; take(); bim.emit(); }
   }

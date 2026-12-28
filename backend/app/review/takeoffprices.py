@@ -7,20 +7,21 @@ import math
 import os
 import re
 
+from app.review import money as Y
 from app.review import store as S
 from app.review import takeoffcalc as C
 
 MOST, MOST_CREWS = 20000, 200
 COSTS = ("unit_cost", "labour", "plant", "sub")
 SAID = {"unit_cost": "The material price", "labour": "The labour price", "plant": "The equipment price", "sub": "The subcontract price", "waste": "The waste", "pack": "The pack size", "output": "The output", "hours": "The hours"}
-WORDS = {"code": 40, "trade": 60, "supplier": 80, "note": 300}
-FIELDS = ("name", "code", "trade", "unit", "unit_cost", "labour", "plant", "sub", "waste", "pack", "crew", "output", "supplier", "currency", "note", "when")
+WORDS = {"code": 40, "trade": 60, "supplier": 80, "note": 300, "origin": 300}
+FIELDS = ("name", "code", "trade", "unit", "unit_cost", "labour", "plant", "sub", "waste", "pack", "crew", "output", "supplier", "currency", "origin", "note", "when")
 HEADS = {"name": "Item", "code": "Code", "trade": "Trade", "unit": "Unit", "unit_cost": "Material price", "labour": "Labour price", "plant": "Equipment price", "sub": "Subcontract price", "waste": "Waste %", "pack": "Pack", "crew": "Crew",
-         "output": "Output per hour", "supplier": "Supplier", "currency": "Currency", "note": "Note", "when": "Changed"}
+         "output": "Output per hour", "supplier": "Supplier", "currency": "Currency", "origin": "Converted from", "note": "Note", "when": "Changed"}
 KNOWN = {"name": "item name description material product article bezeichnung", "code": "code sku number no nr id pos position", "trade": "trade group category division gewerk", "unit": "unit uom units einheit me",
          "unit_cost": "materialprice price unitcost unitprice cost rate material materialcost costperunit einheitspreis preis", "labour": "labourprice laborprice labour labor labourperunit laborperunit labourcost laborcost",
          "plant": "equipmentprice equipment plant equipmentcost plantprice", "sub": "subcontractprice subcontract subcontractor sub", "waste": "waste wastage wastepercent loss", "pack": "pack packsize soldinpacksof", "crew": "crew gang",
-         "output": "outputperhour output production productivity", "supplier": "supplier vendor source manufacturer", "currency": "currency", "note": "note notes remark remarks comment comments"}
+         "output": "outputperhour output production productivity", "supplier": "supplier vendor source manufacturer", "currency": "currency", "origin": "convertedfrom", "note": "note notes remark remarks comment comments"}
 UNITS = {"sf": "ft2", "sqft": "ft2", "squarefeet": "ft2", "squarefoot": "ft2", "lf": "ft", "lnft": "ft", "linft": "ft", "feet": "ft", "foot": "ft", "cy": "yd3", "cuyd": "yd3", "cf": "ft3", "cuft": "ft3", "sy": "yd2", "sqyd": "yd2",
          "ea": "each", "pc": "each", "pcs": "each", "no": "each", "nr": "each", "st": "each", "stk": "each", "stck": "each", "piece": "each", "pieces": "each", "lm": "m", "mtr": "m", "meter": "m", "metre": "m", "metres": "m", "sqm": "m2", "qm": "m2", "cum": "m3", "cbm": "m3",
          "square": "sq", "squares": "sq", "lbs": "lb", "tonne": "t", "tonnes": "t", "litre": "l", "liter": "l", "litres": "l", "liters": "l", "kilogram": "kg", "yard": "yd", "yards": "yd"}
@@ -46,7 +47,7 @@ def unit(v, strict: bool = True) -> str:
     return ""
 
 
-SIGNS = {"€": "EUR", "£": "GBP", "¥": "", "$": "", "₹": "INR", "₺": "TRY", "₽": "RUB", "₩": "KRW", "₪": "ILS", "₴": "UAH", "zł": "PLN", "kč": "CZK", "us$": "USD", "a$": "AUD", "c$": "CAD", "nz$": "NZD"}
+SIGNS = {"€": "EUR", "£": "GBP", "¥": "", "$": "", "₹": "INR", "₺": "TRY", "₽": "RUB", "₩": "KRW", "₪": "ILS", "₴": "UAH", "zł": "PLN", "kč": "CZK", "us$": "USD", "a$": "AUD", "c$": "CAD", "nz$": "NZD", "r$": "BRL", "hk$": "HKD", "s$": "SGD", "fr": "CHF", "fr.": "CHF"}
 MARK = r"(?:[A-Z]{3}|(?:[A-Za-z]{1,2})?\$|[€£¥₹₺₽₩₪₴]|(?i:zł|kč|kr\.?|fr\.?|rs\.?))"
 MONEY = re.compile(r"(?P<a>%s)?\s*(?P<n>[-+]?\s*[\d.,'’ ]+(?:[eE][-+]?\d+)?)\s*(?P<b>%s)?\s*%%?" % (MARK, MARK))
 SHAPE = re.compile(r"(?P<int>\d{1,3}(?:(?P<g>[.,_])\d{3})(?:(?P=g)\d{3})*|\d{1,2}(?:,\d{2})+,\d{3}|\d*)(?:(?P<d>[.,])(?P<dec>\d*))?(?P<e>[eE][-+]?\d+)?")
@@ -73,7 +74,7 @@ def _parts(v) -> dict:
         group, point, alone = None, group, False
     mark = (m["a"] or m["b"] or "").strip()
     sure = "" if alone else point or {",": ".", ".": ","}.get(group or "", "." if "," in whole else "")
-    return {"sign": sign, "int": re.sub(r"\D", "", whole), "dec": dec, "exp": p["e"] or "", "open": group if alone else "", "sure": sure, "money": SIGNS.get(mark.lower(), mark if re.fullmatch("[A-Z]{3}", mark) else "")}
+    return {"sign": sign, "int": re.sub(r"\D", "", whole), "dec": dec, "exp": p["e"] or "", "open": group if alone else "", "sure": sure, "money": SIGNS.get(mark.lower(), mark if re.fullmatch("[A-Z]{3}", mark) else ""), "mark": mark}
 
 
 def number(v, decimal: str = "") -> float:
@@ -156,7 +157,7 @@ def row(name: str, rec: dict) -> dict:
     for k in ("output", "pack"):
         out[k] = round(float(rec.get(k) or 0.0) * f, 6)
     out["waste"] = float(rec.get("waste") or 0.0)
-    for k in ("code", "trade", "supplier", "note", "crew", "currency", "when"):
+    for k in ("code", "trade", "supplier", "note", "crew", "currency", "origin", "when"):
         out[k] = str(rec.get(k) or "")
     out["own"] = bool(rec.get("own"))
     return out
@@ -206,6 +207,8 @@ def put(name: str, raw: dict, was: str = "") -> dict:
     if had is None and len(b) >= MOST:
         raise S.ReviewError("The price list holds at most %d items." % MOST)
     rec = _record(raw, had)
+    if had and had.get("origin") and (any(abs(rec.get(k, 0.0) - float(had.get(k) or 0.0)) > 1e-6 for k in COSTS) or rec.get("currency") != had.get("currency")):
+        rec.pop("origin", None)
     if was and was != name:
         b = {(name if k == was else k): v for k, v in b.items()}
     b[name] = rec
@@ -456,17 +459,37 @@ class Reader:
 NUMBERS = (*COSTS, "waste", "pack", "output")
 
 
-def money_of(cells: list, given: str = "") -> str:
-    """The currency that the signs in the cells name; it must be one, and that of the currency column."""
-    said = {given} | {_parts(c)["money"] for c in cells}
+def money_of(cells: list, given: str = "", cur: str = "", signs: dict | None = None) -> tuple:
+    """The currency that the signs in the cells name, which must be one and that of the currency column, and the signs that several countries use and nothing here settles."""
+    said, open_ = {given}, []
+    for p in map(_parts, cells):
+        one = p["money"] or (Y.clear(p["mark"], given, cur, signs) if p["mark"] else "")
+        said.add(one)
+        if p["mark"] and not one:
+            open_.append(p["mark"])
     said.discard("")
     if len(said) > 1:
         raise S.ReviewError("it names more than one currency: %s" % ", ".join(sorted(said)))
-    return said.pop() if said else ""
+    return said.pop() if said else "", open_
 
 
-def read_file(path: str, cur: str = "") -> dict:
-    """The prices in a file, line by line, with what could not be read. Nothing is kept yet."""
+def _turned(v: dict, to: str, rates: dict, source: str) -> dict:
+    """One line of a price list in another currency. What stood in the file is kept in words."""
+    was = v["currency"]
+    if not was or was == to:
+        return v
+    k = number(rates.get(was))
+    if not 1e-6 <= k <= 1e6:
+        raise S.ReviewError("Say what one %s is worth in %s." % (was, to))
+    told = ", ".join("%s %.10g" % (HEADS[c], v[c]) for c in COSTS if v.get(c))
+    return {**v, **{c: round(v[c] * k, 6) for c in COSTS if v.get(c)}, "currency": to, "origin": ("%s %s, 1 %s = %.6g %s%s" % (told, was, was, k, to, ", %s" % source if source else ""))[:300]}
+
+
+def read_file(path: str, cur: str = "", signs: dict | None = None, to: str = "", rates: dict | None = None, source: str = "") -> dict:
+    """The prices in a file, line by line, with what could not be read. Nothing is kept yet. cur: the currency of prices that name none. signs: what an unclear sign stands for. to: the currency everything is turned into, at the rates given."""
+    signs = {str(k): currency(x) for k, x in (signs or {}).items() if x}
+    to = currency(to) if to else ""
+    asked, others, plain = {}, {}, 0
     got, sep = _table(path)
     top, cols = find_head(got, ("name",))
     if not cols or not set(cols.values()) & set(COSTS):
@@ -492,7 +515,8 @@ def read_file(path: str, cur: str = "") -> dict:
                     doubts += ["%s: %s" % (HEADS[k], doubt)] if doubt else []
             v["unit"] = unit(raw.get("unit"))
             given = currency(raw["currency"]) if raw.get("currency") else ""
-            v["currency"] = money_of([raw[k] for k in COSTS if k in raw], given) or cur
+            said, open_ = money_of([raw[k] for k in COSTS if k in raw], given, cur, signs)
+            v["currency"] = said if said or open_ else cur
             if raw.get("crew") in names:
                 v["crew"] = raw["crew"]
             elif raw.get("crew"):
@@ -506,14 +530,27 @@ def read_file(path: str, cur: str = "") -> dict:
         seen.add(name)
         found.append({"name": name, **v})
         unsure += [{"line": n, "name": name, "why": x} for x in doubts]
+        plain += not said and not open_
+        for m in open_[:1]:
+            asked.setdefault(m, {"sign": m, "could": list(Y.options(m)), "lines": 0, "first": "%s, %s" % (name, next(raw[k] for k in COSTS if m in raw.get(k, "")))})["lines"] += 1
+        if v["currency"]:
+            others[v["currency"]] = others.get(v["currency"], 0) + 1
+    missing = sorted(c for c in others if to and c != to and not number((rates or {}).get(c)))
+    if to and not missing:
+        found = [_turned(r, to, rates or {}, source) for r in found]
     b = book()
     new = sum(r["name"] not in b for r in found)
     changed = sum(r["name"] in b and any(abs(row("", b[r["name"]]).get(k, 0.0) - r.get(k, 0.0)) > 1e-6 for k in COSTS if k in r) for r in found)
-    return {"rows": found, "wrong": wrong[:200], "bad": len(wrong), "unsure": unsure[:200], "new": new, "changed": changed, "columns": [HEADS[k] for k in cols.values()], "currency": cur}
+    return {"rows": found, "wrong": wrong[:200], "bad": len(wrong), "unsure": unsure[:200], "new": new, "changed": changed, "columns": [HEADS[k] for k in cols.values()], "currency": cur,
+            "asked": list(asked.values()), "money": [{"currency": c, "lines": k} for c, k in sorted(others.items())], "plain": plain, "missing": missing}
 
 
-def import_file(path: str, cur: str = "", replace: bool = False) -> dict:
-    got = read_file(path, cur)
+def import_file(path: str, cur: str = "", replace: bool = False, signs: dict | None = None, to: str = "", rates: dict | None = None, source: str = "") -> dict:
+    got = read_file(path, cur, signs, to, rates, source)
+    if got["asked"]:
+        raise S.ReviewError(Y.unclear([x["sign"] for x in got["asked"]]))
+    if got["missing"]:
+        raise S.ReviewError("Say what one %s is worth in %s." % (got["missing"][0], currency(to)))
     if not got["rows"]:
         first = got["wrong"][0] if got["wrong"] else None
         raise S.ReviewError("No price could be read from the file." + (" Line %d, %s: %s" % (first["line"], first["name"], first["why"]) if first else ""))

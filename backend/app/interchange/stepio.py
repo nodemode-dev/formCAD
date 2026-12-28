@@ -3,7 +3,7 @@ import os
 import re
 
 from app.core import guard
-from app.interchange import fileunits, losses, stepedges, stepread, whatis
+from app.interchange import fileunits, losses, stepedges, stepnames, stepread, whatis
 from app.interchange.errors import InterchangeError, Report
 from app.param.units import LENGTH_MM, mm_per_unit
 from app.pmi import geo, store as pmi_store
@@ -373,6 +373,8 @@ def write_file(doc_or_d, path: str, report: Report, options=None, doc=None):
                 if paints and (faces := looks.face_colours(e)):
                     kernel_bodies[key]["faces"] = faces
         res = work.kcall("xde_write", {"path": path, "schema": schema, "unit": KERNEL_UNIT[unit], "nodes": nodes, "bodies": kernel_bodies, "pmi": pmi_items}, work.LONG)
+        if not iges:
+            stepnames.mend(path)
     except work.SolidError as err:
         raise InterchangeError(str(err), "kernel")
     kp = res.get("pmi") or {}

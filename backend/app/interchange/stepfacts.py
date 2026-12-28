@@ -64,14 +64,14 @@ class Facts:
         return out
 
     def named(self):
-        """The text with the name of its part on every placement that has none, and how many that were."""
+        """The text with the name of its part on every placement that has none or only a number of the kernel, and how many that were."""
         products, put, done = self.products(), {}, 0
         for p, ident, name in products.values():
             if not name and ident:
                 put[p] = (1, ident)
         for n in self.kinds.get("NEXT_ASSEMBLY_USAGE_OCCURRENCE", ()):
             _k, a = self.get(n)
-            if len(a) > 4 and not _string(a[1]):
+            if len(a) > 4 and (not _string(a[1]) or auto(_string(a[1]))):
                 hit = products.get((_refs(a[4]) or [0])[0])
                 if hit and (hit[2] or hit[1]):
                     put[n] = (1, hit[2] or hit[1])

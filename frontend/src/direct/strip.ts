@@ -45,11 +45,19 @@ export class Strip {
   leave(): void { this.typing = false; this.input.blur(); this.back(); }
 
   show(on: boolean): void {
+    if (this.root.classList.contains('is-on') !== on) document.dispatchEvent(new CustomEvent('formcad:tool-says'));
     setClass(this.root, 'is-on', on);
     this.root.setAttribute('aria-hidden', String(!on));
   }
 
-  say(text: string): void { setText(this.hint, t(text)); }
+  words = '';
+
+  say(text: string): void {
+    setText(this.hint, t(text));
+    if (text === this.words) return;
+    this.words = text;
+    document.dispatchEvent(new CustomEvent('formcad:tool-says'));
+  }
 
   value(label: string | null, text = '', unit = ''): void {
     setHidden(this.field, label === null);

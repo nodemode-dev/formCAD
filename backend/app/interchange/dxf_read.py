@@ -164,6 +164,9 @@ class Reader:
                 continue
         acad = str(hd.get("$ACADVER", ""))
         info = {"acadver": acad, "header": raw, "source": "dxf"}
+        custom = [[str(tag), str(value)] for tag, value in getattr(hd, "custom_vars", ())]
+        if custom:
+            info["custom"] = custom
         if self.doc.dxfversion < "AC1021" or "$DWGCODEPAGE" in hd:
             info["codepage"] = str(hd.get("$DWGCODEPAGE", "ANSI_1252"))
         d.foreign["dxf"] = info

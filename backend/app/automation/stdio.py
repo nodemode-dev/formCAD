@@ -125,7 +125,7 @@ def discover_engine(connect: str = "") -> tuple[str, str]:
     token = os.environ.get("FORMCAD_TOKEN", "")
     if connect and connect != "auto":
         url = "http://" + connect if "://" not in connect else connect
-    if (connect == "auto" or not url) and not (url and token):
+    if not (url and token):
         from app.core import config
 
         data = config.data_dir()

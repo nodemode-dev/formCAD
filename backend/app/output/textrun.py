@@ -1,5 +1,6 @@
 import threading
 
+from app.dim import textmeasure
 from app.display import insert, shapes
 from app.text import mtext, single
 from app.text.model import Sink, compose
@@ -42,8 +43,9 @@ class Patched:
     def __enter__(self):
         SESSION.acquire()
         cap = self.cap
-        self.saved = (single.Sink, mtext.Sink, shapes.build, insert.xf_prims)
+        self.saved = (single.Sink, mtext.Sink, shapes.build, insert.xf_prims, textmeasure.measurer)
         orig_build = shapes.build
+        orig_measurer = textmeasure.measurer
         orig_xf = insert.xf_prims
         me = cap.thread
 
@@ -74,6 +76,21 @@ class Patched:
                         cap.pending.append((src, compose(m, gm), ck if ck is not None else key))
             return out
 
+        def measurer(ctx, style_name):
+            """Text that is only measured is laid out at the origin; it must not be plotted there."""
+            measure, rec, fs = orig_measurer(ctx, style_name)
+            if threading.get_ident() != me:
+                return measure, rec, fs
+
+            def quiet(text, height):
+                start = len(cap.pending)
+                width = measure(text, height)
+                del cap.pending[start:]
+                return width
+
+            return quiet, rec, fs
+
+        textmeasure.measurer = measurer
         single.Sink = sink_factory
         mtext.Sink = sink_factory
         shapes.build = build
@@ -81,6 +98,6 @@ class Patched:
         return cap
 
     def __exit__(self, *exc):
-        single.Sink, mtext.Sink, shapes.build, insert.xf_prims = self.saved
+        single.Sink, mtext.Sink, shapes.build, insert.xf_prims, textmeasure.measurer = self.saved
         SESSION.release()
         return False

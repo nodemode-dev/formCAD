@@ -116,7 +116,7 @@ def meant(name: str, args: dict) -> tuple:
     """The tool that does what an agent names, which may be a tool or a command: (tool, name, its arguments)."""
     from app.automation import mcp
 
-    by_name = {t["name"]: t for t in mcp.tool_list("all")}
+    by_name = mcp.named_tools()
     word = str(name).strip()
     if word in by_name and not word.startswith("cmd_") and word != "formcad_execute":
         return by_name[word], word, args
@@ -160,25 +160,26 @@ def schema_for(spec) -> dict:
     return {"type": "object", "properties": props, "additionalProperties": True}
 
 
+def command_tool(spec) -> dict | None:
+    """The tool of one command, or None when agents have none for it."""
+    if spec is None or spec.execute is None or spec.name in barred.AGENT_BARRED:
+        return None
+    kind = _kind_of(spec)
+    title = spec.label or spec.name.title()
+    text = spec.description or title
+    return {
+        "name": tool_name(spec.name),
+        "title": title,
+        "description": "%s (command %s, programmatic form; no prompts or dialogs.)" % (text.rstrip("."), spec.name.upper()),
+        "inputSchema": schema_for(spec),
+        "annotations": {"readOnlyHint": kind == "read", "destructiveHint": kind == "destructive", "idempotentHint": kind == "read", "openWorldHint": False},
+    }
+
+
 def command_tools() -> list:
     registry.load_modules()
-    tools = []
-    for spec in sorted(registry.COMMANDS.values(), key=lambda s: s.name):
-        if spec.execute is None or spec.name in barred.AGENT_BARRED:
-            continue
-        kind = _kind_of(spec)
-        title = spec.label or spec.name.title()
-        text = spec.description or title
-        tools.append(
-            {
-                "name": tool_name(spec.name),
-                "title": title,
-                "description": "%s (command %s, programmatic form; no prompts or dialogs.)" % (text.rstrip("."), spec.name.upper()),
-                "inputSchema": schema_for(spec),
-                "annotations": {"readOnlyHint": kind == "read", "destructiveHint": kind == "destructive", "idempotentHint": kind == "read", "openWorldHint": False},
-            }
-        )
-    return tools
+    found = (command_tool(spec) for spec in sorted(registry.COMMANDS.values(), key=lambda s: s.name))
+    return [t for t in found if t is not None]
 
 
 def validate(value, schema, path="arguments") -> str:

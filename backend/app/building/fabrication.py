@@ -79,9 +79,15 @@ def drawing(h: dict, cid: str, name: str, scale: float) -> list:
     count = sum(1 for r in lists(h)["pieces"] if name in r["marks"] for _ in range(r["count"])) or 1
     n = len(p["holes"]) if kind == "plate" else len(p["holes_a"]) + len(p["holes_b"])
     text = "%d holes %s" % (n, ", ".join("d%g%s" % (d, " slot +%g" % s if s else "") for d, s in sizes)) if n else "no holes"
-    prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": [0.0, top + 22.0 * scale], "s": "%s  %s  %s" % (name, size, p["grade"]), "h": 3.2, "al": "bl"})
+    prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": [0.0, top + 22.0 * scale], "s": "%s  %s  %s" % (_marked(h, name), size, p["grade"]), "h": 3.2, "al": "bl"})
     prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": [0.0, top + 16.0 * scale], "s": "%s  %.2f kg  %d off" % (text, mass, count), "h": 2.5, "al": "bl"})
     return prims
+
+
+def _marked(h: dict, name: str) -> str:
+    """The mark that the cutting files carry, with the place of the piece in the model behind it."""
+    mark = steelmarks.numbers(h)["of"].get(name)
+    return "%s (%s)" % (mark, name) if mark else name
 
 
 def angle_mass(an: dict) -> float:
@@ -233,7 +239,7 @@ def part_sheets(h: dict, sheets: dict, paper: str = "A3", members: bool = True) 
         name = g["marks"][0]
         cid = name.rsplit("-", 1)[0]
         if (cid, name) not in have:
-            vids.append(SH.add_view(h, sheets, {"type": "part", "element": cid, "piece": name})["id"])
+            vids.append(SH.add_view(h, sheets, {"type": "part", "element": cid, "piece": name, "name": _marked(h, name)})["id"])
     singles = []
     if members:
         for m in lists(h)["members"]:

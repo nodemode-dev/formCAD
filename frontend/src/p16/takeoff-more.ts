@@ -8,6 +8,7 @@ import { sendReview } from './review-button';
 import { unitWord } from './review-over';
 import { bim, type Json } from './store';
 import { topts } from './takeoff-draw';
+import { askMoney } from './takeoff-currency';
 import { section } from './takeoff-fold';
 import { editGrid } from './takeoff-grid';
 import { crewRows } from './takeoff-prices';
@@ -113,18 +114,25 @@ export function summaryPart(): Part {
   const changeCurrency = async (v: string): Promise<void> => {
     const old = String(bim.review?.takeoff?.currency ?? 'USD'), now = v.trim().toUpperCase();
     if (now === old) return;
-    const priced = items().some((i) => Number(i.line_total) > 0);
-    const rate = priced && /^[A-Z]{3}$/.test(now) ? await promptName(t('Exchange rate'), String((bim.review?.takeoff?.exchange as Json | undefined)?.[now] ? 1 / Number((bim.review?.takeoff?.exchange as Json)[now]) : 1), 'Change the prices') : null;
-    if (priced && rate === null && /^[A-Z]{3}$/.test(now)) { cur.set(old); return; }
+    // Somebody else may have typed a price that has not arrived here yet, and it must not change its currency without its amount.
+    const job = await req<Json>('GET', docUrl(bim.docId, 'review')).then((r) => (r.takeoff as Json).items as Json[]).catch(() => items());
+    const priced = job.some((i) => Number(i.line_total) > 0);
+    const known = Number((bim.review?.takeoff?.exchange as Json | undefined)?.[now]);
+    const told = priced && /^[A-Z]{3}$/.test(now) ? await askMoney({ title: t('Exchange rate'), to: now, from: [old], had: known > 0 ? { [old]: 1 / known } : {}, ok: 'Change the prices', fixed: true }) : null;
+    if (priced && !told && /^[A-Z]{3}$/.test(now)) { cur.set(old); return; }
+    const rate = told ? told.rates[old] : null;
     if (!await bim.reviewCall('PUT', 'takeoff/units', { units: units.get(), currency: v, ...(rate === null ? {} : { rate }) })) bim.emit();
   };
   const rates = (): Json => ({ ...((bim.review?.takeoff?.exchange ?? {}) as Json) });
   const setRates = (r: Json): void => void bim.reviewCall('PUT', 'takeoff/exchange', { rates: r }).then((x) => { if (!x) bim.emit(); });
   const other = editGrid([{ key: 'id', head: 'Other currency', kind: 'said' }, { key: 'rate', head: 'One is worth', kind: 'num', width: 80 }, { key: 'drop', head: 'Remove', kind: 'act' }],
     (r, _k, v) => setRates({ ...rates(), [String(r.id)]: v }), (r) => { const all = rates(); delete all[String(r.id)]; setRates(all); }, 'No exchange rate. Prices and quotes in another currency need one.', 'tk-panel');
-  const addRate = button('Add an exchange rate', () => void promptName(t('Currency and rate, such as EUR 1.08'), '', 'Add').then((v) => {
-    const m = /^\s*([A-Za-z]{3})\s*[=:]?\s*([\d.,]+)\s*$/.exec(v ?? '');
-    if (m) setRates({ ...rates(), [m[1].toUpperCase()]: m[2] }); else if (v) rep.set([t('Type three letters and a number, such as EUR 1.08.')], true);
+  const addRate = button('Add an exchange rate', () => void promptName(t('Currency and rate, such as EUR 1.08'), '', 'Add').then(async (v) => {
+    const m = /^\s*([A-Za-z]{3})\s*(?:[=:]?\s*([\d.,]+))?\s*$/.exec(v ?? ''), one = m?.[1].toUpperCase() ?? '';
+    if (m && !m[2]) {
+      const told = await askMoney({ title: t('Exchange rate'), to: String(bim.review?.takeoff?.currency ?? 'USD'), from: [one], ok: 'Add', fixed: true });
+      if (told?.rates[one]) setRates({ ...rates(), [one]: told.rates[one] });
+    } else if (m) setRates({ ...rates(), [one]: m[2] }); else if (v) rep.set([t('Type three letters and a number, such as EUR 1.08.')], true);
   }));
   const work = table(['Labour hours', 'Hours', 'Total'], 'take-order');
   emptyWord(work.el, t('No item has a crew yet.'));

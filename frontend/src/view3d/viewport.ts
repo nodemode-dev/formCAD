@@ -290,7 +290,7 @@ export class Viewport3D {
     let edge: EdgeHit | null = null;
     if (edgesShown && lvl !== 'face') {
       edge = this.picker.edge(px, py, 7);
-      if (edge && occl && face && edge.depth > face.depth + Math.max(face.depth * 2e-3, 1e-6)) edge = null;
+      if (edge && occl && face && !this.picker.edgeSeen(edge, face)) edge = null;
     }
     let snap: SnapHit | null = null;
     if (this.snapOn) {
@@ -305,7 +305,7 @@ export class Viewport3D {
     const occl = FACES_OCCLUDE[this.mode];
     const face = FACE_VISIBLE[this.mode] ? this.picker.face(px, py) : null;
     let edge = EDGES_VISIBLE[this.mode] || reach > 7 ? this.picker.edge(px, py, reach) : null;
-    if (edge && occl && face && edge.depth > face.depth + Math.max(face.depth * 2e-3, 1e-6)) edge = null;
+    if (edge && occl && face && !this.picker.edgeSeen(edge, face)) edge = null;
     const list = this.snapOn ? this.picker.snapCandidates(px, py, 10, this.snapAllowed).filter((s) => this.picker.visibleAt(s, occl)) : [];
     return { snap: list[0] ?? null, edge, face };
   }
@@ -339,6 +339,8 @@ export class Viewport3D {
 
   private asked = false;
   commandRuns = false;
+  /** A command asks for edges: every click adds one or takes it away, without Shift. */
+  wantsEdges = false;
 
   get wantsObject(): boolean { return this.asked && !this.onPick && !this.tool; }
 
@@ -437,9 +439,10 @@ export class Viewport3D {
       const pt = this.cursorPoint(tg, { x: px, y: py });
       if (pt) this.ls.onPoint?.(pt, null);
     }
-    if (this.commandRuns && !this.onPick) return;
+    const adds = this.commandRuns && this.wantsEdges;
+    if (this.commandRuns && !this.onPick && !(adds && hit.edges.length)) return;
     if (this.onHit?.(hit)) return;
-    if (!additive) { this.setSelection(hit, true); return; }
+    if (!additive && !adds) { this.setSelection(hit, true); return; }
     const next: SelectionState = { bodies: [...this.sel.bodies], faces: [...this.sel.faces], edges: [...this.sel.edges] };
     for (const b of hit.bodies) toggle(next.bodies, b, (x, y) => x === y);
     for (const f of hit.faces) toggle(next.faces, f, (x, y) => x.body === y.body && x.face === y.face);

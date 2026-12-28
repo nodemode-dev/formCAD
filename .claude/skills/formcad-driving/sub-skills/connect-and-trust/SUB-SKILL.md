@@ -32,6 +32,8 @@ A refusal says what happened: blocked (do not retry unless asked), declined (do 
 
 The tool profile sets what an agent may use: standard (the default), full (also lists every command with `--tools all`), restricted (without tools that take files or folders the agent chooses, or free command input: no execute, steps, command line, script, export, graph run or open, and no path arguments) or readonly (reading, searching, pictures and opening a file; every call that would change a document or write a file is refused, also inside `formcad_execute` and `formcad_steps`). Send `X-FormCAD-MCP-Profile` or `?profile=` to ask for a narrower one; asking for a wider one than the person chose has no effect. Agent tabs always get full. `--tools all` therefore adds only the read-only commands unless the person chose full. Only the person in the window can answer a permission question or change these settings; never try to answer one yourself. A tool outside the profile is an invalid-params error naming the profile. Send `X-FormCAD-Agent` with your name (the stdio bridge sends `clientInfo.name` for you); it is shown in the permission question and in the window's Agent activity tab, which lists every call, its time and any refusal.
 
+LISP is refused to agents on every route. Use `formcad_steps` for several commands in one call and `formcad_script` for typed lines, and rewrite a routine's work as such steps. A person runs LISP routines in the window as before.
+
 Long work is a job: `formcad_sim_start` and `formcad_cam_start` return a job id at once. Poll `formcad_job_status` every few seconds until `finished` is true, then read `result` (a study) or `results` (toolpaths). `formcad_job_cancel` stops one. Never wait inside a single call.
 
 ## Trust model

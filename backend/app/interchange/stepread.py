@@ -5,7 +5,7 @@ import os
 import tempfile
 import time
 
-from app.interchange import stepfacts
+from app.interchange import stepfacts, stepnames
 from app.solid import work
 
 SLOW = 60.0
@@ -46,9 +46,8 @@ def kernel_read(path, step, unit, pmi, mm):
 
 def tidy(res):
     for b in res["bodies"]:
-        if stepfacts.auto(b.get("name")):
-            b["name"] = ""
-        b["path"] = [p for p in b.get("path") or [] if not stepfacts.auto(p)]
+        b["name"] = "" if stepfacts.auto(b.get("name")) else stepnames.whole(b.get("name") or "")
+        b["path"] = [stepnames.whole(p) for p in b.get("path") or [] if not stepfacts.auto(p)]
     return res
 
 

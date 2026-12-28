@@ -83,6 +83,17 @@ export class Emitter {
     return this.sensitive;
   }
 
+  /** Draws in the own colour of a part of a block, a dimension or a text, then goes on in the colour before. */
+  private tinted(rgb: number[] | undefined, seven: boolean | undefined, draw: () => void): void {
+    if (!rgb && !seven) { draw(); return; }
+    const { col, flag } = this, a = opacityOf(this.item.tr || 0, this.ctx.trOn);
+    this.flag = seven ? 1 : 0;
+    this.col = seven || !rgb ? packRaw(255, 255, 255, a) : pack(rgb[0], rgb[1], rgb[2], a);
+    draw();
+    this.col = col;
+    this.flag = flag;
+  }
+
   private rel(x: number): number { return x - this.ctx.ox; }
 
   private relY(y: number): number { return y - this.ctx.oy; }
@@ -187,7 +198,11 @@ export class Emitter {
         this.point(g.p[0], g.p[1], g.mode, g.size);
         break;
       case 'compound':
-        for (const part of g.parts) if (part.type !== 'xline' && part.type !== 'ray' && part.type !== 'text') this.geom(part);
+        for (const part of g.parts) {
+          if (part.type === 'xline' || part.type === 'ray' || part.type === 'text') continue;
+          const { color, color7 } = part as { color?: number[]; color7?: boolean };
+          this.tinted(color, color7, () => this.geom(part));
+        }
         break;
       default:
         break;
@@ -237,28 +252,31 @@ export class Emitter {
         return;
       }
     }
-    const solid = this.item.kind !== 'hatch' || this.ctx.fillOn;
     for (const p of list) {
-      if (p.t === 'pl') {
-        if (p.pts.length >= 2) this.chain(p.pts, !!p.closed);
-      } else if (p.t === 'tri') {
-        if (!solid) continue;
-        const a = p.pts;
-        for (let i = 0; i + 5 < a.length; i += 6) this.tri(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5]);
-      } else if (p.t === 'fill' && p.mask) {
-        const flag = this.flag;
-        const col = this.col;
-        this.data.split();
-        this.flag = 2;
-        this.col = packRaw(0, 0, 0, 255);
-        fillRings(p.rings, (a, b, c, d, e, f) => this.tri(a, b, c, d, e, f));
-        this.data.split();
-        this.flag = flag;
-        this.col = col;
-      } else if (p.t === 'fill') {
-        if (this.ctx.fillOn) fillRings(p.rings, (a, b, c, d, e, f) => this.tri(a, b, c, d, e, f));
-        else for (const ring of p.rings) this.chain(ring, true);
-      }
+      const { c, c7 } = p as { c?: number[]; c7?: boolean };
+      if (c || c7) this.tinted(c, c7, () => this.prim(p)); else this.prim(p);
+    }
+  }
+
+  private prim(p: Prim): void {
+    if (p.t === 'pl') {
+      if (p.pts.length >= 2) this.chain(p.pts, !!p.closed);
+    } else if (p.t === 'tri') {
+      if (this.item.kind === 'hatch' && !this.ctx.fillOn) return;
+      const a = p.pts;
+      for (let i = 0; i + 5 < a.length; i += 6) this.tri(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5]);
+    } else if (p.t === 'fill' && p.mask) {
+      const { flag, col } = this;
+      this.data.split();
+      this.flag = 2;
+      this.col = packRaw(0, 0, 0, 255);
+      fillRings(p.rings, (a, b, c, d, e, f) => this.tri(a, b, c, d, e, f));
+      this.data.split();
+      this.flag = flag;
+      this.col = col;
+    } else if (p.t === 'fill') {
+      if (this.ctx.fillOn) fillRings(p.rings, (a, b, c, d, e, f) => this.tri(a, b, c, d, e, f));
+      else for (const ring of p.rings) this.chain(ring, true);
     }
   }
 

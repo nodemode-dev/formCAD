@@ -454,10 +454,10 @@ export class FeatureEditor {
   };
 
   private take(sel: SelectionState): void {
-    const hits = [...sel.edges.map((e) => ({ kind: 'edge', pid: e.edge })), ...sel.faces.map((f) => ({ kind: 'face', pid: f.face }))];
-    for (const { kind, pid } of hits) {
+    const hits = [...sel.edges.map((e) => ({ kind: 'edge', pid: e.edge, body: e.body })), ...sel.faces.map((f) => ({ kind: 'face', pid: f.face, body: f.body }))];
+    for (const { kind, pid, body } of hits) {
       const held = (this.picking ? [this.picking] : this.slotsOf(kind)).find((s) => s.kind === kind && s.drop(pid));
-      if (!held) this.waiting(kind)?.add({ send: { pid }, text: `${t(kind === 'edge' ? 'Edge' : 'Face')} ${pid}`, pid });
+      if (!held) this.waiting(kind)?.add({ send: { pid, body }, text: `${t(kind === 'edge' ? 'Edge' : 'Face')} ${pid}`, pid });
     }
     this.highlightRefs();
   }

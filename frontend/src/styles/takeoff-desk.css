@@ -15,6 +15,9 @@
 .tk-panel .bim-cell { width: 100%; min-width: var(--tk-w, 56px); border-color: var(--line-1); }
 .tk-say { min-height: calc(var(--fs-12) * 3); color: var(--text-secondary); font-size: var(--fs-12); line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 .tk-say.is-bad { color: var(--bim-clash); }
+.tk-money { display: grid; gap: var(--space-2); min-height: calc(var(--ctl-md) * 2 + var(--space-2)); margin: var(--space-2) 0; }
+.tk-money-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px; align-items: center; gap: 2px var(--space-3); color: var(--text-secondary); font-size: var(--fs-12); }
+.tk-money-row small { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--fs-11); overflow-wrap: anywhere; }
 .tk-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); align-items: start; }
 .tk-form .cv-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .tk-form .is-wide { grid-column: 1 / -1; }

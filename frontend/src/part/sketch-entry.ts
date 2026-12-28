@@ -101,7 +101,7 @@ export class SketchEntry {
     if (c && !c.on) await c.enter();
     const face = c?.vp?.sel.faces[0];
     if (face) {
-      await this.create({ face: { pid: face.face } });
+      await this.create({ face: { pid: face.face, body: face.body } });
       return;
     }
     await this.choosePlane(anchor);

@@ -5,6 +5,7 @@ import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
 import { button, buttons, reportBox, tip } from './kit';
 import { bim, type Json } from './store';
+import { askMoney } from './takeoff-currency';
 import { section } from './takeoff-fold';
 import { editGrid, said } from './takeoff-grid';
 import { loadRecipes } from './takeoff-money';
@@ -34,7 +35,7 @@ export class PriceList extends Dialog {
     { key: 'name', head: 'Item', kind: 'text', width: 180 }, { key: 'trade', head: 'Trade', kind: 'text', width: 90 }, { key: 'unit', head: 'Unit', kind: 'pick', width: 66, picks: () => this.units },
     { key: 'unit_cost', head: 'Material price', kind: 'num', width: 74 }, { key: 'labour', head: 'Labour price', kind: 'num', width: 74, off: (r) => !!r.crew && Number(r.output) > 0 }, { key: 'plant', head: 'Equipment price', kind: 'num', width: 74 }, { key: 'sub', head: 'Subcontract price', kind: 'num', width: 74 },
     { key: 'waste', head: 'Waste %', kind: 'num', width: 50 }, { key: 'pack', head: 'Pack', kind: 'num', width: 50 }, { key: 'crew', head: 'Crew', kind: 'pick', width: 100, picks: () => [['', t('No crew')], ...crewRows()] }, { key: 'output', head: 'Output per hour', kind: 'num', width: 62 },
-    { key: 'currency', head: 'Currency', kind: 'text', width: 46 }, { key: 'code', head: 'Code', kind: 'text', width: 70 }, { key: 'supplier', head: 'Supplier', kind: 'text', width: 90 }, { key: 'drop', head: 'Remove', kind: 'act' },
+    { key: 'currency', head: 'Currency', kind: 'text', width: 46 }, { key: 'origin', head: 'Converted from', kind: 'said', width: 120 }, { key: 'code', head: 'Code', kind: 'text', width: 70 }, { key: 'supplier', head: 'Supplier', kind: 'text', width: 90 }, { key: 'drop', head: 'Remove', kind: 'act' },
   ], (r, k, v) => void this.change(r, k, v), (r) => void this.drop(r), 'The price list is empty. Add an item, or import a CSV or XLSX file with the columns Item, Unit and Price.');
 
   constructor() {
@@ -99,13 +100,22 @@ export class PriceList extends Dialog {
   private async bring(): Promise<void> {
     const path = await pickPath('open', 'Import Prices', '', LISTS, 'Import');
     if (!path) return;
-    const body = { path, currency: String(bim.review?.takeoff?.currency ?? '') };
+    const mine = String(bim.review?.takeoff?.currency ?? 'USD');
+    let body: Json = { path, currency: mine };
     try {
-      const look = await req<Json>('POST', `${URL}/prices/import`, { ...body, dry: true });
+      let look = await req<Json>('POST', `${URL}/prices/import`, { ...body, dry: true });
+      const from = (look.money as Json[]).map((m) => String(m.currency)).filter((c) => c !== mine), signs = look.asked as Json[];
+      if (from.length || signs.length) {
+        const told = await askMoney({ title: t('Currency of the prices'), to: mine, from, signs, plain: Number(look.plain), had: (bim.review?.takeoff?.exchange ?? {}) as Json, ok: 'Go on' });
+        if (!told) return;
+        body = { ...body, ...told };
+        look = await req<Json>('POST', `${URL}/prices/import`, { ...body, dry: true });
+      }
+      const turned = (look.rows as Json[]).filter((r) => r.origin).slice(0, 3).map((r) => `${r.name}: ${r.origin} > ${Number(r.unit_cost || r.labour || r.plant || r.sub).toFixed(2)} ${r.currency}`);
       const said = (w: Json): string => `${t('Line')} ${w.line}: ${w.name}${w.name ? ', ' : ''}${t(String(w.why))}`;
       const left = look.wrong as Json[], open = (look.unsure ?? []) as Json[];
       const wrong = [...left.slice(0, 6).map((w) => `${t('Left out')}, ${said(w)}`), Number(look.bad) > 6 ? `${Number(look.bad) - 6} ${t('more left out')}` : '', ...open.slice(0, 6).map((w) => `${t('Please check')}, ${said(w)}`), open.length > 6 ? `${open.length - 6} ${t('more to check')}` : ''].filter(Boolean);
-      const ok = Number(look.read) > 0 && await confirmAction(t('Import Prices'), `${look.read} ${t('prices read')}: ${look.new} ${t('new')}, ${look.changed} ${t('changed')}, ${look.bad} ${t('left out')}. ${(look.columns as string[]).map((c) => t(c)).join(', ')}.${wrong.length ? ` ${wrong.slice(0, 3).join('; ')}${wrong.length > 3 ? '; ...' : '.'}` : ''}`, 'Import');
+      const ok = Number(look.read) > 0 && await confirmAction(t('Import Prices'), `${look.read} ${t('prices read')}: ${look.new} ${t('new')}, ${look.changed} ${t('changed')}, ${look.bad} ${t('left out')}. ${(look.columns as string[]).map((c) => t(c)).join(', ')}.${turned.length ? ` ${turned.join('; ')}.` : ''}${wrong.length ? ` ${wrong.slice(0, 3).join('; ')}${wrong.length > 3 ? '; ...' : '.'}` : ''}`, 'Import');
       if (!ok) { this.rep.set(wrong, wrong.length > 0); return; }
       const r = await req<Json>('POST', `${URL}/prices/import`, body);
       await Promise.all([loadCrews(), loadRecipes()]);

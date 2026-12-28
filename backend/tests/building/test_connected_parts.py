@@ -107,3 +107,19 @@ def test_a_sheet_name_with_a_comma_becomes_a_layout():
     from app.building import sheets
 
     assert "," not in sheets._layout_name({"id": "S1", "number": "A-01", "name": "Plans, sections"})
+
+
+def test_a_plate_sheet_shows_the_mark_of_the_cutting_file():
+    from app.building import detailing as DT
+    from app.building import fabrication as F
+    from app.building import model as M
+    from app.building import steelmarks
+
+    h = M.blank()
+    M.add(h, {"kind": "column", "at": [0, 0], "height": 4000, "profile": "HEB240"})
+    M.add(h, {"kind": "beam", "start": [0, 0], "end": [6000, 0], "z": 4000, "profile": "IPE300"})
+    DT.autopilot(h)
+    steelmarks.number(h)
+    name = F.lists(h)["pieces"][0]["marks"][0]
+    said = [p["s"] for p in F.drawing(h, name.rsplit("-", 1)[0], name, 1.0) if p["k"] == "t"]
+    assert any(s.startswith("%s (%s)" % (steelmarks.numbers(h)["of"][name], name)) for s in said), said

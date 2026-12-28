@@ -1,4 +1,6 @@
 """What stands on a storey goes along when the storey gets another height."""
+import math
+
 from app.building import holding
 from app.building import model as M
 
@@ -31,6 +33,8 @@ def fit(h: dict, sid: str, old: float, new: float) -> list:
             v = {"z": new, **({"z2": new} if _near(e["z2"], old) else {})}
         elif k in ("roof", "slab") and _near(e.get("offset"), old):
             v["offset"] = new
+        elif k == "roof" and e.get("bound") and e["roof"] != "flat" and _near(float(e.get("offset") or 0.0) + max((abs(float(r.get("o") or 0.0)) for r in e["bound"] if r), default=0.0) * math.tan(math.radians(e["slope"])), old):
+            v["offset"] = float(e["offset"]) + new - old
         if not v:
             continue
         if (e.get("attach") or {}).get("top"):

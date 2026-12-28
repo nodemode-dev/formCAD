@@ -150,6 +150,7 @@ export class DocStore {
       this.upsert(doc);
       void this.refreshRecent();
       if (foreign) tellNotes(`Opened ${doc.name}.`, (doc as { notes?: Parameters<typeof tellNotes>[1] }).notes);
+      if (doc.notice) toast(t(doc.notice), 'error', { ms: 15000 });
       return doc;
     } catch (e) {
       toast(failure(e), 'error');

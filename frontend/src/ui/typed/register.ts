@@ -47,3 +47,6 @@ document.addEventListener('formcad:cmdline-applied', (e) => {
 });
 
 registerInterceptor(['properties'], () => docStore.activeId !== null && commands.run('open-properties'));
+registerInterceptor(['qselect'], () => docStore.activeId !== null && commands.run('open-quick-select'));
+registerInterceptor(['dsettings', 'ds', 'se', 'ddrmodes'], () => commands.run('settings', { section: 'Snaps and Tracking' }));
+registerInterceptor(['new'], () => commands.run('new'));

@@ -186,6 +186,7 @@ def run_script_text(doc, text: str, wait: float = SCRIPT_WAIT) -> dict:
         sc = state.get("script")
         if sc is None or sc.get("state") != "running":
             break
+        calls.check()
         time.sleep(0.02)
         with doc.lock:
             state = runner.state()

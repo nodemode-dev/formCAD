@@ -57,6 +57,7 @@ class RefBody(BaseModel):
     role: Optional[str] = None
     p: Optional[list[float]] = None
     id: Optional[str] = None
+    body: Optional[int] = None
     ctx: Optional[str] = None
 
 
@@ -191,9 +192,12 @@ def rebuild_route(doc_id: str, body: RebuildBody) -> dict:
 def make_ref(doc_id: str, body: RefBody) -> dict:
     def run(doc):
         raw = {k: v for k, v in body.model_dump().items() if v is not None and k not in ("kind", "ctx")}
-        return tree.make_ref(doc, body.kind, raw, body.ctx)
+        order = store.tree(doc.drawing)["order"]
+        ctx = None if tree.take_in(doc, [raw]) and body.ctx in (None, "", *order[-1:]) else body.ctx
+        return tree.make_ref(doc, body.kind, raw, ctx)
 
-    return _read(doc_id, run)
+    outside = _read(doc_id, lambda doc: tree.outside(doc, {"pid": body.pid, "body": body.body}) if body.pid is not None else 0)
+    return _edit(doc_id, "PARTBODY", run) if outside else _read(doc_id, run)
 
 
 @router.put("/{doc_id}/part/workspace")

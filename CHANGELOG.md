@@ -2,6 +2,80 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.99.0 · 2026-12-27
+
+Guided is made anew: say in your own words what you want to do, and it finds the tool, explains it and starts it. The rest are repairs of drawings, files, steel and machining. Look at these first: programs with a stock to leave on floors that is larger than the one on walls.
+
+New
+
+- Guided understands whole sentences, in the drawing, the part, the building, the review and the takeoff. "Make the hole 8 instead of 5" or "how many metres of skirting board" gives the tools that fit, each with a line that says what it does, in every language of the window. A wish with several steps gets a tool for each step.
+- "Use it" starts the tool, "Show me where" rings it in the window, and the card says what to click next while the tool runs. Escape goes back to the list.
+- The Guided card stands in a lane of its own beside the drawing and never covers it. In a narrow window it folds.
+- The checks of a building find walls, columns, beams, slabs, rooms and objects that stand in each other, and openings that overlap.
+
+Improved
+
+- Names in STEP files keep the letters of every alphabet, and a placement that has only a made-up number takes the name of its part.
+- MASSPROP measures regions as well as solids.
+- QDIM follows the axes of a turned coordinate system.
+- NEW, QSELECT and DSETTINGS typed on the command line open their windows.
+- A new view on a layout shows long texts whole.
+
+Fixed
+
+- Adaptive clearing leaves the asked stock on floors when it is larger than the stock on walls. It cut the floor too deep. Make such programs again before you cut.
+- Shop drawings carry the piece mark that the cutting files carry.
+- The background of a text covers what lies behind it in PDF, PNG and SVG as well.
+- DXF files keep their custom drawing properties, and texts in columns are written so that older formats keep the columns.
+- A corner cut from a polygon in a sketch gets the size that was asked for, and the other sides stay.
+- A graph that moves a value to the end of its range says so in the answer.
+- A new part on a busy computer no longer keeps showing the body of the part before.
+
+## 0.98.0 · 2026-12-27
+
+Easier first steps in a part, and agents that find the right tool sooner.
+
+New
+
+- Fillet, chamfer, hole, shell, draft and sketch work on a body that BOX, a copy or an import made. It becomes part of the feature tree by itself.
+- For a fillet or a chamfer the edges are picked one after another, without a key held down.
+
+Improved
+
+- A drawing tool started in a part says that it draws in the flat drawing, and offers to start a sketch or to show the drawing.
+- The first list of tools reaches an agent at once, and a single command is described without describing all of them.
+- An agent that asks for the edge at a point gets the edge that the point lies on, a circle too, with its distance.
+- An agent that looks at the window hears which command runs, what it asks for and which dialog is open. Looking at a review asks nobody for permission; changing it does.
+- The MCP server finds the key of an engine on this computer by itself when only the port is given, and answers clients that send no version header.
+- A sheet scale is understood as 100, 1:100 or 1/100 on every way in.
+
+Changed
+
+- LISP is refused to agents and to Python macros on every way in, and the answer names what to use: `formcad_steps` for drawing steps and `formcad_script` for scripts. For people nothing changes.
+
+## 0.97.0 · 2026-12-27
+
+Wrong results and lost work are repaired, and prices in other currencies are converted. Look at these first: bids with prices from lists in another currency, and roofs drawn from walls.
+
+New
+
+- Prices in another currency are converted. When a price list or a job holds more than one currency, a window asks which currency everything becomes, what an unclear sign such as $ stands for, and what each other currency is worth. Type the rate, or let FormCAD get the rates of the day.
+- FormCAD goes online for rates only after you agree. The window says that it pulls one small file of the European Central Bank from the web, that nothing of your work is sent, and that the bank sees your internet address. The rates are for information; when a contract names a rate, type that one.
+- Every converted price keeps its first amount, its currency, the rate and the source of the rate.
+- Walls around take two typed sides such as 6000,4000, and wall corners can be typed as places: 8000,0 from the origin or @8000,0 from the last point.
+
+Fixed
+
+- A roof made from walls lies on the top of the walls, also with walls of different heights, a slope and an overhang.
+- Escape while counting keeps the marks that were already placed.
+- When two people change the same markup, the words of both stay: the later ones in the markup, the earlier ones as a reply.
+- Colours of parts inside blocks, dimensions and texts are shown and printed as they are in the file.
+- The number shown while a dimension is placed is no longer printed.
+- A script or a list of steps that is stopped stops at once and does not go on in the background.
+- A click into a number field selects the number, so that a typed one takes its place. A comma works as the decimal sign for lengths.
+- A damaged IFC file opens with a notice that says what is wrong with it.
+- The `.bak` copy beside a file from another program stays the file as it was when you opened it. A second save wrote over it.
+
 ## 0.96.1 · 2026-12-27
 
 The new BIM worker is here: install it from the message in the window, and large IFC models open quickly to the last element.

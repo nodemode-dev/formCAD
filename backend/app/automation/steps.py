@@ -54,6 +54,13 @@ def _merge(doc, first: int, label: str) -> None:
         undo.marks = [m for m in undo.marks if m <= first]
 
 
+def stop_script(doc) -> None:
+    from app.cmd import script
+
+    with doc.lock:
+        script.stop(doc.get_runner(), quiet=True)
+
+
 def _back(doc, first: int) -> int:
     with doc.lock:
         n = len(doc.undo.steps) - first

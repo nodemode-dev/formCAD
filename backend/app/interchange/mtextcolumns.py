@@ -18,7 +18,8 @@ def read(e) -> tuple:
                   "heights": [float(h) for h in c.heights], "reversed": bool(c.reversed_column_flow)}
 
 
-def write(ent, columns: dict, width: float) -> None:
+def write(ent, columns: dict, width: float, linked: bool = False) -> None:
+    """Columns inside the text, or for older files (linked) as one text for each column."""
     kind = str(columns.get("type") or "none").lower()
     if kind not in ("static", "dynamic") or width <= 0:
         return
@@ -32,7 +33,16 @@ def write(ent, columns: dict, width: float) -> None:
     c.reversed_column_flow = bool(columns.get("reversed"))
     c.update_total_width()
     c.total_height = max(c.heights, default=c.defined_height)
-    ent.setup_columns(c)
+    if not linked:
+        ent.setup_columns(c)
+        return
+    parts = ent.text.split("\\N")
+    ent.setup_columns(c, linked=True)
+    ent.text = parts[0]
+    for col, text in zip(c.linked_columns, parts[1:]):
+        col.text = text
+    if ent.doc is not None:
+        ent.add_sub_entities_to_entitydb(ent.doc.entitydb)
 
 
 def to_record(c) -> dict:

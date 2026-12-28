@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.96.0" src="https://img.shields.io/badge/version-0.96.0-eef0f4?style=flat-square">
+  <img alt="version 0.99.0" src="https://img.shields.io/badge/version-0.99.0-eef0f4?style=flat-square">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3776AB?style=flat-square">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-2f7bf5?style=flat-square">
@@ -201,6 +201,7 @@ FormCAD collects nothing about you and has no account, no telemetry and no updat
 - **Install kernel**, **Install mesher**, **Install BIM worker** and the install of EnergyPlus download one archive each from the [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on GitHub and check every file against the record the app ships. DWG needs no download: FormCAD reads and writes it itself.
 - **Download** on a render environment fetches that one HDR file from Poly Haven (`dl.polyhaven.org`) and checks it against the catalogue the app ships. Three environments ship with the app and need no download.
 - **The agent dock** shows the line that installs Claude Code, Codex, Cursor, Antigravity or Grok when one is missing. FormCAD runs that line only when you press Install, in a tab that shows it; that program's own installer then contacts its maker. A program you start in a tab then talks to its own service as it always does.
+- **Get the rates of the day** in the currency window of the takeoff pulls one small file of the European Central Bank (`www.ecb.europa.eu`) after you agree in a window that says so. Nothing of your work is sent. You can type the rates instead.
 - **Services you turn on yourself:** the Assistant's language model, the AI visualizer, a BCF server, the buildingSMART dictionary lookup and an IPP print server. Each is off until you name it or tick it.
 - **A team server you join** receives the documents you share on it. It runs on a computer of yours; there is no hosted one.
 

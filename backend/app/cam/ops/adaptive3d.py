@@ -70,8 +70,9 @@ def generate(ctx):
     sb = ctx.stock
     top = h.top
     bottom = opkit.clamp_bottom(ctx, surf) + p["stock_to_leave_floor"]
-    zs = common.levels(top, bottom, p["stepdown"] if p["stepdown"] is not None else t.diameter)
-    zs = opkit.with_flats(zs, opkit.flats(surf, 0.25 * t.diameter ** 2), stl + p["stock_to_leave_floor"], top, bottom, stl)
+    down = p["stepdown"] if p["stepdown"] is not None else t.diameter
+    zs = common.levels(top, bottom, down)
+    zs = opkit.with_flats(zs, opkit.flats(surf, 0.25 * t.diameter ** 2), stl + p["stock_to_leave_floor"], top, bottom, stl, down)
     ae = p["optimal_load"] if p["optimal_load"] is not None else 0.1 * t.diameter
     if ae <= 0 or ae >= t.diameter / 2.0:
         raise CamError("The optimal load must be between zero and half the tool diameter.")

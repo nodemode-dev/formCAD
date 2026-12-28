@@ -50,6 +50,8 @@ export function evalExpr(text: string, pct = 100): number | null {
 }
 
 const isNum = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && (t.type === 'number' || t.hasAttribute('data-numtext')) && !t.hasAttribute('data-plain');
+/** A field with an amount in it. The click that enters it selects the amount, as Tab does, so that a typed one takes its place. */
+const holdsNumber = (f: HTMLInputElement): boolean => f.type === 'text' && !f.readOnly && (f.hasAttribute('data-numtext') || /^\s*[+-]?[\d.,]*\d[\d.,]*\s*$/.test(f.value));
 const bound = (a: string | null): number | null => { if (a === null || a === '') return null; const n = Number(a); return Number.isFinite(n) ? n : null; };
 const limits = (f: HTMLInputElement): { lo: number | null; hi: number | null; step: number } => ({ lo: bound(f.getAttribute('min')), hi: bound(f.getAttribute('max')), step: bound(f.getAttribute('step')) || 1 });
 const clampTo = (v: number, lo: number | null, hi: number | null): number => Math.min(hi ?? Infinity, Math.max(lo ?? -Infinity, v));
@@ -161,6 +163,16 @@ export function installNumberFields(): void {
     f.setAttribute('data-numtext', '');
     f.select();
     showPop(f);
+  });
+  // A window that opens may put the caret into its first field by itself: the first click there still enters it.
+  let entered: HTMLInputElement | null = null, untouched: EventTarget | null = null;
+  document.addEventListener('focusin', (e) => { untouched = e.target; });
+  document.addEventListener('keydown', () => { untouched = null; }, true);
+  document.addEventListener('pointerdown', (e) => { entered = e.button === 0 && e.target instanceof HTMLInputElement && (e.target !== document.activeElement || e.target === untouched) ? e.target : null; }, true);
+  document.addEventListener('click', (e) => {
+    const f = entered;
+    entered = untouched = null;
+    if (f && f === e.target && holdsNumber(f) && f === document.activeElement && f.selectionStart === f.selectionEnd) f.select();
   });
   document.addEventListener('focusout', (e) => {
     const f = e.target;
