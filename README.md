@@ -207,6 +207,21 @@ FormCAD collects nothing about you and has no account, no telemetry and no updat
 
 **Report or Review** and **Send a review** send nothing: they open a new issue on GitHub in your browser with the text you saw, and you send it there or not. Nothing else is sent. The engine listens on 127.0.0.1 only. The one exception is a team server: it opens its own port on the address you give when you press Start hosting.
 
+<!-- formbench:start -->
+## FormBench
+
+<p>
+  <a href="https://formai.tools/benchmarks/formcad/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://formai.tools/benchmarks/formcad/score-dark.svg">
+      <img src="https://formai.tools/benchmarks/formcad/score.svg" alt="FormCAD's current FormBench scores: Parity and Beyond" width="720">
+    </picture>
+  </a>
+</p>
+
+How FormCAD compares with what it replaces and with its open rivals, check by check: [formai.tools/benchmarks/formcad](https://formai.tools/benchmarks/formcad/). The picture always shows the newest scores.
+<!-- formbench:end -->
+
 ## Download
 
 | Platform | Download | Release |
