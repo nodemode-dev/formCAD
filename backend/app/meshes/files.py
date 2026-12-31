@@ -4,6 +4,7 @@ import re
 
 import numpy as np
 
+from app.core import textfile
 from app.interchange.errors import InterchangeError, Report
 from app.meshes import dress, formats, store
 from app.meshes.core import Mesh, MeshError, weld
@@ -62,7 +63,7 @@ def obj_looks(m: Mesh, wear: dict | None, folder: str, report: Report) -> tuple:
         if data is None:
             report.warn("The material file %s is not beside the OBJ file; its colours and pictures are missing." % os.path.basename(name.replace("\\", "/")))
         else:
-            said.update(formats.read_mtl(data.decode("utf-8", errors="replace")))
+            said.update(formats.read_mtl(textfile.decode(data)))
     order, runs = dress.sorted_runs(wear["of"])
     out = []
     uv, whole = wear["uv"][order], wear["whole"][order]

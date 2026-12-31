@@ -21,6 +21,11 @@ Fixed
 - A drawing with 2000 objects or more no longer disappears while you place a dimension, draw a line or use any other command that shows a preview at the pointer (#77).
 - Names of Windows printers in Chinese and other scripts are shown as they are, and a plot goes to the right printer (#78). If a page setup still holds a garbled name, choose the printer again.
 - The preview of a plot works for layouts with names in Chinese and other scripts.
+- The words Printer/plotter and Printer in the plot and page setup windows are in the language of the window.
+- Two printers whose names differ only by a space, a dash or an underscore are both in the list.
+- DXF files of release 2000 and 2004 keep names in Chinese and other scripts for layers, blocks, text and dimension styles, views, layouts, printers and plot style tables. They came back as \U+7246 and the like. A printer's name comes back right from DWG files of those releases too.
+- Text files in the encoding of your computer, such as Big5 or GBK on a Chinese Windows, are read right: price lists, size, tool, steel and emission tables, linked CSV tables, hatch and linetype files, scripts, aliases, LISP files, survey points, field books, LandXML, IFC quantities, OBJ materials, shapefile tables and documents of the knowledge base.
+- What a Python macro prints in Chinese and other scripts is shown right on Windows.
 - After the graphics driver was reset, the views of a layout and endless lines are drawn again.
 
 Under the hood

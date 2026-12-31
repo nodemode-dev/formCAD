@@ -4,6 +4,8 @@ import io
 import math
 import os
 
+from app.core import textfile
+
 HEADER = "EMISSIONS"
 MAX_ROWS = 500
 MAX_FILE = 1_000_000
@@ -92,7 +94,7 @@ def read_csv(path: str) -> dict:
         raise EmissionError("Give the path of an existing .csv file.")
     if os.path.getsize(full) > MAX_FILE:
         raise EmissionError("The file is larger than %d bytes." % MAX_FILE)
-    with open(full, "r", encoding="utf-8-sig", errors="replace", newline="") as fh:
+    with open(full, "r", encoding=textfile.encoding_of(full), errors="replace", newline="") as fh:
         text = fh.read()
     try:
         rows = list(csv.DictReader(io.StringIO(text)))

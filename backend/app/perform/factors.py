@@ -5,6 +5,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+from app.core import textfile
 from app.perform.thermal import PerformError
 
 UNITS = {"kg": "kg", "t": "t", "tonne": "t", "metric ton": "t", "m3": "m3", "m³": "m3", "cubic meter": "m3", "cubic metre": "m3", "m2": "m2", "m²": "m2",
@@ -121,7 +122,7 @@ def _rows(path: str) -> list:
     if ext == ".csv":
         import csv
 
-        with open(path, newline="", encoding="utf-8-sig") as fh:
+        with open(path, newline="", encoding=textfile.encoding_of(path)) as fh:
             return [list(r) for r in csv.reader(fh)]
     raise PerformError("Import a spreadsheet as .xlsx or .csv.")
 

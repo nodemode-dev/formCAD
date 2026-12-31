@@ -7,6 +7,7 @@ import math
 import os
 import re
 
+from app.core import textfile
 from app.review import money as Y
 from app.review import store as S
 from app.review import takeoffcalc as C
@@ -397,14 +398,7 @@ def _table(path: str, sheet: str = "") -> tuple:
             raw = fh.read(32 * 1024 * 1024 + 1)
         if len(raw) > 32 * 1024 * 1024:
             raise S.ReviewError("The file is larger than 32 MB.")
-        for enc in ("utf-8-sig", "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "cp1252"):
-            try:
-                text = raw.decode(enc)
-                break
-            except UnicodeDecodeError:
-                continue
-        else:
-            text = raw.decode("latin-1")
+        text = textfile.decode(raw)
         best: tuple = (-1, [], ",")
         for sep in ";\t,":
             try:

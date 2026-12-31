@@ -3,6 +3,7 @@ import os
 import re
 
 from app.cmd import registry
+from app.core import textfile
 from app.doc import container
 
 EXT = ".fcalias"
@@ -124,7 +125,7 @@ def read_file(path: str) -> str:
         raise AliasError("The alias file is too large.")
     try:
         with open(full, "rb") as fh:
-            return full, fh.read().decode("utf-8-sig", errors="replace")
+            return full, textfile.decode(fh.read())
     except OSError as err:
         raise AliasError("Cannot read the alias file: %s" % err)
 

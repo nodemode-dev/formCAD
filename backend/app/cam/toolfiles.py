@@ -6,6 +6,7 @@ import re
 
 from app.cam import limits, tools
 from app.cam.limits import CamError
+from app.core import textfile
 
 MAX_TEXT = 4 * 1024 * 1024
 FORMAT = "formcad-tools"
@@ -139,11 +140,7 @@ def load(path: str) -> tuple:
         data = fh.read()
     if b"\x00" in data[:4096]:
         raise CamError("The file is not a text file.")
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = data.decode("latin-1")
-    return text, "" if ext == ".txt" else ext[1:]
+    return textfile.decode(data), "" if ext == ".txt" else ext[1:]
 
 
 def save(path: str) -> dict:

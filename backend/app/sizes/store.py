@@ -7,7 +7,7 @@ import re
 import threading
 from pathlib import Path
 
-from app.core import config
+from app.core import config, textfile
 
 FILE = "size-tables.json"
 HEADER = "OWNSIZES"
@@ -268,10 +268,7 @@ def _table(file: str) -> list:
         raw = Path(file).read_bytes()
     except OSError:
         raise SizeError("The file cannot be read.")
-    try:
-        text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
-    except UnicodeDecodeError:
-        text = raw.decode("cp1252", errors="replace")
+    text = textfile.decode(raw)
     if "\x00" in text:
         raise SizeError("The file is no text table. Save it as CSV or as an Excel file (.xlsx).")
     text = text.replace("\r\n", "\n").replace("\r", "\n")

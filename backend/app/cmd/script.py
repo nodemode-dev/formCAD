@@ -5,6 +5,7 @@ import time
 
 from app.cmd import lisphook, registry, snaps
 from app.cmd.prompts import InputError, parse_point
+from app.core import textfile
 from app.doc import curveops, geom
 
 MAX_BYTES = 4_000_000
@@ -66,7 +67,7 @@ def read_file(path: str) -> tuple:
             data = fh.read(MAX_BYTES + 1)
     except OSError as err:
         raise ScriptError("Cannot read the script file: %s" % err)
-    return os.path.basename(full), split_lines(data.decode("utf-8-sig", errors="replace"))
+    return os.path.basename(full), split_lines(textfile.decode(data))
 
 
 def split_lines(text: str) -> list:

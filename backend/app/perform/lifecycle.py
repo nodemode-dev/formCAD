@@ -1,6 +1,7 @@
 import csv
 import re
 
+from app.core import textfile
 from app.perform.thermal import PerformError
 
 UNITS = ("m3", "m2", "kg")
@@ -8,7 +9,7 @@ UNITS = ("m3", "m2", "kg")
 
 def read_factors(path: str) -> dict:
     out = {}
-    with open(path, newline="", encoding="utf-8-sig") as fh:
+    with open(path, newline="", encoding=textfile.encoding_of(path)) as fh:
         for row in csv.DictReader(fh):
             r = {str(k or "").strip().lower(): str(v or "").strip() for k, v in row.items()}
             mat, unit = r.get("material", ""), r.get("unit", "m3").lower()

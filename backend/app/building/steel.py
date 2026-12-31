@@ -10,6 +10,7 @@ import numpy as np
 
 from app.building import model as M
 from app.building import steelhold, steelsections
+from app.core import textfile
 
 DENSITY = 7850.0
 STOCK = 12000.0
@@ -472,7 +473,7 @@ def import_shape_table(path: str) -> dict:
         classes = raw["classes"]
         name = str(raw.get("name") or name)
     elif p.suffix.lower() == ".csv":
-        with p.open(encoding="utf-8-sig", newline="") as fh:
+        with p.open(encoding=textfile.encoding_of(str(p)), newline="") as fh:
             rows = [r for r in csv.reader(fh) if r and any(c.strip() for c in r)]
         if rows and [c.strip().lower() for c in rows[0][:2]] == ["class", "code"]:
             rows = rows[1:]

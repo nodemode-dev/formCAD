@@ -1,6 +1,8 @@
 import json
 import os
 
+from app.core import textfile
+
 MAX_READ = 64 * 1024 * 1024
 MAX_WRITE = 64 * 1024 * 1024
 FILE = "lisp-settings.json"
@@ -143,6 +145,6 @@ def read_text(real: str):
         if os.path.getsize(real) > MAX_READ:
             return None
         with open(real, "rb") as fh:
-            return fh.read().decode("utf-8", errors="replace")
+            return textfile.decode(fh.read())
     except OSError:
         return None

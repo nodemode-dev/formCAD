@@ -2,6 +2,8 @@ import math
 import os
 import re
 
+from app.core import textfile
+
 MAX_USER = 512
 MAX_FAMILIES = 1024
 MAX_DASHES = 256
@@ -248,7 +250,7 @@ def load(source):
             raise PatternError(why)
     if named and os.path.isfile(source):
         try:
-            with open(source, "r", encoding="utf-8", errors="replace") as handle:
+            with open(source, "r", encoding=textfile.encoding_of(source), errors="replace") as handle:
                 text = handle.read()
         except OSError as err:
             raise PatternError("The pattern file could not be read: %s" % err.strerror)

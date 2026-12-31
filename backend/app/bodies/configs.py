@@ -6,6 +6,7 @@ import os
 import re
 
 from app.bodies import hooks, materials
+from app.core import textfile
 from app.param import expr as X
 from app.param import ops
 from app.param import store as S
@@ -467,7 +468,7 @@ def read_text(path: str, suffixes) -> str:
     if os.path.getsize(full) > MAX_FILE:
         raise ConfigError("The file is larger than 2 MB.")
     try:
-        with open(full, "r", encoding="utf-8-sig") as fh:
+        with open(full, "r", encoding=textfile.encoding_of(full)) as fh:
             return fh.read()
     except (OSError, UnicodeDecodeError):
         raise ConfigError("The file could not be read as UTF-8 text.")

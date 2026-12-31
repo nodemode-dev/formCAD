@@ -7,7 +7,7 @@ import zlib
 
 import numpy as np
 
-from app.core import reach
+from app.core import reach, textfile
 from app.site import geodesy as Z
 from app.site.tin import SiteError
 
@@ -179,7 +179,7 @@ def _dbf(stem: str) -> list:
     n, head, size = struct.unpack("<IHH", b[4:12])
     cols, at = [], 32
     while at + 32 <= head and b[at] != 0x0D:
-        cols.append((b[at:at + 11].split(b"\0")[0].decode("ascii", "replace"), chr(b[at + 11]), b[at + 16]))
+        cols.append((textfile.decode(b[at:at + 11].split(b"\0")[0]),chr(b[at + 11]), b[at + 16]))
         at += 32
     out = []
     for i in range(min(n, 5_000_000)):
@@ -196,7 +196,7 @@ def _dbf(stem: str) -> list:
             try:
                 s = raw.decode(enc).strip().strip("\0")
             except UnicodeDecodeError:
-                s = raw.decode("latin-1").strip().strip("\0")
+                s = textfile.decode(raw).strip().strip("\0")
             if kind in "NF":
                 try:
                     v = float(s)
