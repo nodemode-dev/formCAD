@@ -35,6 +35,9 @@
     "allow-ui-scale-get",
     "allow-ui-scale-set",
     "allow-titlebar-set",
-    "allow-window-store-set"
+    "allow-window-store-set",
+    "allow-update-way",
+    "allow-update-download",
+    "allow-update-install"
   ]
 }

@@ -75,5 +75,11 @@
       "rpm": { "desktopTemplate": "linux/formcad.desktop", "files": { "/usr/share/mime/packages/ai.nodemode.formcad.xml": "linux/formcad-mime.xml" } }
     },
     "createUpdaterArtifacts": false
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://dl.formai.studio/formCAD/updates/latest.json"]
+    }
   }
 }
