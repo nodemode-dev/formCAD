@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 1.4.0" src="https://img.shields.io/badge/version-1.4.0-eef0f4?style=flat-square">
+  <img alt="version 1.5.0" src="https://img.shields.io/badge/version-1.5.0-eef0f4?style=flat-square">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3776AB?style=flat-square">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-2f7bf5?style=flat-square">
@@ -183,7 +183,7 @@ python backend/formcad_engine.py perf          # time the everyday work on 100,0
 
 Agent rules are in [`AGENTS.md`](AGENTS.md); two skill packs live in [`skills/`](skills): `formcad-harness` and `formcad-driving`. A checkout already names the server for Claude Code ([`.mcp.json`](.mcp.json)), Cursor ([`.cursor/mcp.json`](.cursor/mcp.json)) and Codex ([`.codex/config.toml`](.codex/config.toml)); open the folder in any of them after `./formCAD install`.
 
-**The agent dock** (Window, Agent Dock, or Ctrl+J; Cmd+J on a Mac) runs the real programs inside the window: a terminal, Claude Code, Codex, Cursor, Antigravity and Grok, each tab already connected to this window's engine over MCP with a token made for that tab and ended when the tab closes. A program that is not installed shows its install line and an Install button, which runs the maker's own installer in a new tab with the command shown and opens the program when it is done. The dock sits at the bottom or at the right, and stays beside the home screen when that is open.
+**The agent dock** (the robot and terminal buttons at the top right, or Window, Agent Dock, or Ctrl+J; Cmd+J on a Mac) runs the real programs inside the window: a terminal, Claude Code, Codex, Cursor, Antigravity and Grok, each tab already connected to this window's engine over MCP with a token made for that tab and ended when the tab closes. A program that is not installed shows its install line and an Install button, which runs the maker's own installer in a new tab with the command shown and opens the program when it is done. The dock sits at the bottom or at the right, and stays beside the home screen when that is open.
 
 ## Under the hood
 
@@ -196,8 +196,9 @@ Agent rules are in [`AGENTS.md`](AGENTS.md); two skill packs live in [`skills/`]
 
 ## What FormCAD sends over the network
 
-FormCAD collects nothing about you and has no account, no telemetry and no update check. It makes a request outside your computer only in these cases, each one started by you:
+FormCAD collects nothing about you and has no account and no telemetry. It makes a request outside your computer only in these cases, each one started or turned on by you:
 
+- **Check for Updates** in the Help menu reads one small file of the newest [release](https://github.com/nodemode-dev/formCAD/releases) on GitHub, which holds its version number. The desktop app does the same at each start only when you say yes to its question, or turn on Look for a new version at start in Preferences, General. **Update** then downloads the new version from `dl.formai.studio`; it is installed only when its signature fits and you press Restart and update.
 - **Install kernel**, **Install mesher**, **Install BIM worker** and the install of EnergyPlus download one archive each from the [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on GitHub and check every file against the record the app ships. DWG needs no download: FormCAD reads and writes it itself.
 - **Download** on a render environment fetches that one HDR file from Poly Haven (`dl.polyhaven.org`) and checks it against the catalogue the app ships. Three environments ship with the app and need no download.
 - **The agent dock** shows the line that installs Claude Code, Codex, Cursor, Antigravity or Grok when one is missing. FormCAD runs that line only when you press Install, in a tab that shows it; that program's own installer then contacts its maker. A program you start in a tab then talks to its own service as it always does.

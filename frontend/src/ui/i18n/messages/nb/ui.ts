@@ -5962,5 +5962,18 @@ const T: Record<string, string> = {
   migbx4w: "Tegn mens du holder knappen nede.",
   m0q2auj: "Gå til ark...",
   mckw1f4: "Rader telles nedenfra, kolonner fra veggens start.",
+  mkc3yl8: "Se etter en ny versjon ved oppstart",
+  mskhgvq: "FormCAD kan se etter en ny versjon når det starter. Det spør GitHub om det nyeste nummeret. Ingenting om deg eller arbeidet ditt sendes.",
+  m90blas: "Spør GitHub om det nyeste FormCAD og tilbyr det når ditt er eldre.",
+  mfmtpii: "Åpne nedlastingssiden",
+  migvosa: "FormCAD {1} er klart. Det starter etter en omstart og spør først om arbeid som ikke er lagret.",
+  mxtynqy: "Start på nytt og oppdater",
+  m9zcvb3: "Den nye versjonen kunne ikke installeres.",
+  mrj3dpt: "FormCAD {1} lastes ned. Du kan jobbe videre.",
+  my9m6cg: "FormCAD {1} er ute. Du har {2}.",
+  mwbza85: "Hva er nytt",
+  mkm3ltv: "FormPortal installerte denne kopien, så oppdater den der.",
+  mwnfh2v: "Du har det nyeste FormCAD, {1}.",
+  mpvspun: "Skriver/plotter",
 };
 export default T;

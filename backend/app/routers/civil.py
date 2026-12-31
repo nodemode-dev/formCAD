@@ -4,6 +4,7 @@ from collections import OrderedDict
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
+from app.core import textfile
 from app.core.outputs import OutputRefused, checked
 from app.routers.bim import _guard
 from app.site import align as A
@@ -292,7 +293,7 @@ def _survey_landxml(St, v, d, path):
 
     if os.path.getsize(path) > 512 * 1024 * 1024:
         raise SiteError("A LandXML file is at most 512 MB.")
-    with open(path, encoding="utf-8", errors="replace") as fh:
+    with open(path, encoding=textfile.encoding_of(path), errors="replace") as fh:
         text = fh.read()
     had, grounds = set(St.get("points") or {}), len(St["surfaces"])
     left = exchange.read_landxml(St, text, path)["left_out"]

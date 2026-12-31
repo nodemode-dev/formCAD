@@ -4,6 +4,7 @@ from app.cmd.context import CommandError
 from app.cmd.props_flow import ask_triple
 from app.cmd.prompts import Prompt
 from app.cmd.registry import command, executes
+from app.core import textfile
 from app.doc import props as P
 from app.doc import tables as T
 from app.sysvars import SysvarError
@@ -200,7 +201,7 @@ def load_linetypes(ctx, spec, contents=None, path=None, reload=False, ask=None) 
         if why:
             raise CommandError(why)
         try:
-            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            with open(path, "r", encoding=textfile.encoding_of(path), errors="replace") as fh:
                 records = parse_lin(fh.read())
         except OSError:
             raise CommandError("Cannot open linetype file %s." % path)

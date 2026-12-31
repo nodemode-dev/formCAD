@@ -5962,5 +5962,18 @@ const T: Record<string, string> = {
   migbx4w: "Vẽ khi giữ nút chuột.",
   m0q2auj: "Đến tờ...",
   mckw1f4: "Hàng đếm từ dưới lên, cột đếm từ đầu tường.",
+  mkc3yl8: "Tìm phiên bản mới khi khởi động",
+  mskhgvq: "FormCAD có thể tìm phiên bản mới khi khởi động. Chương trình hỏi GitHub số phiên bản mới nhất. Không gửi gì về bạn hay công việc của bạn.",
+  m90blas: "Hỏi GitHub về FormCAD mới nhất và đề nghị cập nhật khi bản của bạn cũ hơn.",
+  mfmtpii: "Mở trang tải xuống",
+  migvosa: "FormCAD {1} đã sẵn sàng. Bản này chạy sau khi khởi động lại, và sẽ hỏi về công việc chưa lưu trước.",
+  mxtynqy: "Khởi động lại và cập nhật",
+  m9zcvb3: "Không thể cài đặt phiên bản mới.",
+  mrj3dpt: "Đang tải xuống FormCAD {1}. Bạn cứ tiếp tục làm việc.",
+  my9m6cg: "FormCAD {1} đã ra mắt. Bạn đang có {2}.",
+  mwbza85: "Có gì mới",
+  mkm3ltv: "FormPortal đã cài bản này, vì vậy hãy cập nhật ở đó.",
+  mwnfh2v: "Bạn đang có FormCAD mới nhất, {1}.",
+  mpvspun: "Máy in/máy vẽ",
 };
 export default T;

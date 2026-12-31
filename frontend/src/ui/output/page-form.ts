@@ -15,6 +15,10 @@ export interface FormMode { model: boolean; scale: boolean }
 const AREAS: ReadonlyArray<readonly [string, string]> = [['extents', 'Extents'], ['display', 'Display'], ['limits', 'Limits'], ['window', 'Window']];
 const CUSTOM = '::custom';
 const NONE = '';
+const PRINTER = 'Printer: ';
+
+/** The engine and the drawing know a printer as "Printer: name"; only the shown word is in the language of the window. */
+export const deviceLabel = (name: string): string => (name.startsWith(PRINTER) ? `${t('Printer')}: ${name.slice(PRINTER.length)}` : name);
 
 export class PageForm {
   readonly el: HTMLElement;
@@ -80,7 +84,7 @@ export class PageForm {
 
   setLists(devices: PlotDevice[], papers: PaperSize[], styles: StyleTableInfo[]): void {
     this.papers = papers;
-    setOptions(this.device, [[NONE, t('None (PDF)')], ...devices.map((d) => [d.name, d.name] as const)]);
+    setOptions(this.device, [[NONE, t('None (PDF)')], ...devices.map((d) => [d.name, deviceLabel(d.name)] as const)]);
     setOptions(this.paper, [...papers.map((p) => [p.name, p.short] as const), [CUSTOM, t('Custom size')]]);
     setOptions(this.style, [[NONE, t('None')], ...styles.map((s) => [s.name, s.name] as const)]);
   }
@@ -144,7 +148,7 @@ export class PageForm {
 
   private keep(f: Field, value: string): void {
     const have = Array.from((f.input as HTMLSelectElement).options, (o) => [o.value, o.textContent ?? ''] as const);
-    if (value && !have.some(([v]) => v === value)) setOptions(f, [...have, [value, value]]);
+    if (value && !have.some(([v]) => v === value)) setOptions(f, [...have, [value, deviceLabel(value)]]);
   }
 
   fill(s: FormState): void {

@@ -7,7 +7,7 @@ import re
 import threading
 
 from app.cmd import barred
-from app.core import config
+from app.core import config, textfile
 from app.toolbox import gens
 
 SCHEMA = 1
@@ -195,11 +195,7 @@ def read_text(path: str, caller: str = "", runner=None) -> tuple:
         data = fh.read(MAX_BYTES + 1)
     if b"\x00" in data[:4096]:
         raise LibraryError("The file is not a text table.")
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = data.decode("latin-1")
-    return full, text
+    return full, textfile.decode(data)
 
 
 def parse_table(text: str) -> list:

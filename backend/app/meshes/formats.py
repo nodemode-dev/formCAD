@@ -2,6 +2,7 @@ import re
 
 import numpy as np
 
+from app.core import textfile
 from app.meshes.core import Mesh, MeshError, compact
 
 MAX_FILE = 512 * 1024 * 1024
@@ -109,7 +110,7 @@ def read_obj(data: bytes) -> tuple:
     wear = -1
     skipped = 0
     objects = 0
-    for raw in data.decode("utf-8", errors="replace").splitlines():
+    for raw in textfile.decode(data).splitlines():
         line = raw.strip()
         if not line or line[0] == "#":
             continue

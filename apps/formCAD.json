@@ -30,16 +30,32 @@
     "macos": "",
     "linux": "",
     "windows": "",
-    "tauri_config": "{\"bundle\":{\"linux\":{\"rpm\":{\"compression\":{\"type\":\"zstd\",\"level\":10}}}}}"
+    "tauri_config": "{\"bundle\":{\"linux\":{\"rpm\":{\"compression\":{\"type\":\"none\"}}}}}"
   },
   "setup": {"macos": "", "linux": "", "windows": ""},
   "post_build": {"macos": "", "linux": "", "windows": ""},
   "artifacts": [],
-  "extras": [],
+  "extras": [
+    {
+      "name": "android",
+      "runner": "ubuntu-24.04",
+      "experimental": true,
+      "node": "22",
+      "python": "3.13",
+      "java": "17",
+      "go": "",
+      "android": true,
+      "rust_targets": "aarch64-linux-android",
+      "rust": true,
+      "linux_packages": "",
+      "run": "setup/build_android \"$FORMCOMPILER_VERSION\"",
+      "artifacts": ["release-dist/*.apk"]
+    }
+  ],
   "assets": "",
   "notes": "",
   "updater": {
-    "tauri": false,
+    "tauri": true,
     "tag_json": false,
     "files": []
   },
@@ -48,8 +64,9 @@
     "windows": "certificate"
   },
   "agents": {
-    "skills": "skills",
-    "mcp": true
+    "skills": ".claude/skills",
+    "mcp": true,
+    "mcp_launch": {"binary": "formcad-engine", "args": ["mcp"]}
   },
   "catalog": {
     "id": "formcad",
@@ -58,7 +75,7 @@
     "summary": "CAD studio: 2D drafting, parametric parts, NURBS surfaces and automation on OpenCascade.",
     "identifier": "ai.nodemode.formcad",
     "licence": "Apache-2.0",
-    "state": "prelaunch",
+    "state": "live",
     "project_extensions": [".fcad"],
     "minimum_os": {
       "macos": "macOS 14",

@@ -324,7 +324,7 @@ const windowMenu = (): MenuItem[] => section('Window', () => [
 ]);
 
 const help = (): MenuItem[] => section('Help', () => [
-  'manual', 'help', 'command-palette', SEP, S('Guided', 'guided-new', 'guided-expert', 'guided-off', SEP, 'guided-round'), S('Learn by Doing', 'guide-plan', 'guide-bracket', 'guide-pushpull', 'guide-print', 'guide-building', 'guide-review', 'guide-takeoff', 'guide-civil', 'guide-steel', 'guide-agents', SEP, 'guide-leave'), S('Open Sample', 'sample-drafting', 'sample-part', 'sample-graph'), SEP, 'report-issue', 'about',
+  'manual', 'help', 'command-palette', SEP, S('Guided', 'guided-new', 'guided-expert', 'guided-off', SEP, 'guided-round'), S('Learn by Doing', 'guide-plan', 'guide-bracket', 'guide-pushpull', 'guide-print', 'guide-building', 'guide-review', 'guide-takeoff', 'guide-civil', 'guide-steel', 'guide-agents', SEP, 'guide-leave'), S('Open Sample', 'sample-drafting', 'sample-part', 'sample-graph'), SEP, 'report-issue', 'check-updates', 'about',
 ]);
 
 const annotateMenu = (): MenuItem[] => [

@@ -7,6 +7,8 @@ import os
 
 import numpy as np
 
+from app.core import textfile
+
 MAX_POINTS = 5_000_000
 MAX_TIN = 400_000
 DISPLAY = 300_000
@@ -63,7 +65,7 @@ def _read_text(path: str, survey: bool = False) -> np.ndarray:
     from app.site.survey import first_is_north
 
     rows, looked, said = [], False, None
-    with open(path, newline="", encoding="utf-8", errors="replace") as fh:
+    with open(path, newline="", encoding=textfile.encoding_of(path), errors="replace") as fh:
         sample = fh.read(4096)
         fh.seek(0)
         delim = "," if sample.count(",") >= sample.count(";") and sample.count(",") else ";" if sample.count(";") else None

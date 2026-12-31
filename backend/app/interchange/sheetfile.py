@@ -5,6 +5,7 @@ from ezdxf.layouts import Paperspace
 
 from app.doc import layouts as L
 from app.doc import papers, viewlook
+from app.interchange.dxfcommon import _u_escapes
 
 AREAS = {0: "display", 1: "extents", 2: "limits", 3: "view", 4: "window", 5: "layout"}
 CODES = {v: k for k, v in AREAS.items()}
@@ -109,11 +110,12 @@ def read_setup(doc, lay, ps: dict, ours: bool, report) -> dict:
     x = lay.dxf
     num = lambda k, v=0.0: float(x.get(k, v) or 0.0)
     whole = lambda k, v=0: int(x.get(k, v) or 0)
+    word = lambda k: _u_escapes(str(x.get(k, "") or ""))
     if doc.dxfversion < "AC1015":
         return old_setup(doc, ps)
     try:
         w, h, rot = num("paper_width"), num("paper_height"), whole("plot_rotation") % 4
-        ps["paper"] = str(x.get("paper_size", "") or "")
+        ps["paper"] = word("paper_size")
         ps["paper_mm"] = whole("plot_paper_units", 1) != 0
         if not (w > 0 and h > 0):
             size = papers.lookup(ps["paper"])
@@ -128,7 +130,7 @@ def read_setup(doc, lay, ps: dict, ours: bool, report) -> dict:
         fl = whole("plot_layout_flags")
         ps["display_styles"], ps["center"], ps["plot_lineweights"] = bool(fl & STYLES_SHOWN), bool(fl & CENTRED), bool(fl & LINEWEIGHTS)
         ps["plot_area"] = AREAS.get(whole("plot_type", 5), "layout")
-        ps["plot_view"] = str(x.get("plot_view_name", "") or "")
+        ps["plot_view"] = word("plot_view_name")
         ps["window"] = [num("plot_window_x1"), num("plot_window_y1"), num("plot_window_x2"), num("plot_window_y2")]
         a, b = num("scale_numerator", 1), num("scale_denominator", 1)
         scale = a / b if a > 0 and b > 0 else 1.0
@@ -144,11 +146,11 @@ def read_setup(doc, lay, ps: dict, ours: bool, report) -> dict:
             ps["offset"] = shift
         elif not _same(ps.get("offset") or [0.0, 0.0], shift):
             ps["offset"] = [margins[0] + shift[0], margins[1] + shift[1]]
-        ps["style_table"] = str(x.get("current_style_sheet", "") or "")
+        ps["style_table"] = word("current_style_sheet")
         ps["use_styles"] = bool(fl & STYLES) or not ps["style_table"]
-        cfg = str(x.get("plot_configuration_file", "") or "")
+        cfg = word("plot_configuration_file")
         ps["device"] = cfg if cfg and cfg.casefold() != "none_device" else "None"
-        ps["source"] = {"flags": fl, "scale": scale, **{k: x.get(k) for k in KEPT if isinstance(x.get(k), (int, float, str))}}
+        ps["source"] = {"flags": fl, "scale": scale, **{k: word(k) if isinstance(x.get(k), str) else x.get(k) for k in KEPT if isinstance(x.get(k), (int, float, str))}}
     except Exception as err:
         report.warn("Page setup of layout %s was read partly: %s" % (lay.name, err))
     return ps

@@ -116,7 +116,11 @@ onShellMounted(({ hosts }) => {
   const adapter = formcadAgentDock();
   const dock = new Dock(adapter, { consent: new AgentConsent(adapter) });
   agentDock = dock;
+  const tell = (): void => { document.dispatchEvent(new CustomEvent('formcad:agent-dock', { detail: { front: dock.isOpen() ? dock.activeKind() : null } })); };
+  dock.onTab = tell;
+  dock.onChange = tell;
   dock.mount(hosts.root, hosts.status);
+  tell();
   commands.add(
     {
       id: 'agent-dock',
@@ -144,6 +148,15 @@ onShellMounted(({ hosts }) => {
       group: 'Window',
       description: 'Open a new shell tab in the agent dock.',
       run: () => { void dock.newTerminal(); },
+    },
+    {
+      id: 'agent-dock-shell',
+      label: 'Terminal',
+      icon: 'terminal',
+      group: 'Window',
+      description: 'Show or hide the agent dock: a terminal, Claude Code, Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama with FormCAD connected. Tabs keep running while it is hidden.',
+      checked: () => dock.isShowing('shell'),
+      run: () => { void dock.toggleKind('shell'); },
     },
     {
       id: 'agent-dock-claude',

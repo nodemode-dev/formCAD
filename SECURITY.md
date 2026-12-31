@@ -56,10 +56,16 @@ of FormCAD, are ordinary bugs: please open an issue for those.
 
 ## What FormCAD sends over the network
 
-FormCAD collects nothing about you and has no account, no telemetry and no update
-check. It makes a request outside your computer only in these cases, each one
-started by you:
+FormCAD collects nothing about you and has no account and no telemetry. It makes a
+request outside your computer only in these cases, each one started or turned on by
+you:
 
+- **Updates**: Check for Updates reads one small file of the newest FormCAD release on
+  GitHub, which holds its version number. The desktop app does so at each start only
+  after you turned that on. Update downloads the new version from `dl.formai.studio`.
+  The app installs it only when it carries a signature made with the key the app was
+  built with, and only after you press Restart and update. Nothing about you or your
+  work is sent, and an agent cannot start any of this.
 - **The downloads of the kernel, the mesher, the BIM worker and EnergyPlus**: one
   archive each from the
   [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on

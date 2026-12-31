@@ -8,7 +8,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from app.core import reach
+from app.core import reach, textfile
 
 TEXT_EXT = (".md", ".txt", ".rst", ".csv", ".json", ".html", ".htm", ".xml")
 DOC_EXT = (".pdf", ".docx", ".dxf")
@@ -112,7 +112,7 @@ def _extract(path: str) -> list:
     ext = os.path.splitext(path)[1].lower()
     if ext in TEXT_EXT:
         with open(path, "rb") as f:
-            raw = f.read(MAX_BYTES).decode("utf-8", "replace")
+            raw = textfile.decode(f.read(MAX_BYTES))
         if ext in (".html", ".htm", ".xml"):
             raw = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", raw)))
         return _chunks(raw, "")

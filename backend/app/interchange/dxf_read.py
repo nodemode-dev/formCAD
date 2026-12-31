@@ -372,8 +372,9 @@ class Reader:
             if lay.is_modelspace:
                 self.space_of_record[lay.layout_key] = "model"
         for i, lay in enumerate(sheetfile.tab_order(sheets), 1):
-            name = sheetfile.free_name(lay.name, used)
-            if told := sheetfile.renamed(lay.name, name):
+            raw = C._u_escapes(lay.name)
+            name = sheetfile.free_name(raw, used)
+            if told := sheetfile.renamed(raw, name):
                 self.r.note(told)
             own = base.get(name.casefold())
             rec = {**T.new_layout(name, i, d.metric), **(copy.deepcopy(own) if isinstance(own, dict) else {})}

@@ -5962,5 +5962,18 @@ const T: Record<string, string> = {
   migbx4w: "Kreslete se stisknutým tlačítkem.",
   m0q2auj: "Přejít na list...",
   mckw1f4: "Řady se počítají zdola, sloupce od začátku stěny.",
+  mkc3yl8: "Hledat novou verzi při spuštění",
+  mskhgvq: "FormCAD může při spuštění hledat novou verzi. Zeptá se GitHubu na nejnovější číslo. O vás ani o vaší práci se nic neposílá.",
+  m90blas: "Zeptá se GitHubu na nejnovější FormCAD a nabídne ho, pokud je váš starší.",
+  mfmtpii: "Otevřít stránku ke stažení",
+  migvosa: "FormCAD {1} je připraven. Spustí se po restartu a nejdřív se zeptá na neuloženou práci.",
+  mxtynqy: "Restartovat a aktualizovat",
+  m9zcvb3: "Novou verzi se nepodařilo nainstalovat.",
+  mrj3dpt: "FormCAD {1} se stahuje. Můžete pracovat dál.",
+  my9m6cg: "Vyšel FormCAD {1}. Máte {2}.",
+  mwbza85: "Co je nového",
+  mkm3ltv: "Tuto kopii nainstaloval FormPortal, aktualizujte ji tedy tam.",
+  mwnfh2v: "Máte nejnovější FormCAD, {1}.",
+  mpvspun: "Tiskárna/plotr",
 };
 export default T;

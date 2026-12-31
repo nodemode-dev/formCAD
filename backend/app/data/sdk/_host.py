@@ -656,6 +656,8 @@ def main():
     if len(sys.argv) < 2:
         sys.stderr.write("usage: _host.py macro.py\n")
         return 2
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     writer = _channel()
     macro = os.path.realpath(sys.argv[1])
     name = os.environ.get("FORMCAD_MACRO_NAME") or macro

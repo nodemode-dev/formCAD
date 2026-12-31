@@ -5,6 +5,7 @@ import os
 import re
 import zipfile
 
+from app.core import textfile
 from app.review import store as S
 
 EXT = (".dxf", ".dwg", ".ifc", ".ifczip")
@@ -161,10 +162,7 @@ def _text(path: str) -> str:
             raw = fh.read()
     if b"ISO-10303-21" not in raw[:4096]:
         raise S.ReviewError("The file is not an IFC file in the usual text form. Save it as .ifc first.")
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return raw.decode("cp1252", "replace")
+    return textfile.decode(raw)
 
 
 def _records(text: str):

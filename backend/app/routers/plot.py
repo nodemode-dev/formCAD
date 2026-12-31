@@ -1,4 +1,5 @@
 from typing import Any, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
@@ -116,7 +117,7 @@ def plot_preview(doc_id: str, body: dict[str, Any]) -> Response:
         raise HTTPException(400, str(err))
     except Exception as err:
         raise HTTPException(400, "The preview failed: %s" % err)
-    hdr = {"X-Preview-Width": str(res["width"]), "X-Preview-Height": str(res["height"]), "X-Preview-Dpi": "%.2f" % res["dpi"], "X-Sheet-Name": res["sheet"]["name"], "X-Sheet-Mm": "%.3f,%.3f" % (res["sheet"]["width"], res["sheet"]["height"]), "X-Printable-Mm": ",".join("%.3f" % v for v in res["sheet"]["printable"])}
+    hdr = {"X-Preview-Width": str(res["width"]), "X-Preview-Height": str(res["height"]), "X-Preview-Dpi": "%.2f" % res["dpi"], "X-Sheet-Name": quote(res["sheet"]["name"]),"X-Sheet-Mm": "%.3f,%.3f" % (res["sheet"]["width"], res["sheet"]["height"]), "X-Printable-Mm": ",".join("%.3f" % v for v in res["sheet"]["printable"])}
     return Response(content=res["data"], media_type="image/png", headers=hdr)
 
 

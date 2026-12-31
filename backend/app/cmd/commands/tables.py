@@ -6,6 +6,7 @@ from app.cmd import jig, ucs
 from app.cmd.context import CommandError
 from app.cmd.draw_support import pick_entity
 from app.cmd.registry import command, executes
+from app.core import textfile
 from app.doc import geom
 from app.doc import tablecalc as calc
 from app.doc import tableops as O
@@ -284,7 +285,7 @@ def read_link(path: str, folder: str = "", sheet: str = ""):
             raise CommandError(str(err))
     if full.lower().endswith(".xls"):
         raise CommandError("Old .xls workbooks are not read; save the workbook as .xlsx or CSV.")
-    with open(full, "r", encoding="utf-8-sig", newline="") as fh:
+    with open(full, "r", encoding=textfile.encoding_of(full), newline="") as fh:
         text = fh.read()
     return full, O.parse_delimited(text, O.detect_sep(full, text))
 

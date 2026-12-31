@@ -22,6 +22,7 @@ mod text_edit;
 mod titlebar;
 mod traffic_lights;
 mod ui_scale;
+mod updates;
 #[cfg(windows)]
 mod win_job;
 mod window_state;
@@ -180,6 +181,18 @@ fn engine_lost(handle: &tauri::AppHandle) {
 
 fn open_exit_gate(handle: &tauri::AppHandle) {
     handle.state::<ExitGate>().0.store(true, Ordering::SeqCst);
+}
+
+/// On Windows the engine is ended before the installer runs, so a refusal is said here and the old version starts again.
+#[cfg(windows)]
+fn update_failed(handle: &tauri::AppHandle, why: &str) {
+    eprintln!("formcad: the update was not installed: {why}");
+    let _ = handle
+        .dialog()
+        .message(format!("The new version could not be installed: {why}\n\nFormCAD starts again with the version you have."))
+        .title(engine_start::APP)
+        .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+        .blocking_show();
 }
 
 fn ask_page_to_quit(handle: &tauri::AppHandle) -> bool {
@@ -402,10 +415,15 @@ fn main() {
             ui_scale::ui_scale_get,
             ui_scale::ui_scale_set,
             titlebar::titlebar_set,
-            window_store::window_store_set
+            window_store::window_store_set,
+            updates::update_way,
+            updates::update_download,
+            updates::update_install
         ])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Waiting::default())
         .manage(Backend(Mutex::new(None)))
         .setup(|app| {
             #[cfg(target_os = "linux")]

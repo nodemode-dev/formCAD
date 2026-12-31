@@ -1,6 +1,6 @@
 # FormCAD user manual
 
-This manual covers every workspace of FormCAD v1.4.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
+This manual covers every workspace of FormCAD v1.5.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
 
 Where a chapter says "a first version", it means the feature works end to end on the cases it was checked against, and nothing more is promised. Where a number is an estimate, the interface labels it so.
 
@@ -62,6 +62,8 @@ The card itself changes no drawing. The arrow folds it, the cross turns Guided o
 **Finding things.** Ctrl+K or the magnifier searches commands, typed command names, every setting and this manual. Other words work too: dark mode, delete, lost backup. A grey row says why it is not possible now.
 
 **Last session.** Drawings that were open when FormCAD ended open again at the next start. Turn it off in Preferences, General, Restore the last session.
+
+**Updates.** Help, Check for Updates says whether a newer FormCAD is out. The desktop app asks once whether it may look by itself at each start; change your answer in Preferences, General, Look for a new version at start. It asks GitHub for the newest number and sends nothing about you or your work. Update downloads the new version while you go on working, then Restart and update asks about unsaved work and installs it. This works for the Windows setup program, the Mac app and the AppImage. A copy that FormPortal installed is updated in FormPortal. A portable copy, a deb, rpm or msi package, the Android app and FormCAD in a browser get a button that opens the download page. Versions before 1.5.0 cannot update themselves: download 1.5.0 or newer once, or update in FormPortal.
 
 **After a crash.** FormCAD writes a recovery copy a few seconds after your last change. If it did not close normally, Recover Drawings lists the drawings with unsaved work at the next start. Open brings a drawing back, unsaved; Save writes it to its old place. Later keeps the list for the next start, and File, Drawing Utilities, Drawing Recovery Manager shows it at any time. Preferences, Open and Save sets the interval; 0 turns the copies off.
 

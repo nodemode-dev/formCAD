@@ -55,5 +55,6 @@ const T: Record<string, string> = {
   m3ozi40: "Hors étage",
   mqwwcig: "Exporter la liste des déficiences",
   mlc1qla: "Alignement 1",
+  mpvspun: "Imprimante/traceur",
 };
 export default T;

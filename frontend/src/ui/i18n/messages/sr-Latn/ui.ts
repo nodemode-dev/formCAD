@@ -5962,5 +5962,18 @@ const T: Record<string, string> = {
   migbx4w: "Crtajte držeći dugme pritisnuto.",
   m0q2auj: "Idi na list...",
   mckw1f4: "Redovi se broje odozdo, kolone od početka zida.",
+  mkc3yl8: "Traži novu verziju pri pokretanju",
+  mskhgvq: "FormCAD može pri pokretanju da traži novu verziju. Pita GitHub za najnoviji broj. Ništa o vama ili vašem radu se ne šalje.",
+  m90blas: "Pita GitHub za najnoviji FormCAD i nudi ga kada je vaš stariji.",
+  mfmtpii: "Otvori stranicu za preuzimanje",
+  migvosa: "FormCAD {1} je spreman. Pokreće se posle ponovnog pokretanja, a prvo pita za nesačuvan rad.",
+  mxtynqy: "Pokreni ponovo i ažuriraj",
+  m9zcvb3: "Nova verzija nije mogla da se instalira.",
+  mrj3dpt: "FormCAD {1} se preuzima. Možete nastaviti da radite.",
+  my9m6cg: "Izašao je FormCAD {1}. Vi imate {2}.",
+  mwbza85: "Šta je novo",
+  mkm3ltv: "Ovu kopiju je instalirao FormPortal, pa je ažurirajte tamo.",
+  mwnfh2v: "Imate najnoviji FormCAD, {1}.",
+  mpvspun: "Štampač/ploter",
 };
 export default T;

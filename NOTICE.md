@@ -74,6 +74,7 @@ This list is the human ledger. The full licence texts (copyright lines, conditio
 | Work | License | Where |
 | --- | --- | --- |
 | tauri 2, tauri-plugin-shell, tauri-plugin-dialog, tauri-plugin-single-instance, regex, serde, serde_json | MIT OR Apache-2.0 | `src-tauri/Cargo.toml`, exact versions in `src-tauri/Cargo.lock` |
+| tauri-plugin-updater 2.14.1, with minisign-verify, reqwest, rustls, ring, tar and zip under it | MIT OR Apache-2.0; minisign-verify and zip MIT, ring Apache-2.0 AND ISC, rustls-webpki ISC, subtle BSD-3-Clause, the root certificates of webpki-root-certs CDLA-Permissive-2.0 | `src-tauri/Cargo.toml`, `src-tauri/src/updates.rs` |
 | objc2, objc2-app-kit, objc2-foundation (macOS) | MIT OR Apache-2.0 OR Zlib | `src-tauri/Cargo.toml` |
 | FormCAD app icon (gear over its outline), supplied by the owner | Copyright 2026 NodeAgentc, Inc., part of this product | `assets/formcad_icon.png` (1024 px source), `src-tauri/icons/`, `frontend/public/favicon.png`, embedded in `frontend/public/splash.html` |
 

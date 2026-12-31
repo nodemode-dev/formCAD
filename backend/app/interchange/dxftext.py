@@ -12,6 +12,10 @@ VERSION = re.compile(rb"\$ACADVER[ \t]*\r?\n[ \t]*1[ \t]*\r?\n[ \t]*(AC\d{4})")
 HEAD = 1 << 16
 ESCAPES = re.compile(rb"\\U\+[dD][89a-fA-F]|\\M\+[0-9a-fA-F]")
 UNITS = re.compile(r"(?:\\U\+[0-9a-fA-F]{4})+")
+NAMED = rb"(?m)^([ \t]*(?:[23678]|1003)[ \t]*\r?\n)([^\r\n]*\\U\+[0-9a-fA-F]{4}[^\r\n]*)"
+NAMES_RAW = re.compile(NAMED)
+NAMES = re.compile(NAMED.decode("ascii"))
+LITERAL = re.compile(r"\\U\+00(?:[01][0-9a-fA-F]|5[cC])")
 MIF = re.compile(r"(?<!\\)\\M\+([1-5])([0-9a-fA-F]{4})")
 MIF_BARE = re.compile(r"(?<!\\)\\M\+([89a-fA-F][0-9a-fA-F]{3})")
 WIDE = {"cp932", "cp936", "cp949", "cp950", "gbk", "gb2312", "big5", "cp1361", "johab"}
@@ -96,6 +100,14 @@ def _pairs(m) -> str:
     return "".join(out)
 
 
+def _name(m) -> str:
+    """The name of a layer, block, style or view as it reads; a spelled backslash or control sign stays spelled."""
+    if LITERAL.search(m[2]):
+        return m[0]
+    units = lambda u: b"".join(int(x, 16).to_bytes(2, "little") for x in u[0].split("\\U+")[1:]).decode("utf-16-le", "replace")
+    return m[1] + UNITS.sub(units, m[2])
+
+
 def _mif(digits: str, page: str, whole: str) -> str:
     raw = bytes.fromhex(digits)
     got = _strict(raw.lstrip(b"\0"), "johab" if page == "cp1361" else page)
@@ -118,14 +130,18 @@ def load(path: str) -> DxfText:
         if raw.startswith(mark):
             return DxfText(raw.decode(name, "replace"), "utf-8")
     escapes = b"\\" in raw and ESCAPES.search(raw) is not None
-    if raw.isascii() and not escapes:
+    names = b"\\U+" in raw and NAMES_RAW.search(raw) is not None
+    if raw.isascii() and not escapes and not names:
         return DxfText(ascii=raw.decode("ascii"))
     head = raw[:HEAD]
     found = VERSION.search(head)
     version = found.group(1).decode("ascii") if found else "AC1009"
     named = CODEPAGE.search(head)
     page = page_of(named.group(1).decode("ascii")) if named else "cp1252"
-    text, encoding = _pick(raw, version, page)
+    declared = "utf-8" if version >= "AC1021" else page
+    text, encoding = (raw.decode("ascii"), declared) if raw.isascii() else _pick(raw, version, page)
+    if names:
+        text = NAMES.sub(_name, text)
     if encoding == "cp1258":
         text = unicodedata.normalize("NFC", text)
     if escapes:
@@ -133,7 +149,6 @@ def load(path: str) -> DxfText:
         text = MIF.sub(lambda m: _mif(m.group(2), MIF_CODE_PAGE[m.group(1)], m.group()), text)
         if page in WIDE:
             text = MIF_BARE.sub(lambda m: _mif(m.group(1), page, m.group()), text)
-    declared = "utf-8" if version >= "AC1021" else page
     note = ""
     if encoding != declared:
         note = "The text is stored as %s although the file declares %s, so it was read as %s." % (encoding, declared, encoding)

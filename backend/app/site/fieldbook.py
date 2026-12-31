@@ -5,6 +5,7 @@ import math
 import os
 import re
 
+from app.core import textfile
 from app.site.tin import SiteError
 
 KINDS = (".gsi", ".sdr", ".rw5", ".fbk", ".jxl", ".jobxml")
@@ -322,7 +323,7 @@ def read(path: str, unit: float = 0.0, bend: bool = True) -> dict:
     ext = os.path.splitext(path)[1].lower()
     if os.path.getsize(path) > 256 * 1024 * 1024:
         raise SiteError("A field book is at most 256 MB.")
-    with open(path, encoding="utf-8-sig", errors="replace") as fh:
+    with open(path, encoding=textfile.encoding_of(path), errors="replace") as fh:
         text = fh.read()
     b = {".gsi": read_gsi, ".sdr": read_sdr, ".rw5": read_rw5, ".fbk": read_fbk, ".jxl": read_jxl, ".jobxml": read_jxl}[ext](text)
     return reduce(b, bend)

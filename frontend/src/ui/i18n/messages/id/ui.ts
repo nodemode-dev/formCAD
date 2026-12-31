@@ -5962,5 +5962,18 @@ const T: Record<string, string> = {
   migbx4w: "Gambar sambil menahan tombol.",
   m0q2auj: "Buka Lembar...",
   mckw1f4: "Baris dihitung dari bawah, kolom dari awal dinding.",
+  mkc3yl8: "Cari versi baru saat mulai",
+  mskhgvq: "FormCAD dapat mencari versi baru saat mulai. FormCAD menanyakan nomor terbaru kepada GitHub. Tidak ada apa pun tentang Anda atau pekerjaan Anda yang dikirim.",
+  m90blas: "Menanyakan FormCAD terbaru kepada GitHub dan menawarkannya bila milik Anda lebih lama.",
+  mfmtpii: "Buka halaman unduhan",
+  migvosa: "FormCAD {1} siap. Versi ini berjalan setelah dimulai ulang, dan lebih dulu menanyakan pekerjaan yang belum disimpan.",
+  mxtynqy: "Mulai ulang dan perbarui",
+  m9zcvb3: "Versi baru tidak dapat dipasang.",
+  mrj3dpt: "FormCAD {1} sedang diunduh. Anda bisa terus bekerja.",
+  my9m6cg: "FormCAD {1} sudah dirilis. Anda memakai {2}.",
+  mwbza85: "Yang baru",
+  mkm3ltv: "FormPortal memasang salinan ini, jadi perbarui di sana.",
+  mwnfh2v: "Anda memiliki FormCAD terbaru, {1}.",
+  mpvspun: "Printer/plotter",
 };
 export default T;

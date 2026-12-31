@@ -5962,5 +5962,18 @@ const T: Record<string, string> = {
   migbx4w: "Rajzolj lenyomva tartott gombbal.",
   m0q2auj: "Ugrás laphoz...",
   mckw1f4: "A sorok alulról, az oszlopok a fal elejétől számítanak.",
+  mkc3yl8: "Új verzió keresése indításkor",
+  mskhgvq: "A FormCAD indításkor kereshet új verziót. A GitHubtól kérdezi meg a legújabb számot. Rólad és a munkádról semmit sem küld.",
+  m90blas: "Megkérdezi a GitHubtól a legújabb FormCAD-et, és felajánlja, ha a tiéd régebbi.",
+  mfmtpii: "Letöltési oldal megnyitása",
+  migvosa: "A FormCAD {1} készen áll. Újraindítás után indul, és előbb rákérdez a nem mentett munkára.",
+  mxtynqy: "Újraindítás és frissítés",
+  m9zcvb3: "Az új verziót nem sikerült telepíteni.",
+  mrj3dpt: "A FormCAD {1} letöltése folyamatban. Közben tovább dolgozhatsz.",
+  my9m6cg: "Megjelent a FormCAD {1}. A tiéd: {2}.",
+  mwbza85: "Újdonságok",
+  mkm3ltv: "Ezt a példányt a FormPortal telepítette, ezért ott frissítsd.",
+  mwnfh2v: "A legújabb FormCAD van meg neked: {1}.",
+  mpvspun: "Nyomtató/plotter",
 };
 export default T;

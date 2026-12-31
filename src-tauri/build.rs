@@ -10,6 +10,9 @@ const APP_COMMANDS: &[&str] = &[
     "ui_scale_set",
     "titlebar_set",
     "window_store_set",
+    "update_way",
+    "update_download",
+    "update_install",
 ];
 
 fn main() {

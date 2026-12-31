@@ -2,6 +2,42 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Text files in the code page of the computer · v1.5.0 (app/core/textfile.py and its callers)
+
+Each reader of a text file had its own guess, mostly UTF-8 with lost letters or Windows Latin, so a Big5 price list or LISP file was garbled. `textfile` is the one place now: a byte order mark, then the encoding an XML file names, then UTF-8 without a fault, then the code page of the computer without a fault, then Windows Latin. `encoding_of` is for a file that is read line by line, `decode` for bytes. UTF-8 comes first because other text is hardly ever valid UTF-8 by chance.
+
+The code page is `GetACP` on Windows and follows the language of the system elsewhere. A Big5 file on an English computer is still read as Western: nothing in it says what it is. New readers of files that people bring use `textfile`; files that FormCAD writes itself stay UTF-8.
+
+Macros print in UTF-8 because `_host.py` sets it. The process runs with `-I`, which ignores the variable for it.
+
+## Names spelled as \U+XXXX in DXF · v1.5.0 (app/interchange/dxftext.py, sheetfile.py, dxf_read.py)
+
+Before R2007 a DXF file holds names in a code page and spells the rest as `\U+7246`. Texts were turned back, names were not. `dxftext.load` now turns them back in the values with codes 2, 3, 6, 7, 8 and 1003, before the DXF reader sees them, so a table and everything that points at it keep the same name. A value that spells a backslash or a control sign is left alone, since that is how a text says a literal `\U+`. The page setup and the name of a layout have codes that other values use too, so `sheetfile` and `read_layouts` do it themselves, also for DWG.
+
+An all-ASCII file that is read this way counts as what its header declares, so no note about a wrong encoding appears.
+
+## Printers with names in other scripts · v1.5.0 (app/output/printers.py, app/routers/plot.py)
+
+Windows PowerShell writes to a pipe in the code page of the console, cp950 on a Chinese Windows, and the engine read it as UTF-8 (#78). The wrong name was also the one sent back, so such a printer could not print. The script now writes only ASCII, everything else as `\uXXXX`, which `json.loads` turns back. This does not depend on a code page. Setting the console's encoding would, and it can add a byte order mark.
+
+**Errors of a print** come back the same way: the script catches them, writes the message to its output and ends with 2. When PowerShell itself fails, a plain sentence is told in place of unreadable text.
+
+**Quotes.** PowerShell takes the curly single quotes U+2018 to U+201B as quotes too, so `_ps_quoted` doubles all of them.
+
+**The name of a sheet** in the answer of the preview is percent encoded, because a header holds only Latin letters. A layout with a Chinese name had no preview.
+
+**Names that are nearly the same.** Printers were kept by a name without spaces and dashes, so of "HP-1" and "HP 1" one was lost. They are kept by their whole name, and `find` takes the exact name first and the loose one after it. The stored name stays "Printer: name"; only the window translates the word.
+
+Checked in PowerShell 7.4 on Linux with made-up printers, and the page setup window in Chromium. Not on a Windows machine with a printer.
+
+## Whether a newer FormCAD is out · v1.5.0 (app/services/updates.py, app/routers/updates.py, app/main.py)
+
+`check` reads `form-app.json` of the newest GitHub release: two kilobytes, made by formcompiler for every release, and there for the packages the shell cannot update too. The signed feed of the shell was not enough, since a build without a key could not even say that a new version exists. The catalogue of the download store was not taken because it is 1.6 MB for one number.
+
+The answer counts only when it is a Form app file for `formcad` with a plain x.y.z number, so a wrong page is never taken for a version. GET repeats the last answer and never goes online, because the page and the sweep over every read route may call it at any time; only POST asks GitHub. Both need the window's key, so an agent cannot start a check.
+
+Checked against the live release, with a missing file and with five wrong answers.
+
 ## Records inside records, panels and quiet texts · v1.4.0 (app/bim/ifctext.py, app/building/curtainparts.py, app/review/redact.py, app/doc/kinds/mleader.py)
 
 **Records inside records.** The reader of the BIM worker turns a record written inside another one into a pointer to the outer record. `mend` puts the text of the first file back after a save, in the app, so no new worker is needed. `cut_off` looks at the end of the file only.

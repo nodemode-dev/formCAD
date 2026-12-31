@@ -5,6 +5,7 @@ import re
 
 import numpy as np
 
+from app.core import textfile
 from app.doc import ids
 from app.site import fieldbook
 from app.site.tin import MAX_TIN, SiteError, decimate, reads_a_file
@@ -60,7 +61,7 @@ def read_file(path: str, order: str = "auto", unit: str = "", else_m: float = 1.
     if order not in ORDERS:
         raise SiteError("The order of the columns is %s." % ", ".join(ORDERS))
     rows, skipped = [], 0
-    with open(path, encoding="utf-8-sig", errors="replace", newline="") as fh:
+    with open(path, encoding=textfile.encoding_of(path), errors="replace", newline="") as fh:
         head = fh.read(8192)
         fh.seek(0)
         sep = "\t" if head.count("\t") > 2 * head.count("\n") else "," if head.count(",") >= head.count(";") and head.count(",") > head.count("\n") else ";" if head.count(";") > head.count("\n") else None

@@ -30,5 +30,10 @@ The family release is prepared in the tree and never published from it: `release
 - Secrets come from the environment; never write one into a file or a log.
 - Kernel and mesher archives are built from the records and tools in `release/formCAD-binaries/tools`; edit records through those tools, not by hand.
 - Preflight before any release claim: diff the licence records, check SHA256SUMS and the SBOMs.
+- `apps/form-app.json` ships inside the app, and FormPortal reads it there. It needs `format` ("form-app"), `format_version` 2, `id`, `version` and the MCP program. `./formCAD agents check` fails when one is missing.
+
+## Updates of the app
+
+The engine compares versions (`backend/app/services/updates.py`, `POST /api/updates/check`), the page asks and offers (`frontend/src/ui/updates.ts`), and the shell downloads, checks the signature and installs (`src-tauri/src/updates.rs`). A build from this tree has no updater key, because formcompiler puts it in, so such a build offers the download page and never replaces itself. That is expected and no fault. Keep the promise in `README.md` and `SECURITY.md`: no request at the start unless the person turned it on.
 
 Read `docs/RELEASE.md` before changing these files; the field-by-field family contracts live outside the tree.

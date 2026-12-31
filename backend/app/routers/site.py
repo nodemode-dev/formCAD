@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
 from app.bim import federation
+from app.core import textfile
 from app.core.outputs import OutputRefused, checked
 from app.routers import civil
 from app.routers.bim import _edit, _guard, _read
@@ -522,7 +523,7 @@ def landxml_import(doc_id: str, body: PathBody) -> dict:
     _guard(body.path)
     if os.path.getsize(body.path) > 512 * 1024 * 1024:
         raise HTTPException(400, "A LandXML file is at most 512 MB.")
-    with open(body.path, encoding="utf-8", errors="replace") as fh:
+    with open(body.path, encoding=textfile.encoding_of(body.path), errors="replace") as fh:
         text = fh.read()
     return _change(doc_id, "SITELANDXML", lambda St, d, h: exchange.read_landxml(St, text, body.path))
 

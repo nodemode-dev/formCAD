@@ -38,6 +38,7 @@ For someone who knows CAD, give the typed name and its short forms from `type` a
 - **Guided** is the same card for the person alone, in Preferences, Guided, or Help, Guided: New to CAD or I know CAD. Only the person turns it on; tell them where it is.
 - **Courses**: ten courses with 27 lessons in Help, Learn by Doing and on the start page. `formcad_execute` with `lesson` and no arguments lists them, and with `course` and `lesson` opens one as a new document. The card of a lesson takes the place of the Guided card.
 - **Manual**: Help, Manual opens it in the app and needs no network.
+- **Updates**: Help, Check for Updates says whether a newer FormCAD is out. No agent tool checks or installs one; show the person the menu item. A copy that FormPortal installed is updated in FormPortal.
 
 ## Traps
 

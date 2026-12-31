@@ -2,6 +2,36 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 1.5.0 · 2026-12-30
+
+FormCAD can find and install its own updates. Versions before this one cannot update themselves: download 1.5.0 once, or update in FormPortal.
+
+New
+
+- Help, Check for Updates says whether a newer FormCAD is out. It is in About FormCAD too.
+- The desktop app can look for a new version at each start. It asks you once whether it may. Change your answer in Preferences, General, Look for a new version at start. It asks GitHub for the newest number and sends nothing about you or your work.
+- Update downloads the new version while you go on working. Restart and update asks about unsaved work first, then installs it. This is for the Windows setup program, the Mac app and the AppImage. A download without the right signature is not installed.
+- A copy that FormPortal installed says so and is updated there. Portable copies, deb, rpm and msi packages, Android and the browser get a button that opens the download page.
+- Two buttons at the top right open the agent dock: the robot opens Claude Code, the one beside it a terminal. Until now the dock was only in the Window menu and on Ctrl+J (Cmd+J on a Mac).
+
+Fixed
+
+- FormPortal can read FormCAD's description file again. It said "missing field `format`" and could not connect FormCAD to Claude Code, Codex and other agent programs (#75).
+- Check for Updates is back and works. In versions up to 0.75 it answered "Unknown command: CHECKUPDATES", and later versions had no such item (#75).
+- A drawing with 2000 objects or more no longer disappears while you place a dimension, draw a line or use any other command that shows a preview at the pointer (#77).
+- Names of Windows printers in Chinese and other scripts are shown as they are, and a plot goes to the right printer (#78). If a page setup still holds a garbled name, choose the printer again.
+- The preview of a plot works for layouts with names in Chinese and other scripts.
+- The words Printer/plotter and Printer in the plot and page setup windows are in the language of the window.
+- Two printers whose names differ only by a space, a dash or an underscore are both in the list.
+- DXF files of release 2000 and 2004 keep names in Chinese and other scripts for layers, blocks, text and dimension styles, views, layouts, printers and plot style tables. They came back as \U+7246 and the like. A printer's name comes back right from DWG files of those releases too.
+- Text files in the encoding of your computer, such as Big5 or GBK on a Chinese Windows, are read right: price lists, size, tool, steel and emission tables, linked CSV tables, hatch and linetype files, scripts, aliases, LISP files, survey points, field books, LandXML, IFC quantities, OBJ materials, shapefile tables and documents of the knowledge base.
+- What a Python macro prints in Chinese and other scripts is shown right on Windows.
+- After the graphics driver was reset, the views of a layout and endless lines are drawn again.
+
+Under the hood
+
+- Five libraries of the desktop window are on versions with published security fixes.
+
 ## 1.4.0 · 2026-12-28
 
 The points that 1.3.0 left open.

@@ -11,12 +11,12 @@ const AGAIN = 7 * 24 * 3600 * 1000;
 export const megabytes = (mb: number | undefined): string => (mb ? ` (${mb} MB)` : '');
 
 /** Whether a newer release is offered now: once for each release, and once more after a week. */
-export function isNews(release: string, now: number, store: Pick<Storage, 'getItem' | 'setItem'>): boolean {
+export function isNews(release: string, now: number, store: Pick<Storage, 'getItem' | 'setItem'>, place = TOLD): boolean {
   if (!release) return false;
   try {
-    const [told, at] = (store.getItem(TOLD) ?? '').split('|');
+    const [told, at] = (store.getItem(place) ?? '').split('|');
     if (told === release && now - Number(at) < AGAIN) return false;
-    store.setItem(TOLD, `${release}|${now}`);
+    store.setItem(place, `${release}|${now}`);
   } catch {
     return true;
   }

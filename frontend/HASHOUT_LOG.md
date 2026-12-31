@@ -2,6 +2,38 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Large drawings vanished under a preview · v1.5.0 (canvas/gl.ts)
+
+From 2000 items on, `showKept` copies a kept picture to the screen and the rubber band is drawn over it. Chromium clears the screen buffer before the first draw after a frame was shown, and a copy with `blitFramebuffer` does not count as that draw. So the rubber band cleared away the picture that was just copied, and only the band was left (#77). Panning draws nothing over the picture, which is why it looked right there. `showKept` clears the buffer itself before it copies. The clear must stay.
+
+After a lost graphics context `onLost` now also forgets the layers of the layout views, the endless lines and the band of the preview. They were taken for up to date and stayed blank until the view changed.
+
+## Dock buttons in the title bar · v1.5.0 (ui/titlebar-tools.ts, agent-dock.ts, styles/touch.css)
+
+The agent dock could be opened only from the Window menu and with Ctrl+J, so people coming from the other Form apps did not find it. The title bar has the family's two buttons now, between search and the workspace list: `agent` for Claude Code, `terminal` for a shell.
+
+**One way of telling.** The dock is made after the title bar, so the two do not know each other. `agent-dock.ts` sends `formcad:agent-dock` with the kind of the tab in front, or null when the dock is hidden, on the module's `onTab` and `onChange` and once after mounting. The buttons only change `is-on` and `aria-pressed`. A click runs a command (`agent-dock-claude`, `agent-dock-shell`), so scripts and the palette have the same two actions. The shared module in `dock/` is untouched.
+
+**Where they are left out.** In the browser edition and on Android they are not made, because no terminal runs there. In a window narrower than 600 px they are hidden, and the Window menu stays.
+
+Checked in Chromium, processor at a quarter and a slow network: the row is complete in the first frame, nothing shifts, and a click changes the button, the dock, and the canvas that makes room for it. In a 980 px window one menu more goes under More.
+
+## Check for Updates · v1.5.0 (ui/updates.ts, ui/shell-part1.ts, ui/menu-spec.ts, ui/settings-dialog.ts, ui/info-dialogs.ts, ui/prefs.ts, ui/guide/kernel-news.ts)
+
+Up to 0.75 the Help menu sent `checkupdates` to the engine as a drawing command, which no one had written, so the person read "Unknown command: CHECKUPDATES" (#75). 0.76.0 took the item away. It is back as a command of the window and does what it says.
+
+**At the start.** README and SECURITY promise that every request is started by the person. So the desktop app asks once, eight seconds after the start, and looks at each start only after a yes (`updatesAtStart`, off by default). A question that was closed counts as answered; the switch is in Preferences, General. In a browser there is no question and no switch.
+
+**One notice at a time.** `tell` takes the last update notice away before it shows the next, so question, offer, download and restart use the same place. A quiet check speaks of a version once and again after a week, with the same `isNews` as the kernel, under a key of its own.
+
+**What the notice offers** follows `update_way` of the shell (see `src-tauri/HASHOUT_LOG.md`). When the feed has nothing for this system, or the download or its signature fails, the notice offers the download page, so nobody is left without a way. The page opens through `openAddress`, because `window.open` does nothing in the desktop window.
+
+**When the engine is gone.** The code of the check is loaded late, from the engine. When that fails at the start, nothing is said, and the next start looks again. From the menu and About it says that the engine is offline.
+
+**A check by hand during the quiet one** does not start a second request. `spoken` makes the running one tell its result, also when there is nothing new. The browser edition has no button in About, as it has no item in the menu.
+
+Checked in Chromium with a stand-in for the shell, processor at a quarter and a slow network: question, offer, download, restart, FormPortal's copy in Traditional Chinese, a wrong signature, an empty feed, and a browser. Only the notice itself changes size; nothing else on the page moves.
+
 ## Typing slips, languages and places · v1.1.0 to v1.3.0 (ui/ask.ts, ui/ask-words/, ui/guide/guided/, p16/lengths.ts, part/fields.ts)
 
 **Slips.** A word that no tool knows is taken for the nearest one, one slip up to seven letters and two from eight on. Known words are never changed.

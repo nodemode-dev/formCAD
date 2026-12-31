@@ -2,6 +2,20 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## The app updates itself · v1.5.0 (src/updates.rs, src/main.rs, build.rs, capabilities/default.json, Cargo.toml, tauri.conf.json)
+
+S17 left the updater out and 0.76.0 took the dead menu item away, so no version could update itself (#75). The shell now has `tauri-plugin-updater` and three commands. `update_way` says how this copy gets a new version, `update_download` fetches the signed file and checks it, `update_install` puts it in place and starts it. Download and install are two steps, so that nobody waits for a hundred megabytes in front of a question about unsaved work.
+
+**Who may replace itself.** Never a copy that FormPortal installed: FormPortal keeps a hash of every file and goes back to earlier versions, and a file changed under it breaks both. Its record `<version>.files.json` beside the version's folder is part of its documented contract, so that name is looked for in every folder above the program. On Windows only an install with the uninstaller of the setup program beside it: an msi or an unpacked zip would get a second FormCAD. On a Mac not from a disk image or a translocated folder. On Linux only the AppImage.
+
+**The key.** `pubkey` is empty here and formcompiler fills it in. Without it the answer is `page`, so a build from this tree never replaces itself.
+
+**Windows** ends the engine before the installer runs and the plugin ends the process itself. When the installer cannot be started, a dialog says why and the old version starts again; elsewhere the page says it and nothing has been stopped.
+
+**Crates.** The feed is JSON from the net, so the reasons that kept old `serde_json`, `url` and `cookie` versions on `setup/known_advisories.json` no longer held. They and `zbus`, `zvariant` are on versions with the fix, and six rows are gone.
+
+Checked: `cargo check --locked` for Linux and for Windows (`x86_64-pc-windows-gnu`), and a debug build on Linux whose engine said it was 1.3.9: it asked, found 1.4.0 on GitHub, offered the download page, opened it, and in a folder with FormPortal's record it named FormPortal. Not checked: the macOS target, which CI's `shell` job compiles, and a real update on any system. That needs two signed releases; the steps are in `TEST_PLAN.md`.
+
 ## An engine that dies under an open window · v0.86.0 (src/main.rs `engine_lost`, src/engine_start.rs)
 
 The shell listened to its engine only until the window was built, so a window whose engine had died stayed open and did nothing. It listens on now and offers Start again, which leads to Recover Drawings, or Quit. An engine that the app ends itself has left the `Backend` slot before, so a normal quit asks nothing. Tried on Linux: engine killed, started again, drawing offered. Not tried on macOS and Windows.

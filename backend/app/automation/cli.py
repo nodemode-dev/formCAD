@@ -452,8 +452,10 @@ def cmd_run(argv: list) -> int:
                 elif name == "--script-file":
                     if not os.path.isfile(value):
                         raise Failed('Cannot find the script file "%s".' % value)
+                    from app.core import textfile
+
                     with open(value, "rb") as fh:
-                        r = ops.run_script_text(doc, fh.read().decode("utf-8-sig", "replace"))
+                        r = ops.run_script_text(doc, textfile.decode(fh.read()))
                 elif name == "--lisp-file":
                     r = run_lisp(doc, value)
                 elif name == "--python-macro":

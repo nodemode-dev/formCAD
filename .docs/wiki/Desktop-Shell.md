@@ -15,6 +15,7 @@ The desktop shell is the Tauri 2 program in `src-tauri/`. It shows a splash, sta
 | `src-tauri/src/system_wayland.rs` | prefers the system's Wayland libraries for the AppImage |
 | `src-tauri/src/traffic_lights.rs`, `src-tauri/src/text_edit.rs` | macOS window buttons and edit menu actions |
 | `src-tauri/src/reveal.rs` | splash and first-paint reveal |
+| `src-tauri/src/updates.rs` | how this copy gets a new version (`update_way`), the signed download (`update_download`) and the install (`update_install`) |
 | `src-tauri/tauri.conf.json` | identifier `ai.nodemode.formcad`, version (a version site), bundle targets `all`, resources `engine` and `THIRD-PARTY-NOTICES.txt` |
 | `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` | crate version (version sites) and dependencies |
 | `src-tauri/capabilities/default.json` | the window's permissions |
@@ -31,6 +32,20 @@ The desktop shell is the Tauri 2 program in `src-tauri/`. It shows a splash, sta
 4. The navigation guard (`stays_home`) refuses any address that is not the engine's, so no other loopback page gets the window's capabilities.
 5. If the spawn fails or the port never comes, the shell closes the splash, says "The FormCAD engine failed to start. Please relaunch the app." and exits.
 6. On exit the shell asks the page whether it may quit (unsaved work), then ends the engine.
+
+## Updates
+
+The engine finds out whether there is a newer version: `POST /api/updates/check` reads `form-app.json` of the newest GitHub release and compares its number (`backend/app/services/updates.py`). `GET /api/updates` repeats the last answer and never goes online. The page asks only from Help, Check for Updates, or at the start when the person turned that on (`frontend/src/ui/updates.ts`).
+
+`update_way` then says how this copy gets it:
+
+| Answer | When | What the person gets |
+| --- | --- | --- |
+| `portal` | FormPortal's record `<version>.files.json` lies beside a folder above the program | the advice to update in FormPortal |
+| `self` | the build carries the updater key, and this is a Windows install with its uninstaller, a Mac app outside a disk image, or an AppImage; not a portable copy | Update, then Restart and update |
+| `page` | everything else | a button that opens the release page |
+
+The key in `tauri.conf.json` is empty. formcompiler fills it in and signs the update files when `updater.tauri` is true in its `apps/formCAD.json`; without that every copy answers `page`. The signed feed is `https://dl.formai.studio/formCAD/updates/latest.json`.
 
 `./formCAD freeze` (`setup/freeze_backend`) builds the engine resource with PyInstaller and runs its selfcheck; `./formCAD desktop build` or `./build_app` then bundles. `./formCAD desktop dev` runs the shell against the development engine.
 

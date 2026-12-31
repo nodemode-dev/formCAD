@@ -19,6 +19,7 @@ export interface Prefs {
   autoShowHome: boolean;
   homeOnLastClose: boolean;
   restoreSession: boolean;
+  updatesAtStart: boolean;
   uiScale: number;
   fontSize: number;
   animations: boolean;
@@ -63,6 +64,7 @@ export const DEFAULT_PREFS: Prefs = {
   autoShowHome: true,
   homeOnLastClose: true,
   restoreSession: true,
+  updatesAtStart: false,
   uiScale: 100,
   fontSize: 12,
   animations: true,
@@ -163,6 +165,7 @@ export function loadPrefs(): Prefs {
     autoShowHome: flag(r.autoShowHome, d.autoShowHome),
     homeOnLastClose: flag(r.homeOnLastClose, d.homeOnLastClose),
     restoreSession: flag(r.restoreSession, d.restoreSession),
+    updatesAtStart: flag(r.updatesAtStart, d.updatesAtStart),
     uiScale: whole(r.uiScale, 50, 300, d.uiScale),
     fontSize: whole(r.fontSize, 10, 16, d.fontSize),
     animations: flag(r.animations, d.animations),

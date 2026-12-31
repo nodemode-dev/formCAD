@@ -6,6 +6,7 @@ import os
 from app.cmd import ucs
 from app.cmd.context import CommandError
 from app.cmd.registry import COMMANDS, command, executes, resolve
+from app.core import textfile
 from app.doc import find as F
 from app.doc import layerops as LO
 from app.doc import qselect as Q
@@ -434,7 +435,7 @@ def _read_map(path) -> dict:
         raise CommandError(why)
     out = {}
     try:
-        with open(path, "r", encoding="utf-8-sig") as fh:
+        with open(path, "r", encoding=textfile.encoding_of(path)) as fh:
             for line in fh.read(4_000_000).splitlines():
                 a, sep, b = line.partition(";" if ";" in line else ",")
                 if sep and a.strip() and b.strip():
