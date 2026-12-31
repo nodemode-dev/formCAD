@@ -1,9 +1,11 @@
 import { api } from '../io/api';
 import { VERSION } from '../version';
+import { WEB } from '../web/host';
 import type { Commands } from './commands';
 import { el, patchList, q, setHidden, setText } from './dom';
 import { Dialog } from './dialogs';
 import { t } from './i18n';
+import { toast } from './toast';
 
 interface RefRow { key: string; text: string; keys: string | null }
 
@@ -21,7 +23,7 @@ export function showAbout(engineVersion: string | null): void {
       thirdPartyNotices());
     aboutEngine = q(about.body, '[data-line="engine"]');
     setText(q(about.body, '[data-line="app"]'), `${t('Version')} ${VERSION}`);
-    about.button('Check for Updates...', 'ghost', () => { void import('./updates').then((m) => m.checkForUpdates()); });
+    if (!WEB) about.button('Check for Updates...', 'ghost', () => { void import('./updates').then((m) => m.checkForUpdates()).catch(() => toast('Engine offline', 'error')); });
     about.button('Close', 'primary', () => about?.close());
   }
   if (aboutEngine) {

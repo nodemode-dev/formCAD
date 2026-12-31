@@ -18,6 +18,10 @@ Fixed
 
 - FormPortal can read FormCAD's description file again. It said "missing field `format`" and could not connect FormCAD to Claude Code, Codex and other agent programs (#75).
 - Check for Updates is back and works. In versions up to 0.75 it answered "Unknown command: CHECKUPDATES", and later versions had no such item (#75).
+- A drawing with 2000 objects or more no longer disappears while you place a dimension, draw a line or use any other command that shows a preview at the pointer (#77).
+- Names of Windows printers in Chinese and other scripts are shown as they are, and a plot goes to the right printer (#78). If a page setup still holds a garbled name, choose the printer again.
+- The preview of a plot works for layouts with names in Chinese and other scripts.
+- After the graphics driver was reset, the views of a layout and endless lines are drawn again.
 
 Under the hood
 

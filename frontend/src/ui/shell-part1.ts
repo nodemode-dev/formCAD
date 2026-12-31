@@ -171,7 +171,7 @@ function registerCommands(): void {
     { id: 'help', label: 'Command Reference', keys: ['F1'], icon: 'help', group: 'Help', run: () => showCommandReference(commands) },
     { id: 'size-tables', label: 'Your Own Size Tables...', icon: 'info', group: 'Tools', description: 'Import sheet metal gauges and beam, channel, tee, tube, angle and hollow section sizes from a CSV or Excel file of your own.', run: () => { void import('./size-tables').then((m) => m.showSizeTables()); } },
     { id: 'report-issue', label: 'Report or Review...', icon: 'info', group: 'Help', description: 'Write a fault or a review of an engineering result, and open it as a new issue on GitHub in your browser. FormCAD sends nothing itself.', run: () => { void import('./report-issue').then((m) => m.showIssue()); } },
-    { id: 'check-updates', label: 'Check for Updates...', icon: 'refresh', group: 'Help', enabled: () => !!caps && caps.platform !== 'emscripten', description: 'Asks GitHub for the newest FormCAD and offers it when yours is older.', run: () => { void import('./updates').then((m) => m.checkForUpdates()); } },
+    { id: 'check-updates', label: 'Check for Updates...', icon: 'refresh', group: 'Help', enabled: () => !!caps && caps.platform !== 'emscripten', description: 'Asks GitHub for the newest FormCAD and offers it when yours is older.', run: () => { void import('./updates').then((m) => m.checkForUpdates()).catch(() => toast('Engine offline', 'error')); } },
     { id: 'about', label: 'About FormCAD', icon: 'info', group: 'Help', run: () => showAbout(caps?.version ?? null) },
     { id: 'jobs', label: 'Jobs', icon: 'viewList', group: 'Window', checked: () => !!status?.jobsOpen, run: () => status?.toggleJobs() },
     { id: 'install-kernel', label: 'Install Kernel...', icon: 'kernel', group: 'Model', enabled: () => !!caps && !caps.kernel.available, run: () => status?.installKernel() },
@@ -309,7 +309,7 @@ onCapabilities((c) => {
   status?.setCapabilities(c);
   if (c?.desktop && !looks) {
     looks = true;
-    window.setTimeout(() => { void import('./updates').then((m) => m.lookAtStart()); }, LOOK_AFTER);
+    window.setTimeout(() => { void import('./updates').then((m) => m.lookAtStart()).catch(() => undefined); }, LOOK_AFTER);
   }
   if (c) {
     home?.offerIfc(c.ifc !== 'none');

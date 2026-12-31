@@ -16,6 +16,7 @@ const NEWS = 'formCAD.updateNews';
 const SLOW = 600;
 
 let checking = false;
+let spoken = false;
 let loading = false;
 let ready = '';
 let drop: (() => void) | null = null;
@@ -83,17 +84,19 @@ async function offer(s: UpdateState): Promise<void> {
 
 /** Help, Check for Updates. A quiet check speaks only of a version that was not told yet this week. */
 export async function checkForUpdates(quiet = false): Promise<void> {
+  if (!quiet) spoken = true;
   if (checking || loading) return;
   checking = true;
+  spoken = !quiet;
   let looking: (() => void) | null = null;
   const slow = quiet ? 0 : window.setTimeout(() => { looking = toast(t('Checking...'), 'info', { ms: 0 }); }, SLOW);
   try {
     const s = await call<UpdateState>('POST', '/api/updates/check');
     if (ready && ready === s.latest) offerRestart(s);
-    else if (s.newer) { if (!quiet || isNews(s.latest, Date.now(), localStorage, NEWS)) await offer(s); }
-    else if (!quiet) toast(t(`You have the newest FormCAD, ${s.have}.`));
+    else if (s.newer) { if (spoken || isNews(s.latest, Date.now(), localStorage, NEWS)) await offer(s); }
+    else if (spoken) toast(t(`You have the newest FormCAD, ${s.have}.`));
   } catch (e) {
-    if (!quiet) toast(t(why(e)), 'error');
+    if (spoken) toast(t(why(e)), 'error');
   } finally {
     window.clearTimeout(slow);
     (looking as (() => void) | null)?.();
