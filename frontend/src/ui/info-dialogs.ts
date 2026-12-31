@@ -21,6 +21,7 @@ export function showAbout(engineVersion: string | null): void {
       thirdPartyNotices());
     aboutEngine = q(about.body, '[data-line="engine"]');
     setText(q(about.body, '[data-line="app"]'), `${t('Version')} ${VERSION}`);
+    about.button('Check for Updates...', 'ghost', () => { void import('./updates').then((m) => m.checkForUpdates()); });
     about.button('Close', 'primary', () => about?.close());
   }
   if (aboutEngine) {

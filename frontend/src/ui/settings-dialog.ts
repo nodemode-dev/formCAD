@@ -195,6 +195,10 @@ export class SettingsDialog extends Dialog {
         this.pToggle('Show Home at launch', 'autoShowHome'),
         this.pToggle('Show Home when the last drawing closes', 'homeOnLastClose'),
         this.pToggle('Restore the last session', 'restoreSession'),
+        ...('__TAURI_INTERNALS__' in window ? [
+          this.pToggle('Look for a new version at start', 'updatesAtStart'),
+          nt('FormCAD can look for a new version when it starts. It asks GitHub for the newest number. Nothing about you or your work is sent.'),
+        ] : []),
         this.menuEntryRow()),
       grp('Behavior',
         this.pSlider('Recent files listed', 'recentFileCount', 0, 100, 1, DEFAULT_PREFS.recentFileCount),

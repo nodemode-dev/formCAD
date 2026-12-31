@@ -30,6 +30,7 @@ export const WORDS: Readonly<Record<string, string>> = {
   'manual': 'help handbook documentation guide user how to',
   'help': 'shortcuts keys keyboard list help commands',
   'about': 'version licence license',
+  'check-updates': 'upgrade newest latest version download new release',
   'report-issue': 'bug fault feedback support',
   'install-kernel': '3d download solid modelling engine',
   'zoom-fit': 'zoom all extents whole everything view fit',

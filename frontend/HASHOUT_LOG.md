@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Check for Updates · v1.5.0 (ui/updates.ts, ui/shell-part1.ts, ui/menu-spec.ts, ui/settings-dialog.ts, ui/info-dialogs.ts, ui/prefs.ts, ui/guide/kernel-news.ts)
+
+Up to 0.75 the Help menu sent `checkupdates` to the engine as a drawing command, which no one had written, so the person read "Unknown command: CHECKUPDATES" (#75). 0.76.0 took the item away. It is back as a command of the window and does what it says.
+
+**At the start.** README and SECURITY promise that every request is started by the person. So the desktop app asks once, eight seconds after the start, and looks at each start only after a yes (`updatesAtStart`, off by default). A question that was closed counts as answered; the switch is in Preferences, General. In a browser there is no question and no switch.
+
+**One notice at a time.** `tell` takes the last update notice away before it shows the next, so question, offer, download and restart use the same place. A quiet check speaks of a version once and again after a week, with the same `isNews` as the kernel, under a key of its own.
+
+**What the notice offers** follows `update_way` of the shell (see `src-tauri/HASHOUT_LOG.md`). When the feed has nothing for this system, or the download or its signature fails, the notice offers the download page, so nobody is left without a way. The page opens through `openAddress`, because `window.open` does nothing in the desktop window.
+
+Checked in Chromium with a stand-in for the shell, processor at a quarter and a slow network: question, offer, download, restart, FormPortal's copy in Traditional Chinese, a wrong signature, an empty feed, and a browser. Only the notice itself changes size; nothing else on the page moves.
+
 ## Typing slips, languages and places · v1.1.0 to v1.3.0 (ui/ask.ts, ui/ask-words/, ui/guide/guided/, p16/lengths.ts, part/fields.ts)
 
 **Slips.** A word that no tool knows is taken for the nearest one, one slip up to seven letters and two from eight on. Known words are never changed.
