@@ -478,6 +478,8 @@ export class GlPainter implements Painter {
     const gl = this.gl;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, k.fbo);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
     gl.blitFramebuffer(k.mx + x, k.my + y, k.mx + x + this.w, k.my + y + this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return Math.abs(dx - x) > 0.05 || Math.abs(dy - y) > 0.05;

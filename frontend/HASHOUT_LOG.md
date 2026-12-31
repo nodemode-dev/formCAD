@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Large drawings vanished under a preview · v1.5.0 (canvas/gl.ts)
+
+From 2000 items on, `showKept` copies a kept picture to the screen and the rubber band is drawn over it. Chromium clears the screen buffer before the first draw after a frame was shown, and a copy with `blitFramebuffer` does not count as that draw. So the rubber band cleared away the picture that was just copied, and only the band was left (#77). Panning draws nothing over the picture, which is why it looked right there. `showKept` clears the buffer itself before it copies. The clear must stay.
+
+After a lost graphics context `onLost` now also forgets the layers of the layout views, the endless lines and the band of the preview. They were taken for up to date and stayed blank until the view changed.
+
 ## Dock buttons in the title bar · v1.5.0 (ui/titlebar-tools.ts, agent-dock.ts, styles/touch.css)
 
 The agent dock could be opened only from the Window menu and with Ctrl+J, so people coming from the other Form apps did not find it. The title bar has the family's two buttons now, between search and the workspace list: `agent` for Claude Code, `terminal` for a shell.
@@ -21,6 +27,10 @@ Up to 0.75 the Help menu sent `checkupdates` to the engine as a drawing command,
 **One notice at a time.** `tell` takes the last update notice away before it shows the next, so question, offer, download and restart use the same place. A quiet check speaks of a version once and again after a week, with the same `isNews` as the kernel, under a key of its own.
 
 **What the notice offers** follows `update_way` of the shell (see `src-tauri/HASHOUT_LOG.md`). When the feed has nothing for this system, or the download or its signature fails, the notice offers the download page, so nobody is left without a way. The page opens through `openAddress`, because `window.open` does nothing in the desktop window.
+
+**When the engine is gone.** The code of the check is loaded late, from the engine. When that fails at the start, nothing is said, and the next start looks again. From the menu and About it says that the engine is offline.
+
+**A check by hand during the quiet one** does not start a second request. `spoken` makes the running one tell its result, also when there is nothing new. The browser edition has no button in About, as it has no item in the menu.
 
 Checked in Chromium with a stand-in for the shell, processor at a quarter and a slow network: question, offer, download, restart, FormPortal's copy in Traditional Chinese, a wrong signature, an empty feed, and a browser. Only the notice itself changes size; nothing else on the page moves.
 

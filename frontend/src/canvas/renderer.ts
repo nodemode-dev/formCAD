@@ -169,6 +169,10 @@ export class Renderer implements CanvasApi {
       for (const c of this.store.chunks.values()) { c.gpu = null; c.uploaded = -1; c.dirty = true; }
       this.inf.gpu = null;
       this.jig.gpu = null;
+      this.infKey = '';
+      this.underKey = '';
+      this.under.length = 0;
+      this.jigBand = NaN;
       this.painter.resize(this.cssW, this.cssH, this.dpr);
       this.markAll();
     });
