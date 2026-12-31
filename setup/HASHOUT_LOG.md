@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## The app card is checked · v1.5.0 (agents.py, ../apps/form-app.json, licence_texts/crate/)
+
+`apps/form-app.json` had no `"format": "form-app"`. FormPortal keeps the file it finds inside an app in place of the release's own, so every FormCAD it installed was refused with "missing field `format`" and could not be connected to an agent program (#75). `agents check` runs in CI and now compares `format`, `format_version`, `id` and `version` and wants a program for the MCP server. Tried with FormPortal's own command line: the file of 1.4.0 gives the reported message, the new one is read.
+
+`apps/formCAD.json` had fallen behind formcompiler's copy (Android build, rpm without compression, skills folder, MCP program, state). It is formcompiler's file again, with `updater.tauri` true.
+
+Four crates of the updater carry no licence file in their packages; the texts come from their repositories at the published commits.
+
 ## Pictures of every area · v0.94.0 (make_pictures.py)
 
 Fifteen scenes, each with an engine and an empty data folder of its own, so a picture never depends on the one before. Preferences are written only for the Guided scene: any key of `formCAD.` in the browser store makes the app look like an old install, and the named tools above the drawing are missing. On light, the floor plan gets darker layer colours, because its yellow and cyan are meant for a black screen. `--large` keeps 2880 x 1720 copies for a website; they are not committed.

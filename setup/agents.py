@@ -24,6 +24,7 @@ USE_SKILLS = ("formcad-driving",)
 APP = "formcad"
 MANIFEST = os.path.join(ROOT, "agents", "manifest.json")
 MANIFEST_REL = "agents/manifest.json"
+APP_CARD_REL = "apps/form-app.json"
 BACKEND = os.path.join(ROOT, "backend")
 MCP_ROUTER = os.path.join(BACKEND, "app", "routers", "mcp.py")
 MCP_STDIO = os.path.join(ROOT, "setup", "mcp")
@@ -396,12 +397,25 @@ def check_agent_files(problems):
             problems.append(".claude/settings.json must keep attribution off (commit and pr empty, sessionUrl false)")
 
 
+def check_app_card(problems):
+    card = load_json(APP_CARD_REL, problems)
+    if card is None:
+        return
+    for field, want in (("format", "form-app"), ("format_version", 2), ("id", APP), ("version", app_version())):
+        if card.get(field) != want:
+            problems.append(f"{APP_CARD_REL} needs {field} {want!r}, not {card.get(field)!r}; without it FormPortal refuses the file of an installed FormCAD")
+    server = (card.get("agents") or {}).get("mcp") or {}
+    if server.get("available") is not True or not (server.get("binary") or server.get("command")):
+        problems.append(f"{APP_CARD_REL} must say that there is an MCP server and name the program that starts it")
+
+
 def check():
     problems = []
     check_readme_count(problems)
     check_drift(problems)
     check_skill_format(problems)
     check_agent_files(problems)
+    check_app_card(problems)
     check_manifest(problems)
     check_dock(problems)
     problems.extend(lookup_problems())
@@ -410,7 +424,7 @@ def check():
             print(f"[agents] {line}", file=sys.stderr)
         print(f"[agents] {len(problems)} problem(s)", file=sys.stderr)
         return 1
-    print("[agents] clean: both mirrors match skills, skills pass the format gate, MCP configs name the launcher, agents/manifest.json is current, the dock module and the finder match their hashes")
+    print("[agents] clean: both mirrors match skills, skills pass the format gate, MCP configs name the launcher, the app card is one FormPortal reads, agents/manifest.json is current, the dock module and the finder match their hashes")
     return 0
 
 
