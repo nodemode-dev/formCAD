@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Whether a newer FormCAD is out · v1.5.0 (app/services/updates.py, app/routers/updates.py, app/main.py)
+
+`check` reads `form-app.json` of the newest GitHub release: two kilobytes, made by formcompiler for every release, and there for the packages the shell cannot update too. The signed feed of the shell was not enough, since a build without a key could not even say that a new version exists. The catalogue of the download store was not taken because it is 1.6 MB for one number.
+
+The answer counts only when it is a Form app file for `formcad` with a plain x.y.z number, so a wrong page is never taken for a version. GET repeats the last answer and never goes online, because the page and the sweep over every read route may call it at any time; only POST asks GitHub. Both need the window's key, so an agent cannot start a check.
+
+Checked against the live release, with a missing file and with five wrong answers.
+
 ## Records inside records, panels and quiet texts · v1.4.0 (app/bim/ifctext.py, app/building/curtainparts.py, app/review/redact.py, app/doc/kinds/mleader.py)
 
 **Records inside records.** The reader of the BIM worker turns a record written inside another one into a pointer to the outer record. `mend` puts the text of the first file back after a save, in the app, so no new worker is needed. `cut_off` looks at the end of the file only.
