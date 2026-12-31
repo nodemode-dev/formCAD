@@ -183,7 +183,7 @@ python backend/formcad_engine.py perf          # time the everyday work on 100,0
 
 Agent rules are in [`AGENTS.md`](AGENTS.md); two skill packs live in [`skills/`](skills): `formcad-harness` and `formcad-driving`. A checkout already names the server for Claude Code ([`.mcp.json`](.mcp.json)), Cursor ([`.cursor/mcp.json`](.cursor/mcp.json)) and Codex ([`.codex/config.toml`](.codex/config.toml)); open the folder in any of them after `./formCAD install`.
 
-**The agent dock** (Window, Agent Dock, or Ctrl+J; Cmd+J on a Mac) runs the real programs inside the window: a terminal, Claude Code, Codex, Cursor, Antigravity and Grok, each tab already connected to this window's engine over MCP with a token made for that tab and ended when the tab closes. A program that is not installed shows its install line and an Install button, which runs the maker's own installer in a new tab with the command shown and opens the program when it is done. The dock sits at the bottom or at the right, and stays beside the home screen when that is open.
+**The agent dock** (the robot and terminal buttons at the top right, or Window, Agent Dock, or Ctrl+J; Cmd+J on a Mac) runs the real programs inside the window: a terminal, Claude Code, Codex, Cursor, Antigravity and Grok, each tab already connected to this window's engine over MCP with a token made for that tab and ended when the tab closes. A program that is not installed shows its install line and an Install button, which runs the maker's own installer in a new tab with the command shown and opens the program when it is done. The dock sits at the bottom or at the right, and stays beside the home screen when that is open.
 
 ## Under the hood
 

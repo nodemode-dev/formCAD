@@ -12,7 +12,7 @@ It is off until you turn it on. Keys stay in the system's secret store and go on
 
 ## The agent dock
 
-Window, **Agent Dock** (Ctrl+J, Cmd+J on a Mac) opens a panel at the bottom or the right of the window, and stays beside Home when that is open.
+Two buttons at the top right of the window open it: the robot opens Claude Code, the one beside it a terminal. A button is lit while its tab is in front, and a second click hides the dock; the tabs keep running. Window, **Agent Dock** (Ctrl+J, Cmd+J on a Mac) does the same from the menu and the keyboard. The dock is a panel at the bottom or the right of the window, and stays beside Home when that is open.
 
 | Tab | What it runs |
 | --- | --- |

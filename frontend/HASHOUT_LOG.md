@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Dock buttons in the title bar · v1.5.0 (ui/titlebar-tools.ts, agent-dock.ts, styles/touch.css)
+
+The agent dock could be opened only from the Window menu and with Ctrl+J, so people coming from the other Form apps did not find it. The title bar has the family's two buttons now, between search and the workspace list: `agent` for Claude Code, `terminal` for a shell.
+
+**One way of telling.** The dock is made after the title bar, so the two do not know each other. `agent-dock.ts` sends `formcad:agent-dock` with the kind of the tab in front, or null when the dock is hidden, on the module's `onTab` and `onChange` and once after mounting. The buttons only change `is-on` and `aria-pressed`. A click runs a command (`agent-dock-claude`, `agent-dock-shell`), so scripts and the palette have the same two actions. The shared module in `dock/` is untouched.
+
+**Where they are left out.** In the browser edition and on Android they are not made, because no terminal runs there. In a window narrower than 600 px they are hidden, and the Window menu stays.
+
+Checked in Chromium, processor at a quarter and a slow network: the row is complete in the first frame, nothing shifts, and a click changes the button, the dock, and the canvas that makes room for it. In a 980 px window one menu more goes under More.
+
 ## Check for Updates · v1.5.0 (ui/updates.ts, ui/shell-part1.ts, ui/menu-spec.ts, ui/settings-dialog.ts, ui/info-dialogs.ts, ui/prefs.ts, ui/guide/kernel-news.ts)
 
 Up to 0.75 the Help menu sent `checkupdates` to the engine as a drawing command, which no one had written, so the person read "Unknown command: CHECKUPDATES" (#75). 0.76.0 took the item away. It is back as a command of the window and does what it says.

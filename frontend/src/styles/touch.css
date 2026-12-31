@@ -40,7 +40,7 @@
 :root:is(.cv-form-tablet, .cv-form-phone) .dx-strip .v3-seg { font-size: var(--fs-12); }
 :root.cv-form-phone #toast-root { left: var(--space-2); right: var(--space-2); bottom: auto; top: calc(var(--cv-titlebar-h) + var(--space-2)); align-items: stretch; }
 :root.cv-form-phone .cv-cmd-pre { min-width: 0; }
-:root.cv-form-phone .cv-tt-btn:has(> .cv-tt-sun) { display: none; }
+:root.cv-form-phone :is(.cv-tt-btn:has(> .cv-tt-sun), .cv-tt-dock) { display: none; }
 :root.cv-form-phone .pt-tools3d { left: var(--space-1); right: 56px; top: 52px; width: auto; max-width: none; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
 :root.cv-form-phone .cv-app .pt-tools3d .v3-btn { flex: none; min-width: 44px; height: 40px; }
 :root:is(.cv-form-tablet, .cv-form-phone) .cv-home { top: calc(var(--cv-titlebar-h) + var(--cv-tabs-h)); }

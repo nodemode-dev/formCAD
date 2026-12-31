@@ -1,8 +1,10 @@
+import { WEB } from '../web/host';
 import type { Commands } from './commands';
 import { el, q, setClass, setHidden, stored, store } from './dom';
 import { enhanceSelect } from './dropdown';
 import { t } from './i18n';
 import { icon } from './icons';
+import { onAndroid } from './platform';
 import { loadPrefs } from './prefs';
 import { readChoice, setTheme } from './themes';
 
@@ -66,9 +68,26 @@ export class TitleTools {
     this.syncLock();
 
     search.addEventListener('click', () => { d.commands.run('command-palette'); });
-    this.root.append(theme, search, ws, this.lock);
+    this.root.append(theme, search, ...this.dockButtons(), ws, this.lock);
     enhanceSelect(ws);
     host.insertBefore(this.root, host.querySelector('.cv-zoom'));
+  }
+
+  /** Claude Code and the terminal of the agent dock, where the family has them. A button is lit while its tab is in front. */
+  private dockButtons(): HTMLButtonElement[] {
+    if (WEB || onAndroid()) return [];
+    const claude = el<HTMLButtonElement>(`<button class="cv-tt-btn cv-tt-dock" type="button" title="Claude Code" aria-label="Claude Code" aria-pressed="false">${icon('agent', 16)}</button>`);
+    const shell = el<HTMLButtonElement>(`<button class="cv-tt-btn cv-tt-dock" type="button" title="Terminal" aria-label="Terminal" aria-pressed="false">${icon('terminal', 16)}</button>`);
+    claude.addEventListener('click', () => { this.d.commands.run('agent-dock-claude'); });
+    shell.addEventListener('click', () => { this.d.commands.run('agent-dock-shell'); });
+    document.addEventListener('formcad:agent-dock', (e) => {
+      const front = (e as CustomEvent<{ front: string | null }>).detail.front;
+      for (const [kind, button] of [['claude', claude], ['shell', shell]] as const) {
+        setClass(button, 'is-on', front === kind);
+        if (button.getAttribute('aria-pressed') !== String(front === kind)) button.setAttribute('aria-pressed', String(front === kind));
+      }
+    });
+    return [claude, shell];
   }
 
   currentId(): string { return this.ws.value; }

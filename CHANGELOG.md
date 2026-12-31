@@ -12,6 +12,7 @@ New
 - The desktop app can look for a new version at each start. It asks you once whether it may. Change your answer in Preferences, General, Look for a new version at start. It asks GitHub for the newest number and sends nothing about you or your work.
 - Update downloads the new version while you go on working. Restart and update asks about unsaved work first, then installs it. This is for the Windows setup program, the Mac app and the AppImage. A download without the right signature is not installed.
 - A copy that FormPortal installed says so and is updated there. Portable copies, deb, rpm and msi packages, Android and the browser get a button that opens the download page.
+- Two buttons at the top right open the agent dock: the robot opens Claude Code, the one beside it a terminal. Until now the dock was only in the Window menu and on Ctrl+J (Cmd+J on a Mac).
 
 Fixed
 
