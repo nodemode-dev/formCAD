@@ -5962,5 +5962,17 @@ const T: Record<string, string> = {
   migbx4w: "按住按鍵繪製。",
   m0q2auj: "前往圖紙...",
   mckw1f4: "列從底部數起，欄從牆的起點數起。",
+  mkc3yl8: "啟動時檢查新版本",
+  mskhgvq: "FormCAD 可以在啟動時檢查新版本。它向 GitHub 詢問最新的版本號，不會傳送有關您或您工作的任何資訊。",
+  m90blas: "向 GitHub 詢問最新的 FormCAD，當您的版本較舊時提供更新。",
+  mfmtpii: "開啟下載頁面",
+  migvosa: "FormCAD {1} 已準備好。重新啟動後生效，並會先詢問未儲存的工作。",
+  mxtynqy: "重新啟動並更新",
+  m9zcvb3: "無法安裝新版本。",
+  mrj3dpt: "正在下載 FormCAD {1}。您可以繼續工作。",
+  my9m6cg: "FormCAD {1} 已發布。您的版本是 {2}。",
+  mwbza85: "新增內容",
+  mkm3ltv: "此副本由 FormPortal 安裝，請在 FormPortal 中更新。",
+  mwnfh2v: "您使用的是最新的 FormCAD {1}。",
 };
 export default T;

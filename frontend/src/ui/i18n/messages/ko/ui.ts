@@ -5962,5 +5962,17 @@ const T: Record<string, string> = {
   migbx4w: "버튼을 누른 채 그리세요.",
   m0q2auj: "시트로 이동...",
   mckw1f4: "행은 아래에서, 열은 벽의 시작점에서 셉니다.",
+  mkc3yl8: "시작할 때 새 버전 확인",
+  mskhgvq: "FormCAD는 시작할 때 새 버전을 확인할 수 있습니다. GitHub에 최신 번호를 묻습니다. 사용자나 작업에 관한 정보는 전송되지 않습니다.",
+  m90blas: "GitHub에 최신 FormCAD를 묻고, 사용 중인 버전이 더 오래되었으면 알려 줍니다.",
+  mfmtpii: "다운로드 페이지 열기",
+  migvosa: "FormCAD {1}이(가) 준비되었습니다. 다시 시작하면 실행되며, 먼저 저장하지 않은 작업에 대해 묻습니다.",
+  mxtynqy: "다시 시작하고 업데이트",
+  m9zcvb3: "새 버전을 설치할 수 없습니다.",
+  mrj3dpt: "FormCAD {1}을(를) 다운로드하는 중입니다. 작업을 계속할 수 있습니다.",
+  my9m6cg: "FormCAD {1}이(가) 나왔습니다. 현재 버전은 {2}입니다.",
+  mwbza85: "새로운 기능",
+  mkm3ltv: "이 FormCAD는 FormPortal이 설치했으므로 FormPortal에서 업데이트하세요.",
+  mwnfh2v: "최신 FormCAD {1}을(를) 사용 중입니다.",
 };
 export default T;

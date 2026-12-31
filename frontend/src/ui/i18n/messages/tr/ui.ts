@@ -5962,5 +5962,17 @@ const T: Record<string, string> = {
   migbx4w: "Düğmeyi basılı tutarak çizin.",
   m0q2auj: "Sayfaya git...",
   mckw1f4: "Satırlar alttan, sütunlar duvarın başından sayılır.",
+  mkc3yl8: "Başlangıçta yeni sürüm ara",
+  mskhgvq: "FormCAD başlarken yeni bir sürüm arayabilir. GitHub'a en yeni numarayı sorar. Siz veya çalışmanız hakkında hiçbir şey gönderilmez.",
+  m90blas: "GitHub'a en yeni FormCAD'i sorar ve sizinki daha eskiyse onu önerir.",
+  mfmtpii: "İndirme sayfasını aç",
+  migvosa: "FormCAD {1} hazır. Yeniden başlatınca açılır ve önce kaydedilmemiş çalışmayı sorar.",
+  mxtynqy: "Yeniden başlat ve güncelle",
+  m9zcvb3: "Yeni sürüm yüklenemedi.",
+  mrj3dpt: "FormCAD {1} indiriliyor. Çalışmaya devam edebilirsiniz.",
+  my9m6cg: "FormCAD {1} çıktı. Sizdeki sürüm {2}.",
+  mwbza85: "Yenilikler",
+  mkm3ltv: "Bu kopyayı FormPortal yükledi, bu yüzden orada güncelleyin.",
+  mwnfh2v: "En yeni FormCAD sizde: {1}.",
 };
 export default T;

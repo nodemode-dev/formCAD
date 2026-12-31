@@ -5962,5 +5962,17 @@ const T: Record<string, string> = {
   migbx4w: "Dibuja con el botón pulsado.",
   m0q2auj: "Ir a la hoja...",
   mckw1f4: "Las filas se cuentan desde abajo y las columnas desde el inicio del muro.",
+  mkc3yl8: "Buscar una versión nueva al iniciar",
+  mskhgvq: "FormCAD puede buscar una versión nueva al iniciar. Pregunta a GitHub por el número más reciente. No se envía nada sobre ti ni sobre tu trabajo.",
+  m90blas: "Pregunta a GitHub por el FormCAD más reciente y lo ofrece cuando el tuyo es anterior.",
+  mfmtpii: "Abrir la página de descarga",
+  migvosa: "FormCAD {1} está listo. Empieza tras reiniciar y antes pregunta por el trabajo sin guardar.",
+  mxtynqy: "Reiniciar y actualizar",
+  m9zcvb3: "No se pudo instalar la versión nueva.",
+  mrj3dpt: "Se está descargando FormCAD {1}. Puedes seguir trabajando.",
+  my9m6cg: "Ha salido FormCAD {1}. Tienes la {2}.",
+  mwbza85: "Novedades",
+  mkm3ltv: "FormPortal instaló esta copia, así que actualízala allí.",
+  mwnfh2v: "Tienes el FormCAD más reciente, {1}.",
 };
 export default T;

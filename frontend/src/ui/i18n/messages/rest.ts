@@ -7226,6 +7226,8 @@ const T: Record<string, string> = {
   mi4r5qq: "There is no folder {1}.",
   mhtowyd: "This tab has no program to restart.",
   mu963qk: "the terminal needs ptyprocess (pywinpty on Windows); run ./formCAD install",
+  m8u1pgn: "GitHub could not be reached, so FormCAD does not know whether there is a newer version. Try again later.",
+  mrara1o: "The answer from GitHub could not be read. Try again later.",
   mnljqrb: "A bend table axis is angle or ratio.",
   mhouwa2: "A zero angle bend has no K-factor.",
   m5o6p2f: "Bend deflection must be from 0 up to but not including 180 degrees.",
