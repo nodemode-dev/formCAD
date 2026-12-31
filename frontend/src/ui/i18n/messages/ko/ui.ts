@@ -5974,5 +5974,6 @@ const T: Record<string, string> = {
   mwbza85: "새로운 기능",
   mkm3ltv: "이 FormCAD는 FormPortal이 설치했으므로 FormPortal에서 업데이트하세요.",
   mwnfh2v: "최신 FormCAD {1}을(를) 사용 중입니다.",
+  mpvspun: "프린터/플로터",
 };
 export default T;

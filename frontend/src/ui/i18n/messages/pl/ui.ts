@@ -5974,5 +5974,6 @@ const T: Record<string, string> = {
   mwbza85: "Co nowego",
   mkm3ltv: "Tę kopię zainstalował FormPortal, więc zaktualizuj ją tam.",
   mwnfh2v: "Masz najnowszy FormCAD, {1}.",
+  mpvspun: "Drukarka/ploter",
 };
 export default T;

@@ -122,7 +122,7 @@ def printer_devices():
     out = {}
     for p in printers.printers():
         where = "the print server at %s" % p["uri"] if p["server"] else "this computer's printer %s" % p["queue"]
-        out[papers.fold(p["name"])] = {"name": p["name"], "description": "Sends the plot to %s." % where, "output": printers.OUTPUT, "resolution": 300, "orientation": "landscape", "paper": "ISO A4 (210.00 x 297.00 MM)", "papers": base, "builtin": True, "printer": p}
+        out[p["name"].casefold()] = {"name": p["name"], "description": "Sends the plot to %s." % where, "output": printers.OUTPUT, "resolution": 300, "orientation": "landscape", "paper": "ISO A4 (210.00 x 297.00 MM)", "papers": base, "builtin": True, "printer": p}
     return out
 
 
@@ -138,7 +138,9 @@ def find(name):
     key = papers.fold(name or "")
     if not key or key == "none":
         return None
-    return all_devices().get(key)
+    devs = list(all_devices().values())
+    exact = next((d for d in devs if d["name"].casefold() == name.casefold()), None)
+    return exact or next((d for d in devs if papers.fold(d["name"]) == key), None)
 
 
 def default_for(output):

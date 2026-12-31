@@ -4,6 +4,7 @@ import { el, patchList, q, setHidden, setText } from '../dom';
 import { t } from '../i18n';
 import { toast } from '../toast';
 import { failure, out, type PlotDevice } from './output-api';
+import { deviceLabel } from './page-form';
 
 export class PlotterDialog extends Dialog {
   private readonly list: HTMLElement;
@@ -60,7 +61,7 @@ export class PlotterDialog extends Dialog {
   }
 
   private fill(row: HTMLElement, d: PlotDevice): void {
-    setText(q(row, '.cv-list-name'), d.name);
+    setText(q(row, '.cv-list-name'), deviceLabel(d.name));
     setText(q(row, '.cv-list-meta'), `${d.output.toUpperCase()} · ${d.resolution} dpi · ${d.papers} ${t('papers')}`);
     row.title = d.description;
   }

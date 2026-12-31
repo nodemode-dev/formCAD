@@ -179,7 +179,7 @@ def ipp_print(uri, pdf, title, copies):
     scheme = u.scheme.lower()
     secure = scheme in ("ipps", "https")
     port = u.port or (443 if scheme == "https" else 80 if scheme == "http" else 631)
-    path = u.path or "/ipp/print"
+    path = urllib.parse.quote(u.path, safe="/%:@!$&'()*+,;=") or "/ipp/print"
     printer_uri = urllib.parse.urlunsplit(("ipps" if secure else "ipp", u.netloc, path, "", ""))
     body = print_job_request(printer_uri, title, copies) + pdf
     conn = http.client.HTTPSConnection(u.hostname, port, timeout=60, context=ssl.create_default_context()) if secure else http.client.HTTPConnection(u.hostname, port, timeout=60)

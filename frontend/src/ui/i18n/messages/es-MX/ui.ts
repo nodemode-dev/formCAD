@@ -191,5 +191,6 @@ const T: Record<string, string> = {
   mlc1qla: "Alineamiento 1",
   m7ejo0i: "Exportar cuantificación",
   mqfjo9n: "formCAD se conserva ahora en esta computadora y se inicia sin red.",
+  mpvspun: "Impresora/trazador",
 };
 export default T;

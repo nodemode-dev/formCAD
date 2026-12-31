@@ -5974,5 +5974,6 @@ const T: Record<string, string> = {
   mwbza85: "Yang baru",
   mkm3ltv: "FormPortal memasang salinan ini, jadi perbarui di sana.",
   mwnfh2v: "Anda memiliki FormCAD terbaru, {1}.",
+  mpvspun: "Printer/plotter",
 };
 export default T;

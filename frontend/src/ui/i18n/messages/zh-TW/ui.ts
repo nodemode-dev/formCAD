@@ -5974,5 +5974,6 @@ const T: Record<string, string> = {
   mwbza85: "新增內容",
   mkm3ltv: "此副本由 FormPortal 安裝，請在 FormPortal 中更新。",
   mwnfh2v: "您使用的是最新的 FormCAD {1}。",
+  mpvspun: "印表機/繪圖機",
 };
 export default T;
