@@ -24,6 +24,8 @@ Real failure modes, taken from the CHANGELOG, the HASHOUT logs and the scripts' 
 | "The FormCAD engine failed to start. Please relaunch the app." | the frozen engine could not be spawned or never printed its port | relaunch; if it repeats, reinstall so the `engine` resource folder is complete |
 | the AppImage stops at start with `EGL_BAD_PARAMETER` on a Wayland desktop | the bundled Wayland libraries are older than the system's EGL driver needs | fixed in v0.33.0 (`src-tauri/src/system_wayland.rs` uses the system's libraries) |
 | a Windows update or uninstall fails on locked files | the engine was still running from the install folder | fixed in v0.33.0: `src-tauri/windows/hooks.nsh` ends `formcad-engine.exe` before install and uninstall |
+| "Check for Updates...: Unknown command: CHECKUPDATES" (#75) | versions up to 0.75 had the menu item and nothing behind it; 0.76 to 1.4.0 had no update check at all | install 1.5.0 or newer once, from the release page or in FormPortal. From then on Help, Check for Updates works |
+| FormPortal says that FormCAD's `form-app.json` is not valid, "missing field `format`" (#75) | the file inside FormCAD up to 1.4.0 lacked the field that names its format, so FormPortal could not connect FormCAD to agent programs | update FormCAD to 1.5.0 or newer in FormPortal; the message does not keep an update from being installed |
 | a worker download breaks off | a dropped connection | since v0.66.0 downloads resume from the partial file; press Install again |
 
 ## Files and features

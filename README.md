@@ -196,8 +196,9 @@ Agent rules are in [`AGENTS.md`](AGENTS.md); two skill packs live in [`skills/`]
 
 ## What FormCAD sends over the network
 
-FormCAD collects nothing about you and has no account, no telemetry and no update check. It makes a request outside your computer only in these cases, each one started by you:
+FormCAD collects nothing about you and has no account and no telemetry. It makes a request outside your computer only in these cases, each one started or turned on by you:
 
+- **Check for Updates** in the Help menu reads one small file of the newest [release](https://github.com/nodemode-dev/formCAD/releases) on GitHub, which holds its version number. The desktop app does the same at each start only when you say yes to its question, or turn on Look for a new version at start in Preferences, General. **Update** then downloads the new version from `dl.formai.studio`; it is installed only when its signature fits and you press Restart and update.
 - **Install kernel**, **Install mesher**, **Install BIM worker** and the install of EnergyPlus download one archive each from the [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on GitHub and check every file against the record the app ships. DWG needs no download: FormCAD reads and writes it itself.
 - **Download** on a render environment fetches that one HDR file from Poly Haven (`dl.polyhaven.org`) and checks it against the catalogue the app ships. Three environments ship with the app and need no download.
 - **The agent dock** shows the line that installs Claude Code, Codex, Cursor, Antigravity or Grok when one is missing. FormCAD runs that line only when you press Install, in a tab that shows it; that program's own installer then contacts its maker. A program you start in a tab then talks to its own service as it always does.

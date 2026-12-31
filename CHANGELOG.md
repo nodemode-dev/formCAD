@@ -2,6 +2,26 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 1.5.0 · 2026-12-30
+
+FormCAD can find and install its own updates. Versions before this one cannot update themselves: download 1.5.0 once, or update in FormPortal.
+
+New
+
+- Help, Check for Updates says whether a newer FormCAD is out. It is in About FormCAD too.
+- The desktop app can look for a new version at each start. It asks you once whether it may. Change your answer in Preferences, General, Look for a new version at start. It asks GitHub for the newest number and sends nothing about you or your work.
+- Update downloads the new version while you go on working. Restart and update asks about unsaved work first, then installs it. This is for the Windows setup program, the Mac app and the AppImage. A download without the right signature is not installed.
+- A copy that FormPortal installed says so and is updated there. Portable copies, deb, rpm and msi packages, Android and the browser get a button that opens the download page.
+
+Fixed
+
+- FormPortal can read FormCAD's description file again. It said "missing field `format`" and could not connect FormCAD to Claude Code, Codex and other agent programs (#75).
+- Check for Updates is back and works. In versions up to 0.75 it answered "Unknown command: CHECKUPDATES", and later versions had no such item (#75).
+
+Under the hood
+
+- Five libraries of the desktop window are on versions with published security fixes.
+
 ## 1.4.0 · 2026-12-28
 
 The points that 1.3.0 left open.
