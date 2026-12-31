@@ -111,7 +111,7 @@ export async function previewImage(id: string, request: Record<string, unknown>,
     width: Number(res.headers.get('X-Preview-Width')) || 0,
     height: Number(res.headers.get('X-Preview-Height')) || 0,
     dpi: Number(res.headers.get('X-Preview-Dpi')) || 0,
-    sheet: res.headers.get('X-Sheet-Name') ?? '',
+    sheet: decodeURIComponent(res.headers.get('X-Sheet-Name') ?? ''),
     sheetMm: nums(res.headers.get('X-Sheet-Mm')),
     printableMm: nums(res.headers.get('X-Printable-Mm')),
   };

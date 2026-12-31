@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Printers with names in other scripts · v1.5.0 (app/output/printers.py, app/routers/plot.py)
+
+Windows PowerShell writes to a pipe in the code page of the console, cp950 on a Chinese Windows, and the engine read it as UTF-8 (#78). The wrong name was also the one sent back, so such a printer could not print. The script now writes only ASCII, everything else as `\uXXXX`, which `json.loads` turns back. This does not depend on a code page. Setting the console's encoding would, and it can add a byte order mark.
+
+**Errors of a print** come back the same way: the script catches them, writes the message to its output and ends with 2. When PowerShell itself fails, a plain sentence is told in place of unreadable text.
+
+**Quotes.** PowerShell takes the curly single quotes U+2018 to U+201B as quotes too, so `_ps_quoted` doubles all of them.
+
+**The name of a sheet** in the answer of the preview is percent encoded, because a header holds only Latin letters. A layout with a Chinese name had no preview.
+
+Checked in PowerShell 7.4 on Linux with made-up printers, and the page setup window in Chromium. Not on a Windows machine with a printer.
+
 ## Whether a newer FormCAD is out · v1.5.0 (app/services/updates.py, app/routers/updates.py, app/main.py)
 
 `check` reads `form-app.json` of the newest GitHub release: two kilobytes, made by formcompiler for every release, and there for the packages the shell cannot update too. The signed feed of the shell was not enough, since a build without a key could not even say that a new version exists. The catalogue of the download store was not taken because it is 1.6 MB for one number.

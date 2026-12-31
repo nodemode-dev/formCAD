@@ -1,6 +1,7 @@
 import http.client
 import json
 import os
+import re
 import shutil
 import ssl
 import struct
@@ -19,6 +20,8 @@ MAX_COPIES = 999
 TIMEOUT = 20
 LIST_TTL = 30.0
 IPP_SCHEMES = ("ipp", "ipps", "http", "https")
+
+PS_ASCII_JSON = r"-join([char[]]($v|ConvertTo-Json -Compress)|ForEach-Object{if([int]$_ -gt 127){'\u{0:x4}' -f [int]$_}else{$_}})"
 
 _listed = {"at": 0.0, "printers": []}
 
@@ -46,7 +49,7 @@ def system_printers():
         ps = _powershell()
         if not ps:
             return []
-        done = _run([ps, "-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Printer | Select-Object Name,Default | ConvertTo-Json -Compress"])
+        done = _run([ps, "-NoProfile", "-NonInteractive", "-Command", "$v=Get-CimInstance Win32_Printer | Select-Object Name,Default;" + PS_ASCII_JSON])
         try:
             rows = json.loads(done.stdout.decode("utf-8", "replace") or "[]")
         except ValueError:
@@ -198,23 +201,38 @@ def ipp_print(uri, pdf, title, copies):
     return "Sent to %s." % u.hostname
 
 
+def _ps_quoted(text):
+    """A PowerShell single-quoted string; PowerShell reads the curly single quotes as quotes too."""
+    return "'%s'" % re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", text)
+
+
+def _windows_error(done):
+    try:
+        said = json.loads(done.stdout.decode("utf-8", "replace"))
+    except ValueError:
+        said = done.stderr.decode("utf-8", "replace")
+    said = said.strip() if isinstance(said, str) else ""
+    if not said or said.startswith("#< CLIXML") or "\ufffd" in said:
+        return "the print system refused the job"
+    return said[:300]
+
+
 def _windows_script(files, queue, copies, title):
-    paths = ",".join("'%s'" % f.replace("'", "''") for f in files)
-    name = queue.replace("'", "''")
-    doc = title.replace("'", "''")
+    paths = ",".join(_ps_quoted(f) for f in files)
     return (
-        "Add-Type -AssemblyName System.Drawing;"
+        "try{Add-Type -AssemblyName System.Drawing;"
         "$pages=@(%s);$i=0;"
         "$d=New-Object System.Drawing.Printing.PrintDocument;"
-        "$d.PrinterSettings.PrinterName='%s';"
-        "if(-not $d.PrinterSettings.IsValid){Write-Error 'No such printer';exit 2};"
-        "$d.PrinterSettings.Copies=%d;$d.DocumentName='%s';"
+        "$d.PrinterSettings.PrinterName=%s;"
+        "if(-not $d.PrinterSettings.IsValid){throw 'No such printer'};"
+        "$d.PrinterSettings.Copies=%d;$d.DocumentName=%s;"
         "$d.add_PrintPage({param($s,$e);$img=[System.Drawing.Image]::FromFile($pages[$script:i]);"
         "$b=$e.PageBounds;$k=[Math]::Min($b.Width/$img.Width,$b.Height/$img.Height);"
         "$w=$img.Width*$k;$h=$img.Height*$k;$e.Graphics.DrawImage($img,($b.Width-$w)/2,($b.Height-$h)/2,$w,$h);$img.Dispose();"
         "$script:i++;$e.HasMorePages=($script:i -lt $pages.Count)});"
-        "$d.OriginAtMargins=$false;$d.Print()"
-    ) % (paths, name, copies, doc)
+        "$d.OriginAtMargins=$false;$d.Print()}"
+        "catch{$v=$_.Exception.Message;%s;exit 2}"
+    ) % (paths, _ps_quoted(queue), copies, _ps_quoted(title), PS_ASCII_JSON)
 
 
 def send(printer, pdf, pages_png, title, copies):
@@ -239,7 +257,7 @@ def send(printer, pdf, pages_png, title, copies):
                 files.append(path)
             done = _run([ps, "-NoProfile", "-NonInteractive", "-Command", _windows_script(files, queue, copies, title)], timeout=300)
             if done.returncode != 0:
-                raise PrintError("Windows could not print to %s: %s" % (queue, done.stderr.decode("utf-8", "replace").strip()[:300]))
+                raise PrintError("Windows could not print to %s: %s" % (queue, _windows_error(done)))
             return "Sent to %s." % queue
         path = os.path.join(tmp, "plot.pdf")
         with open(path, "wb") as fh:
